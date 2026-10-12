@@ -228,10 +228,56 @@ async def validate_proxmox_credentials(
             "validated_at": int(time.time()),
         }
 
+    except (httpx.InvalidURL, httpx.UnsupportedProtocol):
+        return {
+            "valid": False,
+            "status": "invalid",
+            "error_code": "invalid_url",
+            "error": "Proxmox URL is not valid.",
+        }
+    except httpx.TimeoutException:
+        return {
+            "valid": False,
+            "status": "invalid",
+            "error_code": "timeout",
+            "error": "Proxmox did not respond before the timeout.",
+        }
+    except httpx.ConnectError as exc:
+        message = str(exc).lower()
+        if "certificate" in message or "ssl" in message:
+            return {
+                "valid": False,
+                "status": "invalid",
+                "error_code": "tls_certificate",
+                "error": "Proxmox TLS certificate could not be verified.",
+            }
+
+        return {
+            "valid": False,
+            "status": "invalid",
+            "error_code": "connection_failed",
+            "error": "Proxmox host is not reachable.",
+        }
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code in (401, 403):
+            return {
+                "valid": False,
+                "status": "invalid",
+                "error_code": "authentication_failed",
+                "error": "Proxmox rejected the API token.",
+            }
+
+        return {
+            "valid": False,
+            "status": "invalid",
+            "error_code": "http_error",
+            "error": "Proxmox returned an unexpected HTTP response.",
+        }
     except Exception:
         return {
             "valid": False,
             "status": "invalid",
+            "error_code": "internal_error",
             "error": "Proxmox credential validation failed.",
         }
 

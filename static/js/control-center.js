@@ -5,6 +5,11 @@ let appDetailMode="normal";
 window.appUpdateAssessments=window.appUpdateAssessments||{};
 let selectedResource=null;
 let appSearch="";
+let setupStatusCache=null;
+let onboardingActive=false;
+let onboardingValidationNonce=0;
+let onboardingValidatedNonce=null;
+let onboardingValidationResult=null;
 
 function esc(value){
   const div=document.createElement("div");
@@ -3045,11 +3050,14 @@ async function executeGenericPreparedUpdate(sessionId,key){
 }
 
 async function executePreparedImmichUpdate(sessionId){
-  const confirmed=window.confirm(
-    "Actualitzar Immich de v3.1.0 a v3.2.2?\n\n"
-    + "La protecció prèvia està verificada.\n"
-    + "Aquesta acció modificarà i reiniciarà Immich."
-  );
+  const confirmed=await showConfirm({
+    title:"Actualitzar Immich",
+    text:
+      "Actualitzar Immich de v3.1.0 a v3.2.2? " +
+      "La protecció prèvia està verificada. " +
+      "Aquesta acció modificarà i reiniciarà Immich.",
+    confirmText:"Actualitzar"
+  });
 
   if(!confirmed)return;
 
@@ -7265,6 +7273,312 @@ function placeholder(title,text){
     `<div class="card empty">Aquesta vista serà la següent fase del Control Center.</div>`;
 }
 
+async function loadSetupStatus(){
+  const response=await fetch("/api/setup/status",{cache:"no-store"});
+  if(!response.ok)throw new Error("Setup status API");
+  setupStatusCache=await response.json();
+  return setupStatusCache;
+}
+
+function setupReasonText(reason){
+  return {
+    fresh_site:
+      "Aquesta instal·lació encara no té cap provider configurat.",
+    proxmox_not_configured:
+      "Proxmox encara no està configurat.",
+    proxmox_credential_missing:
+      "La configuració existeix, però falta la credencial backend.",
+    proxmox_configuration_incomplete:
+      "La configuració de Proxmox és incompleta.",
+    proxmox_unavailable:
+      "Proxmox està configurat, però ara mateix no és accessible.",
+    invalid_site_config:
+      "La Site Configuration persistent no és un JSON vàlid.",
+    unsupported_site_config_schema:
+      "La Site Configuration utilitza un schema que aquesta versió no suporta."
+  }[reason] || "Cal completar la configuració inicial.";
+}
+
+function validationErrorText(code,fallback){
+  return {
+    invalid_url:
+      "La URL no és vàlida. Inclou protocol i port, per exemple https://host:8006.",
+    connection_failed:
+      "No s'ha pogut arribar al host Proxmox.",
+    timeout:
+      "Proxmox no ha respost abans del timeout.",
+    authentication_failed:
+      "Proxmox ha rebutjat el token. Revisa user, token ID i secret.",
+    tls_certificate:
+      "El certificat TLS de Proxmox no s'ha pogut verificar. Si és un Proxmox amb certificat self-signed i confies en aquest servidor, pots desactivar Verificar certificat TLS i tornar-ho a provar.",
+    http_error:
+      "Proxmox ha retornat una resposta HTTP inesperada.",
+    internal_error:
+      "No s'ha pogut validar la credencial."
+  }[code] || fallback || "No s'ha pogut validar la credencial.";
+}
+
+function onboardingPayload(){
+  return {
+    url:document.getElementById("setupProxmoxUrl")?.value.trim()||"",
+    user:document.getElementById("setupProxmoxUser")?.value.trim()||"",
+    token_id:document.getElementById("setupTokenId")?.value.trim()||"",
+    token_secret:document.getElementById("setupTokenSecret")?.value||"",
+    verify_tls:!!document.getElementById("setupVerifyTls")?.checked
+  };
+}
+
+function clearOnboardingSecret(){
+  const secret=document.getElementById("setupTokenSecret");
+  if(secret)secret.value="";
+}
+
+function setOnboardingMessage(kind,text){
+  const box=document.getElementById("setupFeedback");
+  if(!box)return;
+  box.className=`setup-feedback ${kind||""}`;
+  box.textContent=text||"";
+}
+
+function setOnboardingBusy(busy,label){
+  const validate=document.getElementById("setupValidate");
+  const save=document.getElementById("setupSave");
+  if(validate)validate.disabled=busy;
+  if(save)save.disabled=busy || onboardingValidatedNonce!==onboardingValidationNonce;
+  if(validate && label)validate.textContent=label;
+  if(validate && !label)validate.textContent="Comprovar connexió";
+}
+
+function invalidateOnboardingValidation(){
+  onboardingValidationNonce++;
+  onboardingValidatedNonce=null;
+  onboardingValidationResult=null;
+  const save=document.getElementById("setupSave");
+  if(save)save.disabled=true;
+  setOnboardingMessage(
+    "",
+    "Comprova la connexió abans de connectar."
+  );
+}
+
+async function validateOnboardingProxmox(){
+  const payload=onboardingPayload();
+  if(!payload.url || !payload.user || !payload.token_id || !payload.token_secret){
+    setOnboardingMessage("error","Omple tots els camps necessaris.");
+    return;
+  }
+
+  const nonce=onboardingValidationNonce;
+  setOnboardingBusy(true,"Comprovant...");
+  setOnboardingMessage("info","Validant connexió amb Proxmox.");
+
+  try{
+    const response=await fetch(
+      "/api/providers/proxmox/credential/validate",
+      {
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify(payload)
+      }
+    );
+    const data=await response.json();
+
+    if(!response.ok || !data.valid){
+      onboardingValidatedNonce=null;
+      onboardingValidationResult=null;
+      setOnboardingMessage(
+        "error",
+        validationErrorText(data.error_code,data.error)
+      );
+      return;
+    }
+
+    onboardingValidatedNonce=nonce;
+    onboardingValidationResult={valid:true};
+    setOnboardingMessage(
+      "success",
+      "Connexió validada. Ara pots desar i continuar."
+    );
+  }catch(error){
+    onboardingValidatedNonce=null;
+    onboardingValidationResult=null;
+    setOnboardingMessage(
+      "error",
+      "No s'ha pogut contactar amb el backend de Control Center."
+    );
+  }finally{
+    setOnboardingBusy(false);
+  }
+}
+
+async function saveOnboardingProxmox(){
+  if(onboardingValidatedNonce!==onboardingValidationNonce){
+    setOnboardingMessage(
+      "error",
+      "La validació ha caducat. Torna a comprovar la connexió."
+    );
+    return;
+  }
+
+  const payload=onboardingPayload();
+  setOnboardingBusy(true,"Comprovar connexió");
+  setOnboardingMessage("info","Desant configuració de Proxmox.");
+
+  try{
+    const response=await fetch(
+      "/api/providers/proxmox/credential",
+      {
+        method:"PUT",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify(payload)
+      }
+    );
+    const data=await response.json();
+    clearOnboardingSecret();
+
+    if(!response.ok || !data.ok || !data.active){
+      onboardingValidatedNonce=null;
+      onboardingValidationResult=null;
+      setOnboardingMessage(
+        "error",
+        validationErrorText(data.error_code,data.error)
+      );
+      return;
+    }
+
+    onboardingActive=false;
+    onboardingValidatedNonce=null;
+    onboardingValidationResult=null;
+    setupStatusCache=await loadSetupStatus();
+    await render();
+  }catch(error){
+    clearOnboardingSecret();
+    onboardingValidatedNonce=null;
+    onboardingValidationResult=null;
+    setOnboardingMessage(
+      "error",
+      "No s'ha pogut desar la configuració."
+    );
+  }finally{
+    setOnboardingBusy(false);
+  }
+}
+
+function renderSetupRecovery(status){
+  onboardingActive=true;
+  document.body.classList.add("setup-active");
+  setHead(
+    "Recuperació necessària",
+    "La configuració persistent no es pot carregar amb seguretat.",
+    ["SiteConfig "+status.site_config.status]
+  );
+  document.getElementById("globalStatus").textContent="Recovery";
+  document.getElementById("content").innerHTML=`
+    <section class="setup-shell recovery">
+      <div class="setup-panel">
+        <div class="setup-kicker">Site Configuration</div>
+        <h2>No s'ha iniciat l'onboarding</h2>
+        <p>
+          ${esc(setupReasonText(status.reason))}
+          Control Center no substituirà aquesta configuració per una de buida.
+        </p>
+        <dl class="setup-state-list">
+          <div><dt>Estat</dt><dd>${esc(status.site_config.status)}</dd></div>
+          <div><dt>Fitxer</dt><dd>${esc(status.site_config.path||"—")}</dd></div>
+          <div><dt>Error</dt><dd>${esc(status.site_config.error||"—")}</dd></div>
+        </dl>
+      </div>
+    </section>`;
+}
+
+function renderOnboarding(status){
+  onboardingActive=true;
+  document.body.classList.add("setup-active");
+  setHead(
+    "Benvingut a Proxmox Control Center",
+    "Connecta Proxmox amb un API token dedicat.",
+    ["Setup inicial"]
+  );
+  document.getElementById("globalStatus").textContent="Setup pendent";
+  document.getElementById("content").innerHTML=`
+    <section class="setup-shell">
+      <div class="setup-panel">
+        <div class="setup-kicker">Proxmox provider</div>
+        <h2>Connecta el teu servidor o cluster Proxmox</h2>
+        <p>
+          Control Center necessita un API token dedicat per llegir inventari
+          i operar només allò que autoritzis més endavant.
+        </p>
+        <p class="setup-reason">${esc(setupReasonText(status.reason))}</p>
+
+        <div class="setup-form">
+          <label>
+            Proxmox URL
+            <input id="setupProxmoxUrl"
+                   type="url"
+                   autocomplete="url"
+                   placeholder="https://proxmox.example:8006">
+          </label>
+
+          <label>
+            User / realm
+            <input id="setupProxmoxUser"
+                   autocomplete="username"
+                   placeholder="controlcenter@pve">
+          </label>
+
+          <label>
+            Token ID
+            <input id="setupTokenId"
+                   autocomplete="off"
+                   placeholder="control-center">
+          </label>
+
+          <label>
+            Token secret
+            <input id="setupTokenSecret"
+                   type="password"
+                   autocomplete="new-password"
+                   placeholder="••••••••••••">
+          </label>
+
+          <label class="setup-check">
+            <input id="setupVerifyTls" type="checkbox" checked>
+            <span>
+              Verificar certificat TLS
+              <small>
+                Recomanat. Desactiva-ho només per Proxmox amb certificat
+                self-signed que encara no confies explícitament.
+              </small>
+            </span>
+          </label>
+        </div>
+
+        <div id="setupFeedback" class="setup-feedback">
+          Comprova la connexió abans de connectar.
+        </div>
+
+        <div class="setup-actions">
+          <button id="setupValidate" class="action-btn">
+            Comprovar connexió
+          </button>
+          <button id="setupSave" class="action-btn primary" disabled>
+            Connectar i continuar
+          </button>
+        </div>
+      </div>
+    </section>`;
+
+  document.querySelectorAll(
+    "#setupProxmoxUrl,#setupProxmoxUser,#setupTokenId,#setupTokenSecret,#setupVerifyTls"
+  ).forEach(input=>{
+    input.addEventListener("input",invalidateOnboardingValidation);
+    input.addEventListener("change",invalidateOnboardingValidation);
+  });
+  document.getElementById("setupValidate").onclick=validateOnboardingProxmox;
+  document.getElementById("setupSave").onclick=saveOnboardingProxmox;
+}
+
 
 function storageBytes(value){
   const n=Number(value||0);
@@ -8459,6 +8773,19 @@ async function loadNetwork(){
 
 async function render(){
   try{
+    const setupStatus=await loadSetupStatus();
+    if(setupStatus.status==="recovery_required"){
+      renderSetupRecovery(setupStatus);
+      return;
+    }
+    if(setupStatus.setup_required){
+      renderOnboarding(setupStatus);
+      return;
+    }
+
+    onboardingActive=false;
+    document.body.classList.remove("setup-active");
+
     if(currentPage==="containers"){
       await loadContainers();
     }else if(currentPage==="apps"){
@@ -8472,7 +8799,7 @@ async function render(){
     }else if(currentPage==="proxy"){
       await loadProxy();
     }else if(currentPage==="overview"){
-      placeholder("Overview","Estat global de URIester");
+      placeholder("Overview","Estat global de la infraestructura");
     }else if(currentPage==="disks"){
       await loadDisks();
     }else if(currentPage==="projects"){
@@ -8509,6 +8836,7 @@ document.querySelectorAll("nav button").forEach(button=>{
 render();
 refreshTimer=setInterval(()=>{
   if(document.visibilityState!=="visible")return;
+  if(onboardingActive)return;
 
   if(currentPage==="proxy"){
     updateProxyHealth();

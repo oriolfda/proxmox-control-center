@@ -100,6 +100,75 @@ def proxmox_status():
         "error": None,
     }
 
+
+def setup_status_payload():
+    load = site_config_store.SITE_CONFIG_LOAD_RESULT
+    proxmox = proxmox_status()
+    site = {
+        "status": load.status,
+        "mode": load.mode,
+        "path": load.path,
+        "error": load.error,
+        "hosts": len(site_config_store.SITE_CONFIG.hosts),
+    }
+
+    if load.status in ("invalid", "unsupported_schema"):
+        reason = (
+            "unsupported_site_config_schema"
+            if load.status == "unsupported_schema"
+            else "invalid_site_config"
+        )
+        return {
+            "ok": True,
+            "status": "recovery_required",
+            "setup_required": False,
+            "reason": reason,
+            "site_config": site,
+            "providers": {"proxmox": proxmox},
+        }
+
+    provider_config = (
+        site_config_store.SITE_CONFIG.provider_config("proxmox")
+    )
+    credential_ref = provider_config.get("credential_ref")
+    credential = proxmox.get("credential") or {}
+    credential_present = bool(credential.get("configured"))
+
+    if provider_config and credential_ref and not credential_present:
+        reason = "proxmox_credential_missing"
+    elif provider_config and not proxmox.get("configured"):
+        reason = "proxmox_configuration_incomplete"
+    elif not proxmox.get("configured"):
+        reason = (
+            "fresh_site"
+            if load.status == "fresh"
+            else "proxmox_not_configured"
+        )
+    elif not proxmox.get("available"):
+        reason = "proxmox_unavailable"
+    else:
+        reason = None
+
+    if reason:
+        return {
+            "ok": True,
+            "status": "setup_required",
+            "setup_required": True,
+            "reason": reason,
+            "site_config": site,
+            "providers": {"proxmox": proxmox},
+        }
+
+    return {
+        "ok": True,
+        "status": "complete",
+        "setup_required": False,
+        "reason": None,
+        "site_config": site,
+        "providers": {"proxmox": proxmox},
+    }
+
+
 def pve_headers():
     return resolve_proxmox_credentials(
         site_config_store.SITE_CONFIG
@@ -714,6 +783,11 @@ async def health():
     }
 
 
+@app.get("/api/setup/status")
+async def setup_status():
+    return setup_status_payload()
+
+
 @app.get("/api/providers/proxmox/credential")
 async def proxmox_credential_status():
     return {
@@ -745,6 +819,7 @@ async def validate_proxmox_credential(request: Request):
         "provider": "proxmox",
         "valid": bool(validation.get("valid")),
         "status": validation.get("status"),
+        "error_code": validation.get("error_code"),
         "error": validation.get("error"),
     }
 
@@ -761,6 +836,7 @@ async def set_proxmox_credential(request: Request):
             "provider": "proxmox",
             "valid": False,
             "status": validation.get("status"),
+            "error_code": validation.get("error_code"),
             "error": validation.get("error"),
             "active": False,
         }

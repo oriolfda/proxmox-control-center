@@ -10,6 +10,19 @@ from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from dotenv import load_dotenv
+import app.site_config as site_config_store
+from app.credential_store import (
+    delete_credential,
+    restore_credential_snapshot,
+    snapshot_credential,
+)
+from app.proxmox_provider import (
+    PROXMOX_CREDENTIAL_REF,
+    persist_proxmox_credential,
+    public_proxmox_status,
+    resolve_proxmox_credentials,
+    validate_proxmox_credentials,
+)
 from app.update_providers import get_provider
 from app.catalog_intelligence import (
     assess as catalog_assess,
@@ -26,19 +39,14 @@ from app.update_providers.immich_prepare import prepare_database_backup as prepa
 from app.update_providers.docker_compose_prepare import prepare_radarr_backup
 from app.update_providers.docker_compose_update import execute_radarr_update
 from app.update_providers.immich_update import execute_update as execute_immich_update
-from app.site_config import SITE_CONFIG, SITE_CONFIG_LOAD_RESULT
 
 load_dotenv(os.environ.get("PCC_ENV_FILE", "/app/.env"))
 
-PVE_URL = os.environ.get("PVE_URL")
-PVE_USER = os.environ.get("PVE_USER")
-PVE_TOKEN_ID = os.environ.get("PVE_TOKEN_ID")
-PVE_TOKEN_SECRET = os.environ.get("PVE_TOKEN_SECRET")
 STATIC_ROOT = os.environ.get("PCC_STATIC_ROOT", "/app/static")
 
-DOCKER_HOSTS = SITE_CONFIG.legacy_docker_hosts()
+DOCKER_HOSTS = site_config_store.SITE_CONFIG.legacy_docker_hosts()
 
-SSH_KEY = SITE_CONFIG.provider_config("docker").get(
+SSH_KEY = site_config_store.SITE_CONFIG.provider_config("docker").get(
     "ssh_key_path",
     "/root/.ssh/controlcenter_ed25519",
 )
@@ -54,16 +62,18 @@ state = {
 }
 
 def proxmox_configured():
-    return all((
-        PVE_URL,
-        PVE_USER,
-        PVE_TOKEN_ID,
-        PVE_TOKEN_SECRET,
-    ))
+    return bool(
+        public_proxmox_status(
+            site_config_store.SITE_CONFIG
+        ).get("configured")
+    )
 
 def proxmox_status():
+    public = public_proxmox_status(site_config_store.SITE_CONFIG)
+
     if not proxmox_configured():
         return {
+            **public,
             "configured": False,
             "available": False,
             "status": "not_configured",
@@ -73,6 +83,7 @@ def proxmox_status():
 
     if state["pve_error"] is not None:
         return {
+            **public,
             "configured": True,
             "available": False,
             "status": "unavailable",
@@ -81,6 +92,7 @@ def proxmox_status():
         }
 
     return {
+        **public,
         "configured": True,
         "available": True,
         "status": "available",
@@ -89,24 +101,31 @@ def proxmox_status():
     }
 
 def pve_headers():
-    if not proxmox_configured():
-        raise RuntimeError("Proxmox provider is not configured.")
-
-    return {
-        "Authorization":
-        f"PVEAPIToken={PVE_USER}!{PVE_TOKEN_ID}={PVE_TOKEN_SECRET}"
-    }
+    return resolve_proxmox_credentials(
+        site_config_store.SITE_CONFIG
+    ).headers()
 
 async def pve_get(path):
-    async with httpx.AsyncClient(verify=False, timeout=10) as client:
+    credentials = resolve_proxmox_credentials(
+        site_config_store.SITE_CONFIG
+    )
+
+    async with httpx.AsyncClient(
+        verify=credentials.verify_tls,
+        timeout=10,
+    ) as client:
         r = await client.get(
-            f"{PVE_URL}/api2/json{path}",
-            headers=pve_headers()
+            f"{credentials.url.rstrip('/')}/api2/json{path}",
+            headers=credentials.headers()
         )
         r.raise_for_status()
         return r.json()["data"]
 
 async def pve_post(path, data=None):
+    credentials = resolve_proxmox_credentials(
+        site_config_store.SITE_CONFIG
+    )
+
     timeout = httpx.Timeout(
         connect=10.0,
         read=90.0,
@@ -115,12 +134,12 @@ async def pve_post(path, data=None):
     )
 
     async with httpx.AsyncClient(
-        verify=False,
+        verify=credentials.verify_tls,
         timeout=timeout
     ) as client:
         r = await client.post(
-            f"{PVE_URL}/api2/json{path}",
-            headers=pve_headers(),
+            f"{credentials.url.rstrip('/')}/api2/json{path}",
+            headers=credentials.headers(),
             data=data
         )
         r.raise_for_status()
@@ -679,11 +698,11 @@ async def health():
             "proxmox": proxmox_status()
         },
         "site_config": {
-            "status": SITE_CONFIG_LOAD_RESULT.status,
-            "mode": SITE_CONFIG_LOAD_RESULT.mode,
-            "path": SITE_CONFIG_LOAD_RESULT.path,
-            "error": SITE_CONFIG_LOAD_RESULT.error,
-            "hosts": len(SITE_CONFIG.hosts),
+            "status": site_config_store.SITE_CONFIG_LOAD_RESULT.status,
+            "mode": site_config_store.SITE_CONFIG_LOAD_RESULT.mode,
+            "path": site_config_store.SITE_CONFIG_LOAD_RESULT.path,
+            "error": site_config_store.SITE_CONFIG_LOAD_RESULT.error,
+            "hosts": len(site_config_store.SITE_CONFIG.hosts),
         },
         "pve": {
             "configured": proxmox_configured(),
@@ -692,6 +711,150 @@ async def health():
             "error": state["pve_error"],
             "status": proxmox_status()["status"],
         }
+    }
+
+
+@app.get("/api/providers/proxmox/credential")
+async def proxmox_credential_status():
+    return {
+        "ok": True,
+        "provider": "proxmox",
+        "credential_ref": PROXMOX_CREDENTIAL_REF,
+        "status": public_proxmox_status(site_config_store.SITE_CONFIG),
+    }
+
+
+def _proxmox_payload(body):
+    return {
+        "url": str(body.get("url") or "").strip().rstrip("/"),
+        "user": str(body.get("user") or "").strip(),
+        "token_id": str(body.get("token_id") or "").strip(),
+        "token_secret": str(body.get("token_secret") or ""),
+        "verify_tls": bool(body.get("verify_tls", False)),
+    }
+
+
+@app.post("/api/providers/proxmox/credential/validate")
+async def validate_proxmox_credential(request: Request):
+    body = await request.json()
+    payload = _proxmox_payload(body)
+    validation = await validate_proxmox_credentials(**payload)
+
+    return {
+        "ok": bool(validation.get("valid")),
+        "provider": "proxmox",
+        "valid": bool(validation.get("valid")),
+        "status": validation.get("status"),
+        "error": validation.get("error"),
+    }
+
+
+@app.put("/api/providers/proxmox/credential")
+async def set_proxmox_credential(request: Request):
+    body = await request.json()
+    payload = _proxmox_payload(body)
+    validation = await validate_proxmox_credentials(**payload)
+
+    if not validation.get("valid"):
+        return {
+            "ok": False,
+            "provider": "proxmox",
+            "valid": False,
+            "status": validation.get("status"),
+            "error": validation.get("error"),
+            "active": False,
+        }
+
+    provider_config = {
+        "url": payload["url"],
+        "user": payload["user"],
+        "token_id": payload["token_id"],
+        "verify_tls": payload["verify_tls"],
+        "credential_ref": PROXMOX_CREDENTIAL_REF,
+    }
+
+    previous_config = site_config_store.SITE_CONFIG
+    previous_load = site_config_store.SITE_CONFIG_LOAD_RESULT
+    previous_credential = snapshot_credential(PROXMOX_CREDENTIAL_REF)
+    saved_path = None
+
+    try:
+        credential = persist_proxmox_credential(
+            token_secret=payload["token_secret"],
+            validation=validation,
+        )
+
+        updated = previous_config.with_provider_config(
+            "proxmox",
+            provider_config,
+        )
+        saved_path = site_config_store.save_site_config(updated)
+        site_config_store.activate_site_config(updated, path=saved_path)
+
+    except Exception:
+        restore_credential_snapshot(
+            PROXMOX_CREDENTIAL_REF,
+            previous_credential,
+        )
+        if saved_path is not None:
+            try:
+                rollback_path = site_config_store.save_site_config(
+                    previous_config,
+                )
+            except Exception:
+                rollback_path = previous_load.path
+        else:
+            rollback_path = previous_load.path
+
+        site_config_store.activate_site_config(
+            previous_config,
+            status=previous_load.status,
+            path=rollback_path,
+            mode=previous_load.mode,
+        )
+        return {
+            "ok": False,
+            "provider": "proxmox",
+            "valid": True,
+            "active": False,
+            "status": "activation_failed",
+            "error": "Proxmox credential could not be activated.",
+        }
+
+    state["pve_error"] = None
+    state["pve_last_refresh"] = None
+
+    return {
+        "ok": True,
+        "provider": "proxmox",
+        "valid": True,
+        "active": True,
+        "credential_ref": PROXMOX_CREDENTIAL_REF,
+        "credential": credential,
+        "config": provider_config,
+    }
+
+
+@app.delete("/api/providers/proxmox/credential")
+async def delete_proxmox_credential():
+    removed = delete_credential(PROXMOX_CREDENTIAL_REF)
+    updated = site_config_store.SITE_CONFIG.with_provider_config(
+        "proxmox",
+        {},
+    )
+    path = site_config_store.save_site_config(updated)
+    site_config_store.activate_site_config(updated, path=path)
+
+    state["resources"] = []
+    state["pve_last_refresh"] = None
+    state["pve_error"] = None
+
+    return {
+        "ok": True,
+        "provider": "proxmox",
+        "removed": removed,
+        "credential_ref": PROXMOX_CREDENTIAL_REF,
+        "status": public_proxmox_status(site_config_store.SITE_CONFIG),
     }
 
 @app.get("/api/containers")

@@ -292,6 +292,24 @@ class SiteConfig:
     def provider_config(self, provider):
         return dict(self.providers.get(provider) or {})
 
+    def with_provider_config(self, provider, config):
+        provider = str(provider or "").strip()
+        if not provider:
+            raise ValueError("Provider name is required.")
+        if not isinstance(config, dict):
+            raise ValueError("Provider configuration must be an object.")
+
+        providers = dict(self.providers)
+        providers[provider] = dict(config)
+
+        return SiteConfig(
+            site_id=self.site_id,
+            hosts=self.hosts,
+            providers=providers,
+            metadata=dict(self.metadata),
+            schema_version=self.schema_version,
+        )
+
     def to_dict(self):
         return {
             "schema_version": self.schema_version,
@@ -482,6 +500,20 @@ def load_site_config(mode=None, root=None, create=True):
         raise ValueError(f"Unknown site config mode: {mode}")
 
     return load_persistent_site_config(root=root, create=create)
+
+
+def activate_site_config(config, *, status="valid", path=None, mode=None):
+    global SITE_CONFIG
+    global SITE_CONFIG_LOAD_RESULT
+
+    SITE_CONFIG_LOAD_RESULT = SiteConfigLoadResult(
+        status=status,
+        config=config,
+        path=path or site_config_path(),
+        mode=mode or SITE_CONFIG_MODE_PERSISTENT,
+    )
+    SITE_CONFIG = config
+    return SITE_CONFIG_LOAD_RESULT
 
 
 def uriester_bootstrap_site_config():

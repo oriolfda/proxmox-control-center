@@ -28,12 +28,13 @@ from app.update_providers.docker_compose_update import execute_radarr_update
 from app.update_providers.immich_update import execute_update as execute_immich_update
 from app.site_config import SITE_CONFIG
 
-load_dotenv("/app/.env")
+load_dotenv(os.environ.get("PCC_ENV_FILE", "/app/.env"))
 
-PVE_URL = os.environ["PVE_URL"]
-PVE_USER = os.environ["PVE_USER"]
-PVE_TOKEN_ID = os.environ["PVE_TOKEN_ID"]
-PVE_TOKEN_SECRET = os.environ["PVE_TOKEN_SECRET"]
+PVE_URL = os.environ.get("PVE_URL")
+PVE_USER = os.environ.get("PVE_USER")
+PVE_TOKEN_ID = os.environ.get("PVE_TOKEN_ID")
+PVE_TOKEN_SECRET = os.environ.get("PVE_TOKEN_SECRET")
+STATIC_ROOT = os.environ.get("PCC_STATIC_ROOT", "/app/static")
 
 DOCKER_HOSTS = SITE_CONFIG.legacy_docker_hosts()
 
@@ -52,7 +53,45 @@ state = {
     "pve_error": None
 }
 
+def proxmox_configured():
+    return all((
+        PVE_URL,
+        PVE_USER,
+        PVE_TOKEN_ID,
+        PVE_TOKEN_SECRET,
+    ))
+
+def proxmox_status():
+    if not proxmox_configured():
+        return {
+            "configured": False,
+            "available": False,
+            "status": "not_configured",
+            "last_refresh": state["pve_last_refresh"],
+            "error": None,
+        }
+
+    if state["pve_error"] is not None:
+        return {
+            "configured": True,
+            "available": False,
+            "status": "unavailable",
+            "last_refresh": state["pve_last_refresh"],
+            "error": state["pve_error"],
+        }
+
+    return {
+        "configured": True,
+        "available": True,
+        "status": "available",
+        "last_refresh": state["pve_last_refresh"],
+        "error": None,
+    }
+
 def pve_headers():
+    if not proxmox_configured():
+        raise RuntimeError("Proxmox provider is not configured.")
+
     return {
         "Authorization":
         f"PVEAPIToken={PVE_USER}!{PVE_TOKEN_ID}={PVE_TOKEN_SECRET}"
@@ -107,6 +146,12 @@ def normalize_resource(r):
     }
 
 async def refresh_pve_resources():
+    if not proxmox_configured():
+        state["resources"] = []
+        state["pve_last_refresh"] = None
+        state["pve_error"] = None
+        return
+
     try:
         resources = await pve_get(
             "/cluster/resources?type=vm"
@@ -620,7 +665,7 @@ async def lifespan(app):
     task.cancel()
 
 app = FastAPI(
-    title="URIester Control Center",
+    title="Proxmox Control Center",
     lifespan=lifespan
 )
 
@@ -630,10 +675,15 @@ async def health():
         "status": "ok",
         "last_refresh": state["last_refresh"],
         "hosts": state["hosts"],
+        "providers": {
+            "proxmox": proxmox_status()
+        },
         "pve": {
-            "online": state["pve_error"] is None,
+            "configured": proxmox_configured(),
+            "online": proxmox_status()["available"],
             "last_refresh": state["pve_last_refresh"],
-            "error": state["pve_error"]
+            "error": state["pve_error"],
+            "status": proxmox_status()["status"],
         }
     }
 
@@ -2812,7 +2862,7 @@ async def proxy_hosts():
 
 app.mount(
     "/static",
-    StaticFiles(directory="/app/static"),
+    StaticFiles(directory=STATIC_ROOT),
     name="static"
 )
 
@@ -3025,7 +3075,7 @@ async def get_storage():
 @app.get("/")
 async def index():
     return FileResponse(
-        "/app/static/index.html"
+        os.path.join(STATIC_ROOT, "index.html")
     )
 
 

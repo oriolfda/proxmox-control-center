@@ -1,50 +1,3 @@
-HOST_PLACEMENT = {
-    110: {
-        "role": "infra",
-        "capabilities": {
-            "docker",
-            "nesting",
-            "tun",
-            "docker_net_admin",
-            "docker_net_raw",
-        },
-        "preferred_categories": {
-            "networking",
-            "monitoring",
-            "security",
-            "authentication",
-            "management",
-        },
-    },
-    111: {
-        "role": "webapps",
-        "managed_storage_root": "/apps/uriester-managed",
-        "capabilities": {"docker", "nesting"},
-        "preferred_categories": {
-            "productivity",
-            "development",
-            "financial",
-            "health",
-            "fitness",
-            "utilities",
-        },
-    },
-    112: {
-        "role": "media",
-        "managed_storage_root": "/mnt/nvme2-apps",
-        "capabilities": {"docker", "nesting"},
-        "preferred_categories": {
-            "media",
-        },
-    },
-    113: {
-        "role": "immich",
-        "protected": True,
-        "protected_reason": "Host dedicat i protegit per Immich",
-    },
-}
-
-
 DOCKER_CAPABILITY_REQUIREMENTS = {
     "NET_ADMIN": "docker_net_admin",
     "NET_RAW": "docker_net_raw",
@@ -59,18 +12,19 @@ HOST_MOUNT_REQUIREMENTS = {
 
 def _host_profile(host):
     vmid = int(host["ct"])
-    profile = HOST_PLACEMENT.get(vmid, {})
+    policy = str(host.get("policy") or "managed").strip().lower()
+    protected = bool(host.get("protected")) or policy != "managed"
 
     return {
         **host,
         "vmid": vmid,
-        "role": profile.get("role") or host.get("name") or f"ct{vmid}",
-        "protected": bool(profile.get("protected")),
-        "protected_reason": profile.get("protected_reason"),
-        "managed_storage_root": profile.get("managed_storage_root"),
-        "capabilities": sorted(profile.get("capabilities") or []),
+        "role": host.get("role") or host.get("name") or f"ct{vmid}",
+        "protected": protected,
+        "protected_reason": host.get("protected_reason"),
+        "managed_storage_root": host.get("managed_storage_root"),
+        "capabilities": sorted(host.get("capabilities") or []),
         "preferred_categories": sorted(
-            profile.get("preferred_categories") or []
+            host.get("preferred_categories") or []
         ),
     }
 

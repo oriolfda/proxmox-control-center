@@ -1,8 +1,12 @@
 import shlex
 import subprocess
 
+from app.site_config import SITE_CONFIG
 
-SSH_KEY="/root/.ssh/controlcenter_ed25519"
+SSH_KEY=SITE_CONFIG.provider_config("docker").get(
+    "ssh_key_path",
+    "/root/.ssh/controlcenter_ed25519",
+)
 
 
 def run(host,command,timeout=15,input_text=None):

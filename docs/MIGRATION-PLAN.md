@@ -46,6 +46,8 @@ Exit criteria:
 
 ## Phase 1: Site Configuration Skeleton
 
+Status: implemented in `refactor/site-config-foundation`.
+
 Goals:
 
 - introduce a site configuration loading boundary;
@@ -53,6 +55,20 @@ Goals:
   site config;
 - reference credentials without storing secret values in source;
 - keep behavior identical.
+
+Implemented:
+
+- added a generic `SiteConfig`/`SiteHost`/`HostPolicy` model with hosts as a
+  collection rather than CT-specific fields;
+- added a URIester bootstrap configuration for the current Docker hosts,
+  roles, IPs, storage roots, capabilities and host policies;
+- moved the Docker host inventory, Docker SSH key path and install planner host
+  profiles to consume the site configuration boundary where this is covered by
+  tests;
+- represented CT113/Immich as a readonly configured host instead of adding a
+  new conceptual exception;
+- kept provider-specific Proxmox, TrueNAS, NPM, networking, frontend override
+  and legacy Immich/Radarr behavior as explicit future migration work.
 
 Validation:
 

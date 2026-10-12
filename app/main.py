@@ -26,6 +26,7 @@ from app.update_providers.immich_prepare import prepare_database_backup as prepa
 from app.update_providers.docker_compose_prepare import prepare_radarr_backup
 from app.update_providers.docker_compose_update import execute_radarr_update
 from app.update_providers.immich_update import execute_update as execute_immich_update
+from app.site_config import SITE_CONFIG
 
 load_dotenv("/app/.env")
 
@@ -34,14 +35,12 @@ PVE_USER = os.environ["PVE_USER"]
 PVE_TOKEN_ID = os.environ["PVE_TOKEN_ID"]
 PVE_TOKEN_SECRET = os.environ["PVE_TOKEN_SECRET"]
 
-DOCKER_HOSTS = [
-    {"ct": 110, "name": "infra", "ip": "192.168.0.215"},
-    {"ct": 111, "name": "webapps", "ip": "192.168.0.216"},
-    {"ct": 112, "name": "media", "ip": "192.168.0.217"},
-    {"ct": 113, "name": "immich", "ip": "192.168.0.218"},
-]
+DOCKER_HOSTS = SITE_CONFIG.legacy_docker_hosts()
 
-SSH_KEY = "/root/.ssh/controlcenter_ed25519"
+SSH_KEY = SITE_CONFIG.provider_config("docker").get(
+    "ssh_key_path",
+    "/root/.ssh/controlcenter_ed25519",
+)
 REFRESH_SECONDS = 5
 
 state = {

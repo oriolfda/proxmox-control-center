@@ -1,6 +1,17 @@
+import json
+import os
+import tempfile
 from dataclasses import dataclass, field
 from typing import Any
 
+
+SITE_CONFIG_SCHEMA_VERSION = 1
+DEFAULT_SITE_CONFIG_DIR = "/app/data/site"
+SITE_CONFIG_FILENAME = "site-config.json"
+SITE_CONFIG_MODE_ENV = "PCC_SITE_CONFIG_MODE"
+SITE_CONFIG_DIR_ENV = "PCC_SITE_CONFIG_DIR"
+SITE_CONFIG_MODE_PERSISTENT = "persistent"
+SITE_CONFIG_MODE_URIESTER_BOOTSTRAP = "uriester-bootstrap"
 
 POLICY_MANAGED = "managed"
 POLICY_LIMITED = "limited"
@@ -49,6 +60,17 @@ class HostPolicy:
         if self.allowed_operations:
             data["allowed_operations"] = list(self.allowed_operations)
         return data
+
+    @classmethod
+    def from_dict(cls, data):
+        if not isinstance(data, dict):
+            raise ValueError("Host policy must be an object.")
+
+        return cls(
+            mode=data.get("mode"),
+            reason=data.get("reason"),
+            allowed_operations=tuple(data.get("allowed_operations") or ()),
+        )
 
 
 @dataclass(frozen=True)
@@ -168,6 +190,32 @@ class SiteHost:
 
         return data
 
+    @classmethod
+    def from_dict(cls, data):
+        if not isinstance(data, dict):
+            raise ValueError("Site host must be an object.")
+
+        return cls(
+            id=data.get("id"),
+            provider=data.get("provider"),
+            host_type=data.get("type") or data.get("host_type"),
+            display_name=data.get("display_name"),
+            vmid=data.get("vmid"),
+            addresses=tuple(data.get("addresses") or ()),
+            endpoints=dict(data.get("endpoints") or {}),
+            role=data.get("role"),
+            labels=tuple(data.get("labels") or ()),
+            storage_roots=dict(data.get("storage_roots") or {}),
+            capabilities=tuple(data.get("capabilities") or ()),
+            preferred_categories=tuple(
+                data.get("preferred_categories") or ()
+            ),
+            policy=HostPolicy.from_dict(
+                data.get("policy") or {"mode": POLICY_READONLY}
+            ),
+            credential_refs=dict(data.get("credential_refs") or {}),
+        )
+
     def to_legacy_docker_host(self):
         if self.vmid is None:
             raise ValueError(
@@ -197,11 +245,17 @@ class SiteConfig:
     hosts: tuple[SiteHost, ...]
     providers: dict[str, Any] = field(default_factory=dict)
     metadata: dict[str, Any] = field(default_factory=dict)
+    schema_version: int = SITE_CONFIG_SCHEMA_VERSION
 
     def __post_init__(self):
         site_id = str(self.site_id or "").strip()
         if not site_id:
             raise ValueError("Site id is required.")
+
+        if self.schema_version != SITE_CONFIG_SCHEMA_VERSION:
+            raise ValueError(
+                f"Unsupported site config schema: {self.schema_version}"
+            )
 
         ids = [host.id for host in self.hosts]
         if len(ids) != len(set(ids)):
@@ -240,11 +294,194 @@ class SiteConfig:
 
     def to_dict(self):
         return {
+            "schema_version": self.schema_version,
             "site_id": self.site_id,
             "providers": dict(self.providers),
             "hosts": [host.to_dict() for host in self.hosts],
             "metadata": dict(self.metadata),
         }
+
+    @classmethod
+    def from_dict(cls, data):
+        if not isinstance(data, dict):
+            raise ValueError("Site config must be an object.")
+
+        schema_version = data.get("schema_version")
+        if schema_version != SITE_CONFIG_SCHEMA_VERSION:
+            raise UnsupportedSiteConfigSchemaError(
+                f"Unsupported site config schema: {schema_version}"
+            )
+
+        return cls(
+            site_id=data.get("site_id"),
+            hosts=tuple(
+                SiteHost.from_dict(item)
+                for item in data.get("hosts") or ()
+            ),
+            providers=dict(data.get("providers") or {}),
+            metadata=dict(data.get("metadata") or {}),
+            schema_version=schema_version,
+        )
+
+
+class SiteConfigError(RuntimeError):
+    pass
+
+
+class InvalidSiteConfigError(SiteConfigError):
+    pass
+
+
+class UnsupportedSiteConfigSchemaError(SiteConfigError):
+    pass
+
+
+@dataclass(frozen=True)
+class SiteConfigLoadResult:
+    status: str
+    config: SiteConfig
+    path: str | None = None
+    error: str | None = None
+    mode: str = SITE_CONFIG_MODE_PERSISTENT
+
+
+def empty_site_config():
+    return SiteConfig(
+        site_id="default",
+        hosts=(),
+        providers={},
+        metadata={
+            "purpose": "fresh-empty-site",
+        },
+    )
+
+
+def site_config_path(root=None):
+    root = root or os.environ.get(
+        SITE_CONFIG_DIR_ENV,
+        DEFAULT_SITE_CONFIG_DIR,
+    )
+    return os.path.join(root, SITE_CONFIG_FILENAME)
+
+
+def _atomic_json(path, data):
+    directory = os.path.dirname(path)
+    os.makedirs(directory, mode=0o700, exist_ok=True)
+    os.chmod(directory, 0o700)
+
+    fd, tmp = tempfile.mkstemp(
+        prefix=".site-config.",
+        suffix=".tmp",
+        dir=directory,
+        text=True,
+    )
+
+    try:
+        os.fchmod(fd, 0o600)
+
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(
+                data,
+                handle,
+                indent=2,
+                ensure_ascii=False,
+                sort_keys=True,
+            )
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+
+        os.replace(tmp, path)
+        os.chmod(path, 0o600)
+
+        dir_fd = os.open(directory, os.O_DIRECTORY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
+
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except FileNotFoundError:
+            pass
+        raise
+
+
+def save_site_config(config, root=None):
+    path = site_config_path(root)
+    _atomic_json(path, config.to_dict())
+    return path
+
+
+def load_persistent_site_config(root=None, create=True):
+    path = site_config_path(root)
+
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            data = json.load(handle)
+    except FileNotFoundError:
+        config = empty_site_config()
+        if create:
+            save_site_config(config, root=root)
+        return SiteConfigLoadResult(
+            status="fresh",
+            config=config,
+            path=path,
+        )
+    except json.JSONDecodeError as exc:
+        config = empty_site_config()
+        return SiteConfigLoadResult(
+            status="invalid",
+            config=config,
+            path=path,
+            error=str(exc),
+        )
+
+    try:
+        config = SiteConfig.from_dict(data)
+    except UnsupportedSiteConfigSchemaError as exc:
+        config = empty_site_config()
+        return SiteConfigLoadResult(
+            status="unsupported_schema",
+            config=config,
+            path=path,
+            error=str(exc),
+        )
+    except Exception as exc:
+        config = empty_site_config()
+        return SiteConfigLoadResult(
+            status="invalid",
+            config=config,
+            path=path,
+            error=str(exc),
+        )
+
+    return SiteConfigLoadResult(
+        status="valid",
+        config=config,
+        path=path,
+    )
+
+
+def load_site_config(mode=None, root=None, create=True):
+    mode = (
+        mode
+        or os.environ.get(SITE_CONFIG_MODE_ENV)
+        or SITE_CONFIG_MODE_PERSISTENT
+    )
+
+    if mode == SITE_CONFIG_MODE_URIESTER_BOOTSTRAP:
+        return SiteConfigLoadResult(
+            status="compatibility_bootstrap",
+            config=uriester_bootstrap_site_config(),
+            mode=mode,
+        )
+
+    if mode != SITE_CONFIG_MODE_PERSISTENT:
+        raise ValueError(f"Unknown site config mode: {mode}")
+
+    return load_persistent_site_config(root=root, create=create)
 
 
 def uriester_bootstrap_site_config():
@@ -373,4 +610,5 @@ def uriester_bootstrap_site_config():
     )
 
 
-SITE_CONFIG = uriester_bootstrap_site_config()
+SITE_CONFIG_LOAD_RESULT = load_site_config()
+SITE_CONFIG = SITE_CONFIG_LOAD_RESULT.config

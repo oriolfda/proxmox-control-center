@@ -1,5 +1,19 @@
+import atexit
 import json
+import os
+import shutil
+import tempfile
 import unittest
+
+_TEST_SITE_CONFIG_DIR = tempfile.mkdtemp(
+    prefix="pcc-site-config-import-"
+)
+os.environ.setdefault("PCC_SITE_CONFIG_DIR", _TEST_SITE_CONFIG_DIR)
+atexit.register(
+    shutil.rmtree,
+    _TEST_SITE_CONFIG_DIR,
+    ignore_errors=True,
+)
 
 from app.install_planner import build_install_plan
 from app.site_config import (
@@ -7,13 +21,138 @@ from app.site_config import (
     POLICY_LIMITED,
     POLICY_MANAGED,
     POLICY_READONLY,
+    SITE_CONFIG_FILENAME,
+    SITE_CONFIG_SCHEMA_VERSION,
     SiteConfig,
     SiteHost,
+    empty_site_config,
+    load_site_config,
+    save_site_config,
     uriester_bootstrap_site_config,
 )
 
 
 class SiteConfigTests(unittest.TestCase):
+    def test_fresh_install_creates_empty_persistent_site_config(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result = load_site_config(root=directory)
+
+            self.assertEqual(result.status, "fresh")
+            self.assertEqual(result.config.hosts, ())
+            self.assertEqual(result.config.providers, {})
+            self.assertEqual(result.config.schema_version, 1)
+
+            path = os.path.join(directory, SITE_CONFIG_FILENAME)
+            self.assertTrue(os.path.isfile(path))
+
+            with open(path, "r", encoding="utf-8") as handle:
+                data = json.dumps(
+                    json.load(handle),
+                    sort_keys=True,
+                )
+
+            for forbidden in (
+                "CT110",
+                "CT111",
+                "CT112",
+                "CT113",
+                "192.168.0.",
+                "/apps/uriester-managed",
+                "/mnt/nvme2-apps",
+                "/opt/uriester-managed-storage",
+                "PVE_TOKEN_SECRET",
+                "PVE_TOKEN_ID",
+                "root_password",
+                "password",
+                "PRIVATE=",
+            ):
+                self.assertNotIn(forbidden, data)
+
+    def test_persistent_site_config_survives_reload(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = SiteConfig(
+                site_id="persisted",
+                hosts=(
+                    SiteHost(
+                        id="host-without-vmid",
+                        provider="docker",
+                        host_type="ssh-host",
+                        display_name="external",
+                        addresses=("10.20.30.40",),
+                        policy=HostPolicy(POLICY_READONLY),
+                    ),
+                ),
+            )
+
+            save_site_config(config, root=directory)
+            result = load_site_config(root=directory)
+
+            self.assertEqual(result.status, "valid")
+            self.assertEqual(result.config.site_id, "persisted")
+            self.assertEqual(result.config.hosts[0].id, "host-without-vmid")
+            self.assertIsNone(result.config.hosts[0].vmid)
+
+    def test_schema_version_is_serialized(self):
+        data = empty_site_config().to_dict()
+
+        self.assertEqual(
+            data["schema_version"],
+            SITE_CONFIG_SCHEMA_VERSION,
+        )
+
+    def test_unknown_schema_is_rejected_explicitly(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, SITE_CONFIG_FILENAME)
+            os.makedirs(directory, exist_ok=True)
+            with open(path, "w", encoding="utf-8") as handle:
+                json.dump(
+                    {
+                        "schema_version": 999,
+                        "site_id": "future",
+                        "hosts": [],
+                        "providers": {},
+                    },
+                    handle,
+                )
+
+            result = load_site_config(root=directory)
+
+            self.assertEqual(result.status, "unsupported_schema")
+            self.assertTrue(os.path.isfile(path))
+            self.assertIn("Unsupported", result.error)
+
+    def test_corrupt_json_is_not_replaced_silently(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, SITE_CONFIG_FILENAME)
+            os.makedirs(directory, exist_ok=True)
+            original = '{"schema_version":'
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(original)
+
+            result = load_site_config(root=directory)
+
+            self.assertEqual(result.status, "invalid")
+            with open(path, "r", encoding="utf-8") as handle:
+                self.assertEqual(handle.read(), original)
+
+    def test_uriester_bootstrap_requires_explicit_mode(self):
+        with tempfile.TemporaryDirectory() as directory:
+            fresh = load_site_config(root=directory)
+            compat = load_site_config(
+                mode="uriester-bootstrap",
+                root=directory,
+            )
+
+            self.assertEqual(fresh.config.hosts, ())
+            self.assertEqual(
+                {host.vmid for host in compat.config.hosts},
+                {110, 111, 112, 113},
+            )
+            self.assertEqual(compat.status, "compatibility_bootstrap")
+
+    def test_legacy_docker_hosts_empty_for_fresh_config(self):
+        self.assertEqual(empty_site_config().legacy_docker_hosts(), [])
+
     def test_can_represent_more_than_four_hosts(self):
         config = SiteConfig(
             site_id="many-hosts",

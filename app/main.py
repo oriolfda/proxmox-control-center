@@ -26,7 +26,7 @@ from app.update_providers.immich_prepare import prepare_database_backup as prepa
 from app.update_providers.docker_compose_prepare import prepare_radarr_backup
 from app.update_providers.docker_compose_update import execute_radarr_update
 from app.update_providers.immich_update import execute_update as execute_immich_update
-from app.site_config import SITE_CONFIG
+from app.site_config import SITE_CONFIG, SITE_CONFIG_LOAD_RESULT
 
 load_dotenv(os.environ.get("PCC_ENV_FILE", "/app/.env"))
 
@@ -677,6 +677,13 @@ async def health():
         "hosts": state["hosts"],
         "providers": {
             "proxmox": proxmox_status()
+        },
+        "site_config": {
+            "status": SITE_CONFIG_LOAD_RESULT.status,
+            "mode": SITE_CONFIG_LOAD_RESULT.mode,
+            "path": SITE_CONFIG_LOAD_RESULT.path,
+            "error": SITE_CONFIG_LOAD_RESULT.error,
+            "hosts": len(SITE_CONFIG.hosts),
         },
         "pve": {
             "configured": proxmox_configured(),

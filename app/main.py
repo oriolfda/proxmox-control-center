@@ -1,0 +1,4806 @@
+import threading
+import os
+import json
+import asyncio
+import subprocess
+import time
+import httpx
+from contextlib import asynccontextmanager
+from fastapi import FastAPI, Request
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
+from dotenv import load_dotenv
+from app.update_providers import get_provider
+from app.catalog_intelligence import (
+    assess as catalog_assess,
+    load_catalog,
+    catalog_entries,
+)
+from app.update_pipeline import build_plan
+from app.install_planner import build_install_plan
+from app.install_catalog import load_install_artifacts, load_install_bundle
+from app.install_requirements import extract_requirements
+from app.install_defaults import resolve_install_defaults
+from app.update_providers.immich_preflight import _run_remote
+from app.update_providers.immich_prepare import prepare_database_backup as prepare_immich_database_backup
+from app.update_providers.docker_compose_prepare import prepare_radarr_backup
+from app.update_providers.docker_compose_update import execute_radarr_update
+from app.update_providers.immich_update import execute_update as execute_immich_update
+
+load_dotenv("/app/.env")
+
+PVE_URL = os.environ["PVE_URL"]
+PVE_USER = os.environ["PVE_USER"]
+PVE_TOKEN_ID = os.environ["PVE_TOKEN_ID"]
+PVE_TOKEN_SECRET = os.environ["PVE_TOKEN_SECRET"]
+
+DOCKER_HOSTS = [
+    {"ct": 110, "name": "infra", "ip": "192.168.0.215"},
+    {"ct": 111, "name": "webapps", "ip": "192.168.0.216"},
+    {"ct": 112, "name": "media", "ip": "192.168.0.217"},
+    {"ct": 113, "name": "immich", "ip": "192.168.0.218"},
+]
+
+SSH_KEY = "/root/.ssh/controlcenter_ed25519"
+REFRESH_SECONDS = 5
+
+state = {
+    "apps": [],
+    "hosts": {},
+    "last_refresh": None,
+    "resources": [],
+    "pve_last_refresh": None,
+    "pve_error": None
+}
+
+def pve_headers():
+    return {
+        "Authorization":
+        f"PVEAPIToken={PVE_USER}!{PVE_TOKEN_ID}={PVE_TOKEN_SECRET}"
+    }
+
+async def pve_get(path):
+    async with httpx.AsyncClient(verify=False, timeout=10) as client:
+        r = await client.get(
+            f"{PVE_URL}/api2/json{path}",
+            headers=pve_headers()
+        )
+        r.raise_for_status()
+        return r.json()["data"]
+
+async def pve_post(path, data=None):
+    timeout = httpx.Timeout(
+        connect=10.0,
+        read=90.0,
+        write=10.0,
+        pool=10.0
+    )
+
+    async with httpx.AsyncClient(
+        verify=False,
+        timeout=timeout
+    ) as client:
+        r = await client.post(
+            f"{PVE_URL}/api2/json{path}",
+            headers=pve_headers(),
+            data=data
+        )
+        r.raise_for_status()
+        return r.json()["data"]
+
+def normalize_resource(r):
+    return {
+        "id": r.get("id"),
+        "vmid": r.get("vmid"),
+        "name": r.get("name"),
+        "type": r.get("type"),
+        "node": r.get("node"),
+        "status": r.get("status"),
+        "cpu": r.get("cpu", 0),
+        "maxcpu": r.get("maxcpu", 0),
+        "mem": r.get("mem", 0),
+        "maxmem": r.get("maxmem", 0),
+        "uptime": r.get("uptime", 0),
+        "diskread": r.get("diskread", 0),
+        "diskwrite": r.get("diskwrite", 0),
+        "netin": r.get("netin", 0),
+        "netout": r.get("netout", 0),
+    }
+
+async def refresh_pve_resources():
+    try:
+        resources = await pve_get(
+            "/cluster/resources?type=vm"
+        )
+
+        state["resources"] = [
+            normalize_resource(r)
+            for r in resources
+        ]
+        state["pve_last_refresh"] = int(time.time())
+        state["pve_error"] = None
+
+    except Exception as e:
+        # Conservem sempre l'última informació bona.
+        state["pve_error"] = type(e).__name__
+
+
+def component_health(container_state, health=""):
+    if container_state != "running":
+        return False
+    return health not in ("unhealthy", "starting")
+
+def cpu_percent(stats):
+    try:
+        cpu_delta = (
+            stats["cpu_stats"]["cpu_usage"]["total_usage"] -
+            stats["precpu_stats"]["cpu_usage"]["total_usage"]
+        )
+        system_delta = (
+            stats["cpu_stats"]["system_cpu_usage"] -
+            stats["precpu_stats"]["system_cpu_usage"]
+        )
+        cpus = stats["cpu_stats"].get("online_cpus", 1)
+
+        if cpu_delta > 0 and system_delta > 0:
+            return round(
+                cpu_delta / system_delta * cpus * 100,
+                1
+            )
+    except Exception:
+        pass
+
+    return 0.0
+
+def memory_usage(stats):
+    try:
+        mem = stats["memory_stats"]
+        usage = mem.get("usage", 0)
+        cache = mem.get("stats", {}).get(
+            "inactive_file",
+            0
+        )
+        return max(0, usage - cache)
+    except Exception:
+        return 0
+
+def make_projects(host, containers):
+    projects = {}
+    deploy_only_by_project = {}
+
+    # Primer determinem quins serveis són jobs de desplegament.
+    for c in containers:
+        labels = c.get("labels") or {}
+        project = labels.get(
+            "com.docker.compose.project"
+        )
+
+        if not project:
+            continue
+
+        depends_on = labels.get(
+            "com.docker.compose.depends_on",
+            ""
+        )
+
+        deploy_only = deploy_only_by_project.setdefault(
+            project,
+            set()
+        )
+
+        for dependency in depends_on.split(","):
+            parts = dependency.split(":")
+
+            if (
+                len(parts) >= 2
+                and parts[1]
+                == "service_completed_successfully"
+            ):
+                deploy_only.add(parts[0])
+
+    # Construïm l'app només amb components runtime.
+    for c in containers:
+        labels = c.get("labels") or {}
+        project = labels.get(
+            "com.docker.compose.project"
+        )
+        service = labels.get(
+            "com.docker.compose.service"
+        )
+
+        name = c.get("name", "unknown")
+
+        if not project:
+            project = name
+
+        is_oneoff = (
+            str(
+                labels.get(
+                    "com.docker.compose.oneoff",
+                    ""
+                )
+            ).lower()
+            == "true"
+        )
+
+        is_deploy_only = (
+            bool(service)
+            and service
+            in deploy_only_by_project.get(
+                project,
+                set()
+            )
+        )
+
+        if is_oneoff or is_deploy_only:
+            continue
+
+        if project not in projects:
+            projects[project] = {
+                "id": f"ct{host['ct']}:{project}",
+                "name": project,
+                "host": host["name"],
+                "ct": host["ct"],
+                "healthy": True,
+                "cpu": 0.0,
+                "memory": 0,
+                "compose_dir": labels.get(
+                    "com.docker.compose.project.working_dir",
+                    ""
+                ),
+                "compose_file": labels.get(
+                    "com.docker.compose.project.config_files",
+                    ""
+                ),
+                "components": []
+            }
+
+        healthy = component_health(
+            c.get("state", ""),
+            c.get("health", "")
+        )
+
+        if not healthy:
+            projects[project]["healthy"] = False
+
+        projects[project]["cpu"] += c.get(
+            "cpu",
+            0
+        )
+        projects[project]["memory"] += c.get(
+            "memory",
+            0
+        )
+
+        projects[project]["components"].append({
+            "name": name,
+            "service": service or name,
+            "image": c.get("image", ""),
+            "state": c.get("state", ""),
+            "health": c.get("health", ""),
+            "status": c.get("status", ""),
+            "ports": c.get("ports", ""),
+            "cpu": c.get("cpu", 0),
+            "memory": c.get("memory", 0)
+        })
+
+    for project in projects.values():
+        project["cpu"] = round(
+            project["cpu"],
+            1
+        )
+
+    return list(projects.values())
+
+
+def discover_local(host):
+    transport = httpx.HTTPTransport(
+        uds="/var/run/docker.sock"
+    )
+
+    containers = []
+
+    with httpx.Client(
+        transport=transport,
+        base_url="http://docker",
+        timeout=10
+    ) as client:
+        r = client.get("/containers/json?all=true")
+        r.raise_for_status()
+
+        for c in r.json():
+            cid = c["Id"]
+            names = c.get("Names") or []
+            name = (
+                names[0].lstrip("/")
+                if names else cid[:12]
+            )
+
+            inspect = client.get(
+                f"/containers/{cid}/json"
+            ).json()
+
+            state_info = inspect.get("State", {})
+            health = state_info.get(
+                "Health", {}
+            ).get("Status", "")
+
+            cpu = 0.0
+            memory = 0
+
+            if c.get("State") == "running":
+                try:
+                    stats = client.get(
+                        f"/containers/{cid}/stats"
+                        "?stream=false"
+                    ).json()
+
+                    cpu = cpu_percent(stats)
+                    memory = memory_usage(stats)
+                except Exception:
+                    pass
+
+            ports = []
+            seen = set()
+
+            for p in c.get("Ports") or []:
+                private = p.get("PrivatePort")
+                public = p.get("PublicPort")
+                proto = p.get("Type", "tcp")
+
+                if public:
+                    text = (
+                        f"{public}->{private}/{proto}"
+                    )
+                else:
+                    text = f"{private}/{proto}"
+
+                if text not in seen:
+                    ports.append(text)
+                    seen.add(text)
+
+            containers.append({
+                "name": name,
+                "labels": c.get("Labels") or {},
+                "image": c.get("Image", ""),
+                "state": c.get("State", ""),
+                "health": health,
+                "status": c.get("Status", ""),
+                "ports": ", ".join(ports),
+                "cpu": cpu,
+                "memory": memory
+            })
+
+    return make_projects(host, containers)
+
+def discover_remote(host):
+    remote_script = r"""
+docker ps -a --format '{{json .}}'
+echo '__STATS__'
+docker stats --no-stream --format '{{json .}}'
+"""
+
+    cmd = [
+        "ssh",
+        "-i", SSH_KEY,
+        "-o", "BatchMode=yes",
+        "-o", "ConnectTimeout=3",
+        "-o", "StrictHostKeyChecking=yes",
+        "-o", "UpdateHostKeys=no",
+        f"controlcenter@{host['ip']}",
+        remote_script
+    ]
+
+    r = subprocess.run(
+        cmd,
+        capture_output=True,
+        text=True,
+        timeout=12
+    )
+
+    if r.returncode != 0:
+        raise RuntimeError(
+            r.stderr.strip() or "SSH failed"
+        )
+
+    ps_lines = []
+    stats_lines = []
+    target = ps_lines
+
+    for line in r.stdout.splitlines():
+        if line.strip() == "__STATS__":
+            target = stats_lines
+            continue
+        if line.strip():
+            target.append(line)
+
+    stats = {}
+
+    for line in stats_lines:
+        try:
+            x = json.loads(line)
+
+            name = (
+                x.get("Name")
+                or x.get("Container")
+                or ""
+            )
+
+            cpu_text = (
+                x.get("CPUPerc")
+                or x.get("CPU %")
+                or "0%"
+            )
+
+            mem_text = (
+                x.get("MemUsage")
+                or x.get("Mem Usage")
+                or "0B / 0B"
+            )
+
+            cpu = float(
+                cpu_text.replace("%", "").strip()
+            )
+
+            used = mem_text.split("/", 1)[0].strip()
+
+            multipliers = {
+                "B": 1,
+                "kB": 1000,
+                "KB": 1000,
+                "KiB": 1024,
+                "MB": 1000 ** 2,
+                "MiB": 1024 ** 2,
+                "GB": 1000 ** 3,
+                "GiB": 1024 ** 3,
+            }
+
+            memory = 0
+
+            for unit in sorted(
+                multipliers,
+                key=len,
+                reverse=True
+            ):
+                if used.endswith(unit):
+                    value = used[:-len(unit)].strip()
+                    memory = int(
+                        float(value) * multipliers[unit]
+                    )
+                    break
+
+            stats[name] = {
+                "cpu": cpu,
+                "memory": memory
+            }
+
+        except Exception:
+            continue
+
+    containers = []
+
+    for line in ps_lines:
+        try:
+            x = json.loads(line)
+        except Exception:
+            continue
+
+        name = x.get("Names", "")
+        image = x.get("Image", "")
+        state = x.get("State", "")
+        status = x.get("Status", "")
+
+        labels = {}
+
+        raw_labels = x.get("Labels", "")
+
+        if raw_labels:
+            import re
+
+            label_items = re.split(
+                r",(?=[A-Za-z0-9_.-]+=)",
+                raw_labels
+            )
+
+            for item in label_items:
+                if "=" in item:
+                    key, value = item.split("=", 1)
+                    labels[key] = value
+
+        health = ""
+
+        lower_status = status.lower()
+
+        if "(healthy)" in lower_status:
+            health = "healthy"
+        elif "(unhealthy)" in lower_status:
+            health = "unhealthy"
+        elif "health: starting" in lower_status:
+            health = "starting"
+
+        metric = stats.get(
+            name,
+            {"cpu": 0.0, "memory": 0}
+        )
+
+        containers.append({
+            "name": name,
+            "labels": labels,
+            "image": image,
+            "state": state,
+            "health": health,
+            "status": status,
+            "ports": x.get("Ports", ""),
+            "cpu": metric["cpu"],
+            "memory": metric["memory"]
+        })
+
+    return make_projects(host, containers)
+
+def discover_host(host):
+    if host.get("local"):
+        return discover_local(host)
+
+    return discover_remote(host)
+
+async def refresh_host(host):
+    now = int(time.time())
+
+    try:
+        apps = await asyncio.to_thread(
+            discover_host,
+            host
+        )
+
+        state["hosts"][str(host["ct"])] = {
+            "ct": host["ct"],
+            "name": host["name"],
+            "ip": host["ip"],
+            "online": True,
+            "last_seen": now,
+            "error": None
+        }
+
+        existing = [
+            a for a in state["apps"]
+            if a["ct"] != host["ct"]
+        ]
+
+        state["apps"] = existing + apps
+
+    except Exception as exc:
+        old = state["hosts"].get(
+            str(host["ct"]),
+            {}
+        )
+
+        state["hosts"][str(host["ct"])] = {
+            "ct": host["ct"],
+            "name": host["name"],
+            "ip": host["ip"],
+            "online": False,
+            "last_seen": old.get("last_seen"),
+            "error": str(exc)
+        }
+
+async def collector():
+    while True:
+        await asyncio.gather(*[
+            refresh_host(host)
+            for host in DOCKER_HOSTS
+        ])
+
+        state["apps"].sort(
+            key=lambda x: (
+                x["ct"],
+                x["name"].lower()
+            )
+        )
+
+        state["last_refresh"] = int(time.time())
+
+        await refresh_pve_resources()
+
+        await asyncio.sleep(REFRESH_SECONDS)
+
+@asynccontextmanager
+async def lifespan(app):
+    await asyncio.gather(*[
+        refresh_host(host)
+        for host in DOCKER_HOSTS
+    ])
+
+    await refresh_pve_resources()
+
+    task = asyncio.create_task(
+        collector()
+    )
+
+    yield
+
+    task.cancel()
+
+app = FastAPI(
+    title="URIester Control Center",
+    lifespan=lifespan
+)
+
+@app.get("/api/health")
+async def health():
+    return {
+        "status": "ok",
+        "last_refresh": state["last_refresh"],
+        "hosts": state["hosts"],
+        "pve": {
+            "online": state["pve_error"] is None,
+            "last_refresh": state["pve_last_refresh"],
+            "error": state["pve_error"]
+        }
+    }
+
+@app.get("/api/containers")
+async def containers():
+    return state["resources"]
+
+@app.get("/api/resources/{resource_type}/{vmid}")
+async def resource_status(resource_type: str, vmid: int):
+    if resource_type not in {"qemu", "lxc"}:
+        return {"ok": False, "error": "Invalid resource type"}
+
+    try:
+        resources = await pve_get("/cluster/resources?type=vm")
+
+        r = next(
+            (
+                x for x in resources
+                if x.get("type") == resource_type
+                and int(x.get("vmid", -1)) == vmid
+            ),
+            None
+        )
+
+        if not r:
+            return {"ok": False, "error": "Resource not found"}
+
+        live = normalize_resource(r)
+
+        # Sincronitza la cache amb l'estat LIVE que acabem
+        # d'obtenir de PVE. Evita que un refresh posterior
+        # torni a pintar temporalment un estat antic.
+        for i, cached in enumerate(state.get("resources", [])):
+            if (
+                cached.get("type") == resource_type
+                and int(cached.get("vmid", -1)) == vmid
+            ):
+                state["resources"][i] = live
+                break
+
+        return live
+
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+@app.post("/api/resources/{resource_type}/{vmid}/{action}")
+async def resource_power(resource_type: str, vmid: int, action: str):
+    allowed_types = {"qemu", "lxc"}
+    allowed_actions = {"start", "shutdown", "reboot", "stop"}
+
+    if resource_type not in allowed_types:
+        return {
+            "ok": False,
+            "error": "Invalid resource type"
+        }
+
+    if action not in allowed_actions:
+        return {
+            "ok": False,
+            "error": "Invalid power action"
+        }
+
+    resources = state.get("resources", [])
+
+    resource = next(
+        (
+            r for r in resources
+            if int(r.get("vmid", -1)) == vmid
+            and r.get("type") == resource_type
+        ),
+        None
+    )
+
+    if not resource:
+        return {
+            "ok": False,
+            "error": "Resource not found"
+        }
+
+    node = resource.get("node")
+
+    if not node:
+        return {
+            "ok": False,
+            "error": "Resource node unavailable"
+        }
+
+    upid = await pve_post(
+        f"/nodes/{node}/{resource_type}/{vmid}/status/{action}"
+    )
+
+    return {
+        "ok": True,
+        "vmid": vmid,
+        "type": resource_type,
+        "action": action,
+        "upid": upid
+    }
+
+@app.get("/api/apps")
+async def apps():
+    from app.app_icon_store import load_app_icon
+
+    items=[]
+
+    for source in state["apps"]:
+        item=dict(source)
+        item["custom_icon"]=load_app_icon(
+            item.get("ct"),
+            item.get("name"),
+        )
+        items.append(item)
+
+    return {
+        "apps": items,
+        "hosts": state["hosts"],
+        "last_refresh": state["last_refresh"]
+    }
+
+
+@app.put("/api/apps/{ct}/{name}/icon")
+async def set_app_icon(ct: int, name: str, request: Request):
+    from app.app_icon_store import save_app_icon
+
+    item=find_app(ct,name)
+    if not item:
+        return {
+            "ok": False,
+            "error": "Aplicació no trobada",
+        }
+
+    body=await request.json()
+    icon=str(body.get("icon") or "").strip()
+
+    save_app_icon(ct,name,icon)
+
+    return {
+        "ok": True,
+        "icon": icon,
+    }
+
+
+@app.delete("/api/apps/{ct}/{name}/icon")
+async def reset_app_icon(ct: int, name: str):
+    from app.app_icon_store import delete_app_icon
+
+    item=find_app(ct,name)
+    if not item:
+        return {
+            "ok": False,
+            "error": "Aplicació no trobada",
+        }
+
+    delete_app_icon(ct,name)
+
+    return {
+        "ok": True,
+    }
+
+
+def find_app(ct, name):
+    for item in state["apps"]:
+        if item["ct"] == ct and item["name"] == name:
+            return item
+    return None
+
+def restart_compose_app(item):
+    compose_dir = item.get("compose_dir", "")
+    ct = item["ct"]
+
+    if not compose_dir:
+        raise RuntimeError("Compose directory unavailable")
+
+    host = next(
+        (h for h in DOCKER_HOSTS if h["ct"] == ct),
+        None
+    )
+
+    if not host:
+        raise RuntimeError("Unknown host")
+
+    command = (
+        f"cd {compose_dir!r} && "
+        "docker compose restart"
+    )
+
+    if host.get("local"):
+        r = subprocess.run(
+            ["sh", "-lc", command],
+            capture_output=True,
+            text=True,
+            timeout=60
+        )
+    else:
+        r = subprocess.run(
+            [
+                "ssh",
+                "-i", SSH_KEY,
+                "-o", "BatchMode=yes",
+                "-o", "ConnectTimeout=3",
+                "-o", "StrictHostKeyChecking=yes",
+                "-o", "UpdateHostKeys=no",
+                f"controlcenter@{host['ip']}",
+                command
+            ],
+            capture_output=True,
+            text=True,
+            timeout=60
+        )
+
+    if r.returncode != 0:
+        raise RuntimeError(
+            r.stderr.strip()
+            or r.stdout.strip()
+            or "Restart failed"
+        )
+
+    return r.stdout.strip()
+
+
+def docker_live_app_status(item):
+    import json
+
+    ct = item["ct"]
+    host = next(
+        (h for h in DOCKER_HOSTS if h["ct"] == ct),
+        None
+    )
+
+    if not host:
+        raise RuntimeError("Unknown host")
+
+    names = [
+        c.get("name")
+        for c in item.get("components", [])
+        if c.get("name")
+    ]
+
+    if not names:
+        raise RuntimeError("No application components")
+
+    command = (
+        "docker inspect "
+        "--format '{{json .}}' "
+        + " ".join(repr(name) for name in names)
+    )
+
+    if host.get("local"):
+        r = subprocess.run(
+            ["sh", "-lc", command],
+            capture_output=True,
+            text=True,
+            timeout=10
+        )
+    else:
+        r = subprocess.run(
+            [
+                "ssh",
+                "-i", SSH_KEY,
+                "-o", "BatchMode=yes",
+                "-o", "ConnectTimeout=3",
+                "-o", "StrictHostKeyChecking=yes",
+                "-o", "UpdateHostKeys=no",
+                f"controlcenter@{host['ip']}",
+                command
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10
+        )
+
+    if r.returncode != 0:
+        raise RuntimeError(
+            r.stderr.strip()
+            or r.stdout.strip()
+            or "Unable to inspect application"
+        )
+
+    inspected = {}
+
+    for line in r.stdout.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+
+        obj = json.loads(line)
+        cname = obj.get("Name", "").lstrip("/")
+        inspected[cname] = obj
+
+    live = dict(item)
+    components = []
+
+    total_memory = 0
+    all_running = True
+
+    for old in item.get("components", []):
+        component = dict(old)
+        obj = inspected.get(component.get("name"))
+
+        if obj:
+            state = obj.get("State", {})
+            running = bool(state.get("Running"))
+
+            component["state"] = (
+                "running" if running
+                else state.get("Status", "stopped")
+            )
+
+            component["status"] = state.get("Status", "")
+
+            health = state.get("Health", {})
+            component["health"] = health.get("Status", "")
+
+            if not running:
+                all_running = False
+        else:
+            component["state"] = "stopped"
+            component["status"] = "not found"
+            component["health"] = ""
+            all_running = False
+
+        components.append(component)
+
+    live["components"] = components
+    live["healthy"] = all_running
+
+    return live
+
+
+@app.get("/api/apps/{ct}/{name}")
+async def live_app_status(ct: int, name: str):
+    item = find_app(ct, name)
+
+    if not item:
+        return {
+            "ok": False,
+            "error": "Application not found"
+        }
+
+    try:
+        live = await asyncio.to_thread(
+            docker_live_app_status,
+            item
+        )
+
+        # Sincronitza també la cache global.
+        for i, cached in enumerate(state.get("apps", [])):
+            if (
+                cached.get("ct") == ct
+                and cached.get("name") == name
+            ):
+                state["apps"][i] = live
+                break
+
+        return live
+
+    except Exception as exc:
+        return {
+            "ok": False,
+            "error": str(exc)
+        }
+
+
+def _deep_merge(base, overlay):
+    if not isinstance(base, dict):
+        base = {}
+
+    result = dict(base)
+
+    for key, value in (overlay or {}).items():
+        if isinstance(value, dict) and isinstance(result.get(key), dict):
+            result[key] = _deep_merge(result[key], value)
+        else:
+            result[key] = value
+
+    return result
+
+
+def _build_render_values(artifacts, resolved):
+    import yaml
+
+    ix_file = (artifacts.get("files") or {}).get("ix_values_yaml") or {}
+    raw = ix_file.get("content") if ix_file.get("available") else None
+
+    ix_values = yaml.safe_load(raw) if raw else {}
+
+    if ix_values is None:
+        ix_values = {}
+
+    if not isinstance(ix_values, dict):
+        raise ValueError("ix_values.yaml no conté un objecte vàlid")
+
+    values = _deep_merge(
+        ix_values,
+        resolved.get("values") or {},
+    )
+
+    automatic = resolved.get("automatic") or {}
+    managed_storage = automatic.get("managed_storage") or []
+
+    ix_volumes = {}
+
+    for item in managed_storage:
+        dataset_name = str(item.get("dataset_name") or "").strip()
+        host_path = str(item.get("host_path") or "").strip()
+
+        if dataset_name and host_path:
+            ix_volumes[dataset_name] = host_path
+
+    values["ix_volumes"] = ix_volumes
+
+    return values
+
+
+async def _render_install_bundle(bundle, values):
+    transport = httpx.AsyncHTTPTransport(
+        uds="/run/renderer/renderer.sock"
+    )
+    async with httpx.AsyncClient(
+        transport=transport,
+        base_url="http://renderer",
+        timeout=30.0,
+    ) as client:
+        response = await client.post(
+            "/render",
+            json={
+                "files": bundle.get("files") or {},
+                "values": values,
+            },
+        )
+
+        if response.status_code != 200:
+            try:
+                detail = response.json().get("detail")
+            except Exception:
+                detail = response.text
+
+            if isinstance(detail, dict):
+                message = detail.get("message") or str(detail)
+            else:
+                message = str(detail)
+
+            raise ValueError(f"TrueNAS renderer: {message}")
+
+        return response.json()
+
+
+async def _catalog_install_context(train: str, catalog_name: str):
+    catalog = await load_catalog()
+    entries = catalog_entries(catalog)
+
+    app_entry = next(
+        (
+            entry
+            for entry in entries
+            if str(entry.get("train") or "") == train
+            and str(entry.get("catalog_name") or "") == catalog_name
+        ),
+        None,
+    )
+
+    if app_entry is None:
+        raise ValueError("Aplicació no trobada al catàleg")
+
+    artifacts = await load_install_artifacts(app_entry)
+    requirements = extract_requirements(artifacts)
+
+    plan = build_install_plan(
+        app_entry,
+        DOCKER_HOSTS,
+        requirements=requirements,
+    )
+
+    return app_entry, artifacts, requirements, plan
+
+
+@app.post("/api/catalog/apps/{train}/{catalog_name}/install-prepare")
+async def catalog_install_prepare(
+    train: str,
+    catalog_name: str,
+    request: Request,
+):
+    try:
+        body = await request.json()
+        overrides = body.get("overrides") or {}
+        secret_policy = str(
+            body.get("secret_policy") or "reuse"
+        ).strip().lower()
+
+        if secret_policy not in ("reuse", "reset"):
+            return {
+                "ok": False,
+                "error": "Política de secrets no vàlida",
+            }
+
+        if not isinstance(overrides, dict):
+            return {
+                "ok": False,
+                "error": "overrides ha de ser un objecte",
+            }
+
+        app_entry, artifacts, requirements, plan = (
+            await _catalog_install_context(train, catalog_name)
+        )
+
+        target = plan.get("recommended_target")
+        if not target or target.get("protected"):
+            return {
+                "ok": False,
+                "error": "No hi ha cap destí compatible disponible",
+            }
+
+        from app.app_config_store import load_app_config
+
+        stored_config = {}
+        if secret_policy == "reuse":
+            stored_config = load_app_config(
+                target.get("vmid"),
+                catalog_name,
+            )
+
+        effective_overrides = dict(stored_config)
+        effective_overrides.update(overrides)
+
+        resolved = resolve_install_defaults(
+            requirements,
+            plan,
+            overrides=effective_overrides,
+        )
+
+        validation = resolved.get("validation") or {}
+        if not validation.get("valid"):
+            return {
+                "ok": False,
+                "ready": False,
+                "renderable": False,
+                "mutating": False,
+                "error": "La configuració no és completa",
+                "validation": validation,
+            }
+
+        target = plan.get("recommended_target")
+        if not target:
+            return {
+                "ok": False,
+                "ready": False,
+                "renderable": False,
+                "mutating": False,
+                "error": "No hi ha cap destí compatible resolt",
+            }
+
+        if target.get("protected"):
+            return {
+                "ok": False,
+                "ready": False,
+                "renderable": False,
+                "mutating": False,
+                "error": "El destí resolt està protegit",
+            }
+
+        automatic = resolved.get("automatic") or {}
+        secrets = automatic.get("secrets") or []
+
+        unresolved_secrets = [
+            {
+                "path": item.get("path"),
+                "label": item.get("label"),
+                "strategy": item.get("strategy"),
+            }
+            for item in secrets
+            if not item.get("executable")
+        ]
+
+        bundle = await load_install_bundle(app_entry)
+        render_values = _build_render_values(
+            artifacts,
+            resolved,
+        )
+
+        try:
+            rendered = await _render_install_bundle(
+                bundle,
+                render_values,
+            )
+        except Exception as exc:
+            return {
+                "ok": False,
+                "ready": False,
+                "renderable": False,
+                "mutating": False,
+                "error": str(exc),
+            }
+
+        manifest = {
+            "schema": 1,
+            "app": {
+                "train": train,
+                "catalog_name": catalog_name,
+                "title": (
+                    app_entry.get("title")
+                    or app_entry.get("name")
+                    or catalog_name
+                ),
+                "version": artifacts.get("version"),
+                "renderer_library": None,
+            },
+            "target": {
+                "vmid": target.get("vmid"),
+                "name": target.get("name"),
+                "role": target.get("role"),
+                "managed_storage_root": target.get("managed_storage_root"),
+            },
+            "storage": automatic.get("managed_storage") or [],
+            "secrets": [
+                {
+                    "path": item.get("path"),
+                    "label": item.get("label"),
+                    "strategy": item.get("strategy"),
+                    "executable": bool(item.get("executable")),
+                    **(
+                        {"length": item.get("length")}
+                        if item.get("length") is not None
+                        else {}
+                    ),
+                    **(
+                        {"pair_id": item.get("pair_id")}
+                        if item.get("pair_id") is not None
+                        else {}
+                    ),
+                    **(
+                        {"pair_role": item.get("pair_role")}
+                        if item.get("pair_role") is not None
+                        else {}
+                    ),
+                }
+                for item in secrets
+            ],
+            "requirements": {
+                "capabilities": requirements.get("capabilities") or [],
+                "host_mounts": requirements.get("host_mounts") or [],
+            },
+            "render": {
+                "validated": False,
+                "services": [],
+            },
+            "review": resolved.get("review") or {},
+        }
+
+        ready = not unresolved_secrets
+
+        return {
+            "ok": True,
+            "ready": ready,
+            "renderable": True,
+            "mutating": False,
+            "unresolved_secrets": unresolved_secrets,
+            "manifest": manifest,
+        }
+
+    except Exception as exc:
+        return {
+            "ok": False,
+            "ready": False,
+            "renderable": False,
+            "mutating": False,
+            "error": str(exc),
+        }
+
+
+
+
+install_sessions = {}
+uninstall_sessions = {}
+
+
+def _public_uninstall_session(session):
+    return {
+        "id": session.get("id"),
+        "created_at": session.get("created_at"),
+        "updated_at": session.get("updated_at"),
+        "status": session.get("status"),
+        "phase": session.get("phase"),
+        "app": session.get("app"),
+        "target": session.get("target"),
+        "delete_storage": bool(session.get("delete_storage")),
+        "progress": session.get("progress") or [],
+        "console": session.get("console") or [],
+        "cancel_requested": bool(session.get("cancel_requested")),
+        "cancel_allowed": bool(session.get("cancel_allowed", True)),
+        "cancelled_at": session.get("cancelled_at"),
+        "error": session.get("error"),
+        "completed_at": session.get("completed_at"),
+    }
+
+
+def _public_install_session(session):
+    return {
+        "id": session.get("id"),
+        "created_at": session.get("created_at"),
+        "updated_at": session.get("updated_at"),
+        "status": session.get("status"),
+        "phase": session.get("phase"),
+        "app": session.get("app"),
+        "target": session.get("target"),
+        "progress": session.get("progress") or [],
+        "console": session.get("console") or [],
+        "cancel_requested": bool(session.get("cancel_requested")),
+        "cancelled_at": session.get("cancelled_at"),
+        "error": session.get("error"),
+        "diagnostic": session.get("diagnostic"),
+        "completed_at": session.get("completed_at"),
+    }
+
+
+@app.post("/api/catalog/apps/{train}/{catalog_name}/install-session")
+async def create_install_session(
+    train: str,
+    catalog_name: str,
+    request: Request,
+):
+    try:
+        import asyncio
+        from app.install_executor import new_progress, run_install
+
+        body = await request.json()
+        overrides = body.get("overrides") or {}
+        secret_policy = str(
+            body.get("secret_policy") or "reuse"
+        ).strip().lower()
+
+        if secret_policy not in ("reuse", "reset"):
+            return {
+                "ok": False,
+                "error": "Política de reinstal·lació no vàlida",
+            }
+
+        if not isinstance(overrides, dict):
+            return {
+                "ok": False,
+                "error": "overrides ha de ser un objecte",
+            }
+
+        app_entry, artifacts, requirements, plan = (
+            await _catalog_install_context(train, catalog_name)
+        )
+
+        target = plan.get("recommended_target")
+        if not target or target.get("protected"):
+            return {
+                "ok": False,
+                "error": "No hi ha cap destí compatible disponible",
+            }
+
+        from app.app_config_store import load_app_config
+
+        stored_config = {}
+        if secret_policy == "reuse":
+            stored_config = load_app_config(
+                target.get("vmid"),
+                catalog_name,
+            )
+
+        effective_overrides = dict(stored_config)
+        effective_overrides.update(overrides)
+
+        resolved = resolve_install_defaults(
+            requirements,
+            plan,
+            overrides=effective_overrides,
+        )
+
+        validation = resolved.get("validation") or {}
+        if not validation.get("valid"):
+            return {
+                "ok": False,
+                "error": "La configuració no és completa",
+                "validation": validation,
+            }
+
+        automatic = resolved.get("automatic") or {}
+        automatic_secrets = automatic.get("secrets") or []
+
+        unresolved = [
+            item
+            for item in automatic_secrets
+            if not item.get("executable")
+        ]
+
+        if unresolved:
+            return {
+                "ok": False,
+                "error": "Hi ha secrets obligatoris sense resoldre",
+                "unresolved_secrets": [
+                    {
+                        "path": item.get("path"),
+                        "label": item.get("label"),
+                    }
+                    for item in unresolved
+                ],
+            }
+
+        render_values = _build_render_values(
+            artifacts,
+            resolved,
+        )
+
+        private_values = {}
+        persisted_config = {}
+
+        for field in requirements.get("configuration") or []:
+            path = str(field.get("path") or "").strip()
+            if not path:
+                continue
+
+            current = resolved.get("values") or {}
+
+            for part in path.split("."):
+                if not isinstance(current, dict) or part not in current:
+                    current = None
+                    break
+                current = current[part]
+
+            if current in (None, "", [], {}):
+                continue
+
+            if field.get("private"):
+                private_values[path] = current
+
+            if path in effective_overrides:
+                persisted_config[path] = current
+
+        manifest = {
+            "schema": 1,
+            "app": {
+                "train": train,
+                "catalog_name": catalog_name,
+                "title": (
+                    app_entry.get("title")
+                    or app_entry.get("name")
+                    or catalog_name
+                ),
+                "version": artifacts.get("version"),
+                "renderer_library": None,
+            },
+            "target": {
+                "vmid": target.get("vmid"),
+                "name": target.get("name"),
+                "role": target.get("role"),
+                "managed_storage_root": target.get(
+                    "managed_storage_root"
+                ),
+            },
+            "storage": automatic.get("managed_storage") or [],
+            "secrets": [
+                {
+                    "path": item.get("path"),
+                    "label": item.get("label"),
+                    "strategy": item.get("strategy"),
+                    "executable": bool(item.get("executable")),
+                    **(
+                        {"length": item.get("length")}
+                        if item.get("length") is not None
+                        else {}
+                    ),
+                    **(
+                        {"pair_id": item.get("pair_id")}
+                        if item.get("pair_id") is not None
+                        else {}
+                    ),
+                    **(
+                        {"pair_role": item.get("pair_role")}
+                        if item.get("pair_role") is not None
+                        else {}
+                    ),
+                }
+                for item in automatic_secrets
+            ],
+            "requirements": {
+                "capabilities": requirements.get("capabilities") or [],
+                "host_mounts": requirements.get("host_mounts") or [],
+            },
+            "render": {
+                "validated": False,
+                "services": [],
+            },
+        }
+
+        session_id = (
+            "install-"
+            + time.strftime("%Y%m%d-%H%M%S", time.localtime())
+            + "-"
+            + os.urandom(4).hex()
+        )
+        now = int(time.time())
+
+        session = {
+            "id": session_id,
+            "created_at": now,
+            "updated_at": now,
+            "status": "created",
+            "phase": "prepare",
+            "app": manifest["app"],
+            "target": manifest["target"],
+            "progress": new_progress(),
+            "console": [],
+            "cancel_requested": False,
+            "cancelled_at": None,
+            "error": None,
+            "completed_at": None,
+        }
+
+        install_sessions[session_id] = session
+
+        from app.install_sessions import save_session
+        save_session(_public_install_session(session))
+
+        async def on_change(changed_session):
+            from app.install_sessions import save_session
+
+            install_sessions[session_id] = changed_session
+            save_session(
+                _public_install_session(changed_session)
+            )
+
+        context = {
+            "manifest": manifest,
+            "app_entry": app_entry,
+            "render_values": render_values,
+            "private_values": private_values,
+            "persisted_config": persisted_config,
+            "secret_policy": secret_policy,
+            "bundle_loader": load_install_bundle,
+            "render_function": _render_install_bundle,
+            "hosts": DOCKER_HOSTS,
+            "refresh_host": refresh_host,
+        }
+
+        asyncio.create_task(
+            run_install(
+                session,
+                context,
+                on_change,
+            )
+        )
+
+        return {
+            "ok": True,
+            "session_id": session_id,
+            "session": _public_install_session(session),
+        }
+
+    except Exception as exc:
+        return {
+            "ok": False,
+            "error": str(exc),
+        }
+
+
+@app.get("/api/install/session/{session_id}")
+async def get_install_session(session_id: str):
+    session = install_sessions.get(session_id)
+
+    if not session:
+        from app.install_sessions import load_session
+        session = load_session(session_id)
+
+    if not session:
+        return {
+            "ok": False,
+            "error": "Install session not found",
+        }
+
+    return {
+        "ok": True,
+        "session": _public_install_session(session),
+    }
+
+
+@app.post("/api/install/session/{session_id}/cancel")
+async def cancel_install_session(session_id: str):
+    session = install_sessions.get(session_id)
+
+    if not session:
+        return {
+            "ok": False,
+            "error": "La sessió no està activa o no existeix",
+        }
+
+    if session.get("status") not in ("running", "created"):
+        return {
+            "ok": False,
+            "error": "La instal·lació ja no es pot cancel·lar",
+            "session": _public_install_session(session),
+        }
+
+    session["cancel_requested"] = True
+    session["status"] = "cancelling"
+    session["updated_at"] = int(time.time())
+
+    from app.install_sessions import save_session
+    save_session(_public_install_session(session))
+
+    return {
+        "ok": True,
+        "session": _public_install_session(session),
+    }
+
+
+@app.post("/api/apps/{ct}/{name}/uninstall-session")
+async def create_uninstall_session(
+    ct: int,
+    name: str,
+    request: Request,
+):
+    try:
+        import uuid
+
+        from app.install_sessions import save_session
+        from app.uninstall_executor import (
+            new_uninstall_progress,
+            run_uninstall,
+        )
+
+        item=find_app(ct,name)
+
+        if not item:
+            return {
+                "ok":False,
+                "error":"Aplicació no trobada",
+            }
+
+        host=next(
+            (
+                h for h in DOCKER_HOSTS
+                if int(h.get("ct",-1))==ct
+            ),
+            None,
+        )
+
+        if not host:
+            return {
+                "ok":False,
+                "error":"Host Docker desconegut",
+            }
+
+        body=await request.json()
+        delete_storage=bool(
+            body.get("delete_storage",False)
+        )
+
+        # La comprovació autoritativa també existeix al wrapper.
+        # Aquí la fem abans de crear una operació destructiva.
+        from app.remote import run as remote_run
+
+        await asyncio.to_thread(
+            remote_run,
+            host,
+            "sudo -n /usr/local/sbin/controlcenter-install "
+            f"is-managed {__import__('shlex').quote(name)}",
+            30,
+        )
+
+        now=int(time.time())
+        session_id="uninstall-"+uuid.uuid4().hex
+
+        session={
+            "id":session_id,
+            "created_at":now,
+            "updated_at":now,
+            "status":"created",
+            "phase":"verify",
+            "app":{
+                "name":name,
+                "title":name,
+            },
+            "target":{
+                "vmid":ct,
+                "name":host.get("name"),
+            },
+            "delete_storage":delete_storage,
+            "progress":new_uninstall_progress(),
+            "console":[],
+            "cancel_requested":False,
+            "cancel_allowed":True,
+            "cancelled_at":None,
+            "error":None,
+            "completed_at":None,
+        }
+
+        uninstall_sessions[session_id]=session
+        save_session(
+            _public_uninstall_session(session)
+        )
+
+        async def on_change(changed_session):
+            uninstall_sessions[session_id]=changed_session
+            save_session(
+                _public_uninstall_session(
+                    changed_session
+                )
+            )
+
+        context={
+            "app":name,
+            "host":host,
+            "delete_storage":delete_storage,
+            "refresh_function":refresh_host,
+        }
+
+        asyncio.create_task(
+            run_uninstall(
+                session,
+                context,
+                on_change,
+            )
+        )
+
+        return {
+            "ok":True,
+            "session_id":session_id,
+            "session":_public_uninstall_session(
+                session
+            ),
+        }
+
+    except Exception as exc:
+        return {
+            "ok":False,
+            "error":str(exc),
+        }
+
+
+@app.get("/api/uninstall/session/{session_id}")
+async def get_uninstall_session(session_id: str):
+    session=uninstall_sessions.get(session_id)
+
+    if not session:
+        from app.install_sessions import load_session
+        session=load_session(session_id)
+
+    if not session:
+        return {
+            "ok":False,
+            "error":"Uninstall session not found",
+        }
+
+    return {
+        "ok":True,
+        "session":_public_uninstall_session(
+            session
+        ),
+    }
+
+
+@app.post("/api/uninstall/session/{session_id}/cancel")
+async def cancel_uninstall_session(session_id: str):
+    session=uninstall_sessions.get(session_id)
+
+    if not session:
+        return {
+            "ok":False,
+            "error":"La sessió no està activa o no existeix",
+        }
+
+    if (
+        session.get("status") not in ("created","running")
+        or not session.get("cancel_allowed",True)
+    ):
+        return {
+            "ok":False,
+            "error":"La desinstal·lació ja no es pot cancel·lar",
+            "session":_public_uninstall_session(
+                session
+            ),
+        }
+
+    session["cancel_requested"]=True
+    session["status"]="cancelling"
+    session["updated_at"]=int(time.time())
+
+    from app.install_sessions import save_session
+    save_session(
+        _public_uninstall_session(session)
+    )
+
+    return {
+        "ok":True,
+        "session":_public_uninstall_session(
+            session
+        ),
+    }
+
+
+@app.get("/api/catalog/apps/{train}/{catalog_name}/install-plan")
+async def catalog_install_plan(train: str, catalog_name: str):
+    try:
+        catalog = await load_catalog()
+        entries = catalog_entries(catalog)
+
+        app_entry = next(
+            (
+                entry
+                for entry in entries
+                if str(entry.get("train") or "") == train
+                and str(entry.get("catalog_name") or "") == catalog_name
+            ),
+            None,
+        )
+
+        if app_entry is None:
+            return {
+                "ok": False,
+                "error": "Aplicació no trobada al catàleg",
+            }
+
+        artifacts = await load_install_artifacts(app_entry)
+        requirements = extract_requirements(artifacts)
+
+        plan = build_install_plan(
+            app_entry,
+            DOCKER_HOSTS,
+            requirements=requirements,
+        )
+
+        plan["resolved_defaults"] = resolve_install_defaults(
+            requirements,
+            plan,
+        )
+
+        target = plan.get("recommended_target") or {}
+        saved_secrets = {}
+        saved_config = {}
+
+        if target.get("vmid"):
+            from app.app_secret_store import load_app_secrets
+            from app.app_config_store import load_app_config
+
+            saved_secrets = load_app_secrets(
+                target["vmid"],
+                catalog_name,
+            )
+            saved_config = load_app_config(
+                target["vmid"],
+                catalog_name,
+            )
+
+        plan["saved_secrets"] = {
+            "available": bool(saved_secrets),
+            "count": len(saved_secrets),
+        }
+
+        plan["saved_config"] = {
+            "available": bool(saved_config),
+            "paths": sorted(saved_config.keys()),
+        }
+
+        return {
+            "ok": True,
+            "plan": plan,
+        }
+
+    except Exception as exc:
+        return {
+            "ok": False,
+            "error": str(exc),
+        }
+
+
+@app.post("/api/catalog/apps/{train}/{catalog_name}/install-resolve")
+async def catalog_install_resolve(
+    train: str,
+    catalog_name: str,
+    request: Request,
+):
+    try:
+        body = await request.json()
+        overrides = body.get("overrides") or {}
+        secret_policy = str(
+            body.get("secret_policy") or "reuse"
+        ).strip().lower()
+
+        if secret_policy not in ("reuse", "reset"):
+            return {
+                "ok": False,
+                "error": "Política de reinstal·lació no vàlida",
+            }
+
+        if not isinstance(overrides, dict):
+            return {
+                "ok": False,
+                "error": "overrides ha de ser un objecte",
+            }
+
+        catalog = await load_catalog()
+        entries = catalog_entries(catalog)
+
+        app_entry = next(
+            (
+                entry
+                for entry in entries
+                if str(entry.get("train") or "") == train
+                and str(entry.get("catalog_name") or "") == catalog_name
+            ),
+            None,
+        )
+
+        if app_entry is None:
+            return {
+                "ok": False,
+                "error": "Aplicació no trobada al catàleg",
+            }
+
+        artifacts = await load_install_artifacts(app_entry)
+        requirements = extract_requirements(artifacts)
+
+        plan = build_install_plan(
+            app_entry,
+            DOCKER_HOSTS,
+            requirements=requirements,
+        )
+
+        target = plan.get("recommended_target")
+        if not target or target.get("protected"):
+            return {
+                "ok": False,
+                "error": "No hi ha cap destí compatible disponible",
+            }
+
+        from app.app_config_store import load_app_config
+
+        stored_config = {}
+        if secret_policy == "reuse":
+            stored_config = load_app_config(
+                target.get("vmid"),
+                catalog_name,
+            )
+
+        effective_overrides = dict(stored_config)
+        effective_overrides.update(overrides)
+
+        resolved = resolve_install_defaults(
+            requirements,
+            plan,
+            overrides=effective_overrides,
+        )
+
+        return {
+            "ok": True,
+            "plan": plan,
+            "resolved": resolved,
+        }
+
+    except Exception as exc:
+        return {
+            "ok": False,
+            "error": str(exc),
+        }
+
+
+@app.get("/api/catalog/apps")
+async def catalog_apps():
+    try:
+        catalog=await load_catalog()
+        entries=catalog_entries(catalog)
+
+        installed=[]
+        for item in state["apps"]:
+            installed.append({
+                "ct":item.get("ct"),
+                "name":item.get("name"),
+                "host":item.get("host"),
+            })
+
+        from app.app_lifecycle_store import load_app_lifecycle
+        from app.app_secret_store import app_secrets_exist
+
+        for entry in entries:
+            names={
+                str(entry.get("catalog_name") or "").strip().lower(),
+                str(entry.get("name") or "").strip().lower(),
+                str(entry.get("title") or "").strip().lower(),
+            }
+
+            matches=[
+                item for item in installed
+                if str(item.get("name") or "").strip().lower() in names
+            ]
+
+            entry["installed"]=bool(matches)
+            entry["installations"]=matches
+
+            preserved_targets=[]
+
+            if not matches:
+                app_name=str(
+                    entry.get("catalog_name") or ""
+                ).strip().lower()
+
+                for host in DOCKER_HOSTS:
+                    vmid=host.get("ct")
+                    lifecycle=load_app_lifecycle(
+                        vmid,
+                        app_name,
+                    )
+
+                    preserved=(
+                        lifecycle.get("state")=="preserved"
+                        or app_secrets_exist(vmid,app_name)
+                    )
+
+                    if preserved:
+                        preserved_targets.append({
+                            "vmid":vmid,
+                            "name":host.get("name"),
+                        })
+
+            entry["preserved"]=bool(preserved_targets)
+            entry["preserved_targets"]=preserved_targets
+
+            if matches:
+                entry["lifecycle_state"]="installed"
+            elif preserved_targets:
+                entry["lifecycle_state"]="preserved"
+            else:
+                entry["lifecycle_state"]="clean"
+
+        categories=sorted({
+            category
+            for entry in entries
+            for category in entry.get("categories",[])
+        },key=str.lower)
+
+        return {
+            "ok":True,
+            "source":"truenas-catalog",
+            "apps":entries,
+            "categories":categories,
+            "count":len(entries),
+            "installed_count":sum(
+                1 for entry in entries if entry.get("installed")
+            ),
+        }
+
+    except Exception as exc:
+        return {
+            "ok":False,
+            "source":"truenas-catalog",
+            "error":str(exc),
+            "apps":[],
+            "categories":[],
+            "count":0,
+            "installed_count":0,
+        }
+
+
+@app.get("/api/apps/{ct}/{name}/update-assessment")
+async def app_update_assessment(ct: int, name: str):
+    item=find_app(ct,name)
+
+    if not item:
+        return {
+            "ok":False,
+            "error":"Application not found"
+        }
+
+    try:
+        assessment=await catalog_assess(item)
+        plan=build_plan(item,assessment)
+
+        return {
+            "ok":True,
+            "supported":assessment.get("supported",False),
+            "provider":"catalog",
+            "assessment":assessment,
+            "update_plan":plan
+        }
+
+    except Exception as exc:
+        return {
+            "ok":False,
+            "supported":False,
+            "provider":"catalog",
+            "error":str(exc)
+        }
+
+
+@app.post("/api/apps/{ct}/{name}/update-preflight")
+async def app_update_preflight(ct: int, name: str):
+    item = find_app(ct, name)
+
+    if not item:
+        return {
+            "ok": False,
+            "error": "Application not found"
+        }
+
+    provider = get_provider(item)
+
+    if not provider:
+        return {
+            "ok": True,
+            "supported": False
+        }
+
+    try:
+        assessment = await provider["assess"](item)
+        host = next(
+            (h for h in DOCKER_HOSTS if h["ct"] == ct),
+            None
+        )
+        preflight = await provider["preflight"](
+            assessment,
+            host
+        )
+
+        return {
+            "ok": True,
+            "supported": True,
+            "provider": provider["name"],
+            "assessment": assessment,
+            "preflight": preflight
+        }
+
+    except Exception as exc:
+        return {
+            "ok": False,
+            "supported": True,
+            "provider": provider["name"],
+            "error": str(exc)
+        }
+
+
+
+
+@app.get("/api/update/immich/ready-session")
+async def immich_ready_session():
+    ready = [
+        session
+        for session in prepare_sessions.values()
+        if session.get("provider") == "immich"
+        and int(session.get("vmid", -1)) == 113
+        and session.get("status") == "ready"
+        and session.get(
+            "provider_protection", {}
+        ).get("verified")
+        and session.get(
+            "protection", {}
+        ).get("verified")
+    ]
+
+    if not ready:
+        return {
+            "ok": True,
+            "ready": False
+        }
+
+    session = max(
+        ready,
+        key=lambda x: int(
+            x.get("created_at", 0)
+        )
+    )
+
+    return {
+        "ok": True,
+        "ready": True,
+        "session": session
+    }
+
+
+@app.post("/api/update/immich/recover-ready")
+async def immich_recover_ready():
+    host = next(
+        (
+            h for h in DOCKER_HOSTS
+            if int(h.get("ct", -1)) == 113
+        ),
+        None
+    )
+
+    if not host:
+        return {
+            "ok": False,
+            "error": "Immich host not found"
+        }
+
+    dump_file = (
+        "immich-pre-update-20260920-182105.dump"
+    )
+    dump_size = 810357139
+
+    try:
+        out = await asyncio.to_thread(
+            _run_remote,
+            host,
+            (
+                "test -s "
+                "/home/controlcenter/update-backups/"
+                + dump_file
+                + " && stat -c '%s' "
+                "/home/controlcenter/update-backups/"
+                + dump_file
+            )
+        )
+
+        if int(out.strip()) != dump_size:
+            raise RuntimeError(
+                "Prepared PostgreSQL dump size mismatch"
+            )
+
+        items = await pve_get(
+            "/nodes/proxmox/storage/local/content"
+        )
+
+        volume = (
+            "local:backup/"
+            "vzdump-lxc-113-2026_09_20-20_22_17.tar.zst"
+        )
+
+        backup = next(
+            (
+                x for x in items
+                if x.get("volid") == volume
+                and x.get("content") == "backup"
+                and int(x.get("vmid", -1)) == 113
+            ),
+            None
+        )
+
+        if not backup:
+            raise RuntimeError(
+                "Prepared PVE backup no longer exists"
+            )
+
+        session_id = (
+            "recovered-immich-"
+            + time.strftime(
+                "%Y%m%d-%H%M%S",
+                time.localtime()
+            )
+        )
+
+        prepare_sessions[session_id] = {
+            "id": session_id,
+            "created_at": int(time.time()),
+            "provider": "immich",
+            "vmid": 113,
+            "provider_completed_at": 1789928537,
+            "provider_protection": {
+                "type": "postgresql",
+                "file": dump_file,
+                "size": dump_size,
+                "verified": True
+            },
+            "protection": {
+                "ok": True,
+                "vmid": 113,
+                "node": "proxmox",
+                "method": "vzdump",
+                "storage": "local",
+                "volume": volume,
+                "size": int(backup.get("size") or 0),
+                "ctime": int(backup.get("ctime") or 0),
+                "verified": True
+            },
+            "status": "ready",
+            "recovered": True
+        }
+
+        return {
+            "ok": True,
+            "session_id": session_id,
+            "status": "ready"
+        }
+
+    except Exception as e:
+        return {
+            "ok": False,
+            "error": str(e)
+        }
+
+
+@app.post("/api/update/immich/execute")
+async def immich_execute_update(
+    session_id: str,
+    target_version: str
+):
+    session = prepare_sessions.get(session_id)
+
+    if not session:
+        return {
+            "ok": False,
+            "error": "Prepare session not found"
+        }
+
+    if session.get("status") != "ready":
+        return {
+            "ok": False,
+            "error": "Prepare session is not READY"
+        }
+
+    if session.get("provider") != "immich":
+        return {
+            "ok": False,
+            "error": "Prepare session is not for Immich"
+        }
+
+    if int(session.get("vmid", -1)) != 113:
+        return {
+            "ok": False,
+            "error": "Prepare session is not for CT113"
+        }
+
+    if not (
+        session.get("provider_protection", {}).get("verified")
+        and session.get("protection", {}).get("verified")
+    ):
+        return {
+            "ok": False,
+            "error": "Prepare protection is not verified"
+        }
+
+    if target_version != "v3.2.2":
+        return {
+            "ok": False,
+            "error": "Unsupported target version"
+        }
+
+    host = next(
+        (
+            h for h in DOCKER_HOSTS
+            if int(h.get("ct", -1)) == 113
+        ),
+        None
+    )
+
+    if not host:
+        return {
+            "ok": False,
+            "error": "Immich host not found"
+        }
+
+    session["status"] = "updating"
+    session["update_started_at"] = int(time.time())
+
+    try:
+        result = await asyncio.to_thread(
+            execute_immich_update,
+            host,
+            target_version
+        )
+
+        session["status"] = "updated"
+        session["update_completed_at"] = int(time.time())
+        session["update_result"] = result
+
+        return {
+            "ok": True,
+            "session_id": session_id,
+            "result": result
+        }
+
+    except Exception as e:
+        session["status"] = "update_failed"
+        session["update_error"] = str(e)
+
+        return {
+            "ok": False,
+            "session_id": session_id,
+            "error": str(e),
+            "rollback_available": True
+        }
+
+
+@app.post("/api/apps/{ct}/{name}/restart")
+async def restart_app(ct: int, name: str):
+    item = find_app(ct, name)
+
+    if not item:
+        return {
+            "ok": False,
+            "error": "Application not found"
+        }
+
+    try:
+        await asyncio.to_thread(
+            restart_compose_app,
+            item
+        )
+
+        return {
+            "ok": True,
+            "ct": ct,
+            "app": name
+        }
+
+    except Exception as exc:
+        return {
+            "ok": False,
+            "error": str(exc)
+        }
+
+
+def docker_project_action(item, action):
+    if action not in ("start", "stop"):
+        raise RuntimeError("Invalid action")
+
+    ct = item["ct"]
+    project = item["name"]
+
+    host = next((h for h in DOCKER_HOSTS if h["ct"] == ct), None)
+    if not host:
+        raise RuntimeError("Unknown host")
+
+    # Només containers descoberts com a part d'aquest Compose project.
+    command = (
+        "ids=$(docker ps -aq "
+        f"--filter label=com.docker.compose.project={project!r}); "
+        '[ -n "$ids" ] || { echo "No containers found"; exit 1; }; '
+        f"docker {action} $ids"
+    )
+
+    if host.get("local"):
+        r = subprocess.run(
+            ["sh", "-lc", command],
+            capture_output=True,
+            text=True,
+            timeout=90
+        )
+    else:
+        r = subprocess.run([
+            "ssh", "-i", SSH_KEY,
+            "-o", "BatchMode=yes",
+            "-o", "ConnectTimeout=3",
+            "-o", "StrictHostKeyChecking=yes",
+            "-o", "UpdateHostKeys=no",
+            f"controlcenter@{host['ip']}",
+            command
+        ], capture_output=True, text=True, timeout=90)
+
+    if r.returncode != 0:
+        raise RuntimeError(
+            r.stderr.strip() or r.stdout.strip() or f"{action} failed"
+        )
+
+    return r.stdout.strip()
+
+
+@app.post("/api/apps/{ct}/{name}/stop")
+async def stop_app(ct: int, name: str):
+    item = find_app(ct, name)
+    if not item:
+        return {"ok": False, "error": "Application not found"}
+
+    try:
+        await asyncio.to_thread(docker_project_action, item, "stop")
+        return {"ok": True, "ct": ct, "app": name, "action": "stop"}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@app.post("/api/apps/{ct}/{name}/start")
+async def start_app(ct: int, name: str):
+    item = find_app(ct, name)
+    if not item:
+        return {"ok": False, "error": "Application not found"}
+
+    try:
+        await asyncio.to_thread(docker_project_action, item, "start")
+        return {"ok": True, "ct": ct, "app": name, "action": "start"}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+
+def docker_component_logs(item, component, tail=200):
+    ct = item["ct"]
+
+    valid = [
+        c.get("name")
+        for c in item.get("components", [])
+        if c.get("name")
+    ]
+
+    if component not in valid:
+        raise RuntimeError("Component not found in application")
+
+    host = next((h for h in DOCKER_HOSTS if h["ct"] == ct), None)
+    if not host:
+        raise RuntimeError("Unknown host")
+
+    tail = max(20, min(int(tail), 1000))
+
+    # component prové exclusivament de l'inventari descobert.
+    command = f"docker logs --tail {tail} --timestamps {component!r}"
+
+    if host.get("local"):
+        r = subprocess.run(
+            ["sh", "-lc", command],
+            capture_output=True,
+            text=True,
+            timeout=20
+        )
+    else:
+        r = subprocess.run([
+            "ssh", "-i", SSH_KEY,
+            "-o", "BatchMode=yes",
+            "-o", "ConnectTimeout=3",
+            "-o", "StrictHostKeyChecking=yes",
+            "-o", "UpdateHostKeys=no",
+            f"controlcenter@{host['ip']}",
+            command
+        ], capture_output=True, text=True, timeout=20)
+
+    # docker logs escriu sovint a stderr encara que funcioni.
+    output = "\n".join(
+        x for x in (r.stdout.strip(), r.stderr.strip()) if x
+    )
+
+    if r.returncode != 0:
+        raise RuntimeError(output or "Unable to read logs")
+
+    return output
+
+
+@app.get("/api/apps/{ct}/{name}/logs/{component}")
+async def app_logs(ct: int, name: str, component: str, tail: int = 200):
+    item = find_app(ct, name)
+    if not item:
+        return {"ok": False, "error": "Application not found"}
+
+    try:
+        output = await asyncio.to_thread(
+            docker_component_logs,
+            item,
+            component,
+            tail
+        )
+        return {
+            "ok": True,
+            "ct": ct,
+            "app": name,
+            "component": component,
+            "logs": output
+        }
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+
+
+_proxy_health_cache = {
+    "time": 0,
+    "data": {}
+}
+
+async def check_http_endpoint(domain):
+    import time
+
+    started=time.monotonic()
+
+    cmd=[
+        "curl",
+        "-sk",
+        "--connect-timeout","1",
+        "--max-time","1",
+        "--resolve",f"{domain}:443:192.168.0.215",
+        "-o","/dev/null",
+        "-w","%{http_code}",
+        f"https://{domain}/"
+    ]
+
+    try:
+        proc=await asyncio.create_subprocess_exec(
+            *cmd,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE
+        )
+        stdout,stderr=await proc.communicate()
+
+        status_text=stdout.decode().strip()
+        status=int(status_text) if status_text.isdigit() else None
+        ms=round((time.monotonic()-started)*1000)
+
+        if proc.returncode==0 and status is not None:
+            return {
+                "ok": status < 400,
+                "reachable": True,
+                "scheme": "https",
+                "status": status,
+                "ms": ms
+            }
+
+        return {
+            "ok": False,
+            "reachable": False,
+            "scheme": "https",
+            "status": status,
+            "ms": ms,
+            "error": stderr.decode().strip()[:160]
+        }
+
+    except Exception as exc:
+        return {
+            "ok": False,
+            "reachable": False,
+            "scheme": None,
+            "status": None,
+            "ms": round((time.monotonic()-started)*1000),
+            "error": f"{type(exc).__name__}: {str(exc)}".rstrip()
+        }
+
+async def check_tcp_endpoint(host,port):
+    import time
+    started=time.monotonic()
+
+    try:
+        reader,writer=await asyncio.wait_for(
+            asyncio.open_connection(host,int(port)),
+            timeout=2.0
+        )
+
+        writer.close()
+        await writer.wait_closed()
+
+        return {
+            "ok": True,
+            "ms": round((time.monotonic()-started)*1000)
+        }
+
+    except Exception as exc:
+        return {
+            "ok": False,
+            "ms": round((time.monotonic()-started)*1000),
+            "error": str(exc)[:160]
+        }
+
+@app.get("/api/proxy-health")
+async def proxy_health():
+    import sqlite3
+    import json
+    import time
+
+    now=time.monotonic()
+
+    if (
+        _proxy_health_cache["data"]
+        and now-_proxy_health_cache["time"] < 60
+    ):
+        return {
+            "ok": True,
+            "cached": True,
+            "checks": _proxy_health_cache["data"]
+        }
+
+    con=sqlite3.connect(
+        "file:/npm/database.sqlite?mode=ro",
+        uri=True
+    )
+    con.row_factory=sqlite3.Row
+
+    rows=con.execute("""
+        SELECT
+            domain_names,
+            forward_scheme,
+            forward_host,
+            forward_port,
+            enabled
+        FROM proxy_host
+        WHERE enabled=1
+    """).fetchall()
+
+    con.close()
+
+    domains={}
+    targets={}
+
+    for row in rows:
+        try:
+            names=json.loads(row["domain_names"] or "[]")
+        except Exception:
+            names=[]
+
+        for domain in names:
+            if domain and not domain.startswith("192.168."):
+                domains[domain]=domain
+
+        key=f'{row["forward_host"]}:{row["forward_port"]}'
+        targets[key]=(row["forward_host"],row["forward_port"])
+
+    domain_keys=list(domains)
+    target_keys=list(targets)
+
+    domain_results=await asyncio.gather(*[
+        check_http_endpoint(domains[k])
+        for k in domain_keys
+    ])
+
+    target_results=await asyncio.gather(*[
+        check_tcp_endpoint(*targets[k])
+        for k in target_keys
+    ])
+
+    checks={
+        "domains":dict(zip(domain_keys,domain_results)),
+        "targets":dict(zip(target_keys,target_results))
+    }
+
+    _proxy_health_cache["time"]=now
+    _proxy_health_cache["data"]=checks
+
+    return {
+        "ok": True,
+        "cached": False,
+        "checks": checks
+    }
+
+@app.get("/api/proxy-hosts")
+async def proxy_hosts():
+    import sqlite3
+    import json
+
+    try:
+        con = sqlite3.connect(
+            "file:/npm/database.sqlite?mode=ro",
+            uri=True
+        )
+        con.row_factory = sqlite3.Row
+
+        rows = con.execute("""
+            SELECT
+                id,
+                domain_names,
+                forward_scheme,
+                forward_host,
+                forward_port,
+                enabled,
+                certificate_id
+            FROM proxy_host
+            ORDER BY id
+        """).fetchall()
+
+        result = []
+
+        for row in rows:
+            try:
+                domains = json.loads(row["domain_names"] or "[]")
+            except Exception:
+                domains = [row["domain_names"]] if row["domain_names"] else []
+
+            result.append({
+                "id": row["id"],
+                "domains": domains,
+                "scheme": row["forward_scheme"],
+                "host": row["forward_host"],
+                "port": row["forward_port"],
+                "enabled": bool(row["enabled"]),
+                "certificate_id": row["certificate_id"]
+            })
+
+        con.close()
+
+        return {
+            "ok": True,
+            "count": len(result),
+            "active": sum(1 for x in result if x["enabled"]),
+            "hosts": result
+        }
+
+    except Exception as exc:
+        return {
+            "ok": False,
+            "error": str(exc),
+            "hosts": []
+        }
+
+app.mount(
+    "/static",
+    StaticFiles(directory="/app/static"),
+    name="static"
+)
+
+
+@app.get("/api/storage")
+async def get_storage():
+    node = "proxmox"
+
+    storages = await pve_get(f"/nodes/{node}/storage")
+
+    result = {
+        "node": node,
+        "storages": [],
+        "pools": [],
+        "disks": [],
+        "disk_error": None
+    }
+
+    try:
+        pools = await pve_get(f"/nodes/{node}/disks/zfs")
+        for pool in pools:
+            size = int(pool.get("size") or 0)
+            alloc = int(pool.get("alloc") or 0)
+            free = int(pool.get("free") or 0)
+            result["pools"].append({
+                "name": pool.get("name"),
+                "type": "ZFS",
+                "health": pool.get("health"),
+                "size": size,
+                "alloc": alloc,
+                "free": free,
+                "frag": pool.get("frag"),
+                "dedup": pool.get("dedup"),
+                "usage": round((alloc / size) * 100, 1) if size else 0
+            })
+    except Exception as e:
+        result["pool_error"] = str(e)
+
+    for item in storages:
+        total = int(item.get("total") or 0)
+        used = int(item.get("used") or 0)
+        avail = int(item.get("avail") or 0)
+
+        result["storages"].append({
+            "name": item.get("storage"),
+            "type": item.get("type"),
+            "content": item.get("content"),
+            "active": bool(item.get("active")),
+            "enabled": bool(item.get("enabled", 1)),
+            "shared": bool(item.get("shared")),
+            "total": total,
+            "used": used,
+            "avail": avail,
+            "usage": round((used / total) * 100, 1) if total else 0
+        })
+
+    try:
+        disks = await pve_get(f"/nodes/{node}/disks/list")
+
+        for disk in disks:
+            devpath = disk.get("devpath")
+            temperature = disk.get("temperature")
+            health = disk.get("health")
+            wearout = disk.get("wearout")
+
+            if str(disk.get("type") or "").lower() == "nvme" and devpath:
+                try:
+                    import re
+                    import urllib.parse
+
+                    smart = await pve_get(
+                        f"/nodes/{node}/disks/smart?disk=" +
+                        urllib.parse.quote(devpath, safe="")
+                    )
+
+                    health = smart.get("health") or health
+                    wearout = smart.get("wearout", wearout)
+
+                    match = re.search(
+                        r"^Temperature:\s+(\d+)\s+Celsius",
+                        smart.get("text") or "",
+                        re.MULTILINE
+                    )
+                    if match:
+                        temperature = int(match.group(1))
+                except Exception:
+                    pass
+
+            result["disks"].append({
+                "devpath": devpath,
+                "model": disk.get("model"),
+                "serial": disk.get("serial"),
+                "size": int(disk.get("size") or 0),
+                "type": disk.get("type"),
+                "health": health,
+                "wearout": wearout,
+                "temperature": temperature,
+                "used": disk.get("used")
+            })
+    except Exception as e:
+        result["disk_error"] = str(e)
+
+    # TrueNAS pools and physical RAID members
+    result["truenas_pools"] = []
+    result["truenas_error"] = None
+
+    try:
+        import asyncio
+        import json
+        import subprocess
+
+        remote_cmd = (
+            "python3 -c '"
+            "import json,subprocess;"
+            "call=lambda *a: json.loads(subprocess.check_output("
+            "[chr(109)+chr(105)+chr(100)+chr(99)+chr(108)+chr(116),"
+            "chr(99)+chr(97)+chr(108)+chr(108),*a],text=True));"
+            "print(json.dumps({"
+            "chr(100)+chr(105)+chr(115)+chr(107)+chr(115):call(chr(100)+chr(105)+chr(115)+chr(107)+chr(46)+chr(113)+chr(117)+chr(101)+chr(114)+chr(121)),"
+            "chr(116)+chr(101)+chr(109)+chr(112)+chr(101)+chr(114)+chr(97)+chr(116)+chr(117)+chr(114)+chr(101)+chr(115):call(chr(100)+chr(105)+chr(115)+chr(107)+chr(46)+chr(116)+chr(101)+chr(109)+chr(112)+chr(101)+chr(114)+chr(97)+chr(116)+chr(117)+chr(114)+chr(101)+chr(115)),"
+            "chr(112)+chr(111)+chr(111)+chr(108)+chr(115):call(chr(112)+chr(111)+chr(111)+chr(108)+chr(46)+chr(113)+chr(117)+chr(101)+chr(114)+chr(121))"
+            "}))'"
+        )
+
+        proc = await asyncio.to_thread(
+            subprocess.run,
+            [
+                "ssh",
+                "-i", "/root/.ssh/controlcenter_ed25519",
+                "-o", "BatchMode=yes",
+                "-o", "ConnectTimeout=5",
+                "truenas_admin@192.168.0.210",
+                remote_cmd
+            ],
+            capture_output=True,
+            text=True,
+            timeout=15
+        )
+
+        if proc.returncode != 0:
+            raise RuntimeError(proc.stderr.strip() or "TrueNAS SSH failed")
+
+        tn = json.loads(proc.stdout)
+        disk_by_name = {
+            d.get("name"): d
+            for d in tn.get("disks", [])
+            if d.get("name")
+        }
+        temperatures = tn.get("temperatures") or {}
+
+        for pool in tn.get("pools", []):
+            topology = pool.get("topology") or {}
+            members = []
+            raid_types = []
+
+            for vdev in topology.get("data") or []:
+                if vdev.get("type"):
+                    raid_types.append(vdev.get("type"))
+
+                for child in vdev.get("children") or []:
+                    disk_name = child.get("disk")
+                    if not disk_name:
+                        continue
+
+                    disk = disk_by_name.get(disk_name, {})
+                    stats = child.get("stats") or {}
+
+                    members.append({
+                        "name": disk_name,
+                        "device": child.get("device"),
+                        "path": child.get("path"),
+                        "model": disk.get("model"),
+                        "serial": disk.get("serial"),
+                        "size": int(disk.get("size") or 0),
+                        "type": disk.get("type"),
+                        "rotationrate": disk.get("rotationrate"),
+                        "temperature": temperatures.get(disk_name),
+                        "health": child.get("status"),
+                        "read_errors": int(stats.get("read_errors") or 0),
+                        "write_errors": int(stats.get("write_errors") or 0),
+                        "checksum_errors": int(stats.get("checksum_errors") or 0)
+                    })
+
+            if members:
+                result["truenas_pools"].append({
+                    "name": pool.get("name"),
+                    "health": pool.get("status"),
+                    "raid": " + ".join(dict.fromkeys(raid_types)),
+                    "size": int(pool.get("size") or 0),
+                    "alloc": int(pool.get("allocated") or 0),
+                    "free": int(pool.get("free") or 0),
+                    "usage": round(
+                        (float(pool.get("allocated") or 0) /
+                         float(pool.get("size") or 1)) * 100, 1
+                    ),
+                    "frag": next((
+                        int((v.get("stats") or {}).get("fragmentation") or 0)
+                        for v in (topology.get("data") or [])
+                        if (v.get("stats") or {}).get("fragmentation") is not None
+                    ), None),
+                    "members": members
+                })
+
+    except Exception as e:
+        result["truenas_error"] = str(e)
+
+    return result
+
+
+@app.get("/")
+async def index():
+    return FileResponse(
+        "/app/static/index.html"
+    )
+
+
+
+prepare_sessions = {}
+
+
+@app.post("/api/update/prepare-session")
+async def create_prepare_session(
+    ct: int = None,
+    name: str = None
+):
+    session_id = (
+        time.strftime("%Y%m%d-%H%M%S", time.localtime())
+        + "-"
+        + os.urandom(4).hex()
+    )
+
+    now = int(time.time())
+
+    session = {
+        "id": session_id,
+        "created_at": now,
+        "provider_completed_at": None,
+        "provider": None,
+        "vmid": ct,
+        "app": name,
+        "installed": None,
+        "target": None,
+        "plan": None,
+        "protection": None,
+        "protection_actions": [],
+        "status": "created"
+    }
+
+    if ct is not None or name is not None:
+        if ct is None or not name:
+            return {
+                "ok": False,
+                "error": "Both ct and name are required"
+            }
+
+        item = find_app(ct, name)
+
+        if not item:
+            return {
+                "ok": False,
+                "error": "Application not found"
+            }
+
+        try:
+            assessment = await catalog_assess(item)
+            plan = build_plan(item, assessment)
+
+            if plan.get("status") != "READY_FOR_PREFLIGHT":
+                return {
+                    "ok": False,
+                    "error": "Application is not ready for update preparation"
+                }
+
+            session["installed"] = plan.get("installed")
+            session["target"] = plan.get("target")
+            session["plan"] = plan
+
+        except Exception as exc:
+            return {
+                "ok": False,
+                "error": str(exc)
+            }
+
+    from app.update_sessions import save_session
+
+    save_session(session)
+    prepare_sessions[session_id] = session
+
+    return {
+        "ok": True,
+        "session_id": session_id,
+        "created_at": now,
+        "session": session
+    }
+
+
+
+@app.get("/api/update/prepare-session/{session_id}")
+async def get_prepare_session(session_id: str):
+    from app.update_sessions import load_session
+
+    session = prepare_sessions.get(session_id)
+
+    if not session:
+        session = load_session(session_id)
+
+        if session:
+            prepare_sessions[session_id] = session
+
+    if not session:
+        return {
+            "ok": False,
+            "error": "Prepare session not found"
+        }
+
+    return {
+        "ok": True,
+        "session": session
+    }
+
+
+@app.post("/api/update/docker-compose/prepare")
+async def docker_compose_prepare(
+    session_id: str,
+    app_key: str
+):
+    session = prepare_sessions.get(session_id)
+
+    if not session:
+        return {
+            "ok": False,
+            "error": "Invalid or expired prepare session"
+        }
+
+    if session.get("provider_completed_at"):
+        return {
+            "ok": False,
+            "error": "Provider protection already completed"
+        }
+
+    if app_key not in ("112:radarr", "ct112:radarr"):
+        return {
+            "ok": False,
+            "error": "Unsupported Docker Compose application"
+        }
+
+    host = next(
+        (
+            h for h in DOCKER_HOSTS
+            if int(h.get("ct", -1)) == 112
+        ),
+        None
+    )
+
+    if not host:
+        return {
+            "ok": False,
+            "error": "Radarr host not found"
+        }
+
+    compose_file = "/opt/media/radarr/docker-compose.yml"
+
+    try:
+        result = await asyncio.to_thread(
+            prepare_radarr_backup,
+            host,
+            compose_file
+        )
+
+        if not result.get("verified"):
+            return {
+                "ok": False,
+                "error": "Radarr protection verification failed"
+            }
+
+        completed_at = int(time.time())
+
+        session["provider"] = "docker-compose"
+        session["vmid"] = 112
+        session["provider_completed_at"] = completed_at
+        session["provider_protection"] = {
+            "type": result.get("type"),
+            "app": "radarr",
+            "file": result.get("file"),
+            "size": result.get("size"),
+            "compose_backup": result.get("compose_backup"),
+            "verified": True
+        }
+        session["protection_policy"] = "provider-only"
+        session["status"] = "ready"
+
+        result["session_id"] = session_id
+        result["completed_at"] = completed_at
+
+        return result
+
+    except Exception as e:
+        return {
+            "ok": False,
+            "error": str(e)
+        }
+
+
+@app.post("/api/update/docker-compose/execute")
+async def docker_compose_execute(
+    session_id: str,
+    app_key: str
+):
+    session = prepare_sessions.get(session_id)
+
+    if not session:
+        return {
+            "ok": False,
+            "error": "Invalid or expired prepare session"
+        }
+
+    protection = session.get("provider_protection") or {}
+
+    if (
+        session.get("status") != "ready"
+        or session.get("provider") != "docker-compose"
+        or session.get("protection_policy") != "provider-only"
+        or int(session.get("vmid") or -1) != 112
+        or protection.get("verified") is not True
+        or protection.get("app") != "radarr"
+    ):
+        return {
+            "ok": False,
+            "error": "Prepare session is not ready for Radarr update"
+        }
+
+    if app_key not in ("112:radarr", "ct112:radarr"):
+        return {
+            "ok": False,
+            "error": "Unsupported Docker Compose application"
+        }
+
+    compose_backup = protection.get("compose_backup")
+
+    if not compose_backup:
+        return {
+            "ok": False,
+            "error": "Verified Compose backup not found in session"
+        }
+
+    host = next(
+        (
+            h for h in DOCKER_HOSTS
+            if int(h.get("ct", -1)) == 112
+        ),
+        None
+    )
+
+    if not host:
+        return {
+            "ok": False,
+            "error": "Radarr host not found"
+        }
+
+    session["status"] = "updating"
+
+    try:
+        result = await asyncio.to_thread(
+            execute_radarr_update,
+            host,
+            compose_backup
+        )
+
+        if not result.get("verified"):
+            raise RuntimeError(
+                "Post-update verification failed"
+            )
+
+        session["status"] = "completed"
+        session["completed_at"] = int(time.time())
+        session["update_result"] = result
+
+        result["session_id"] = session_id
+        result["completed_at"] = session["completed_at"]
+
+        return result
+
+    except Exception as e:
+        session["status"] = "update_failed"
+        session["update_error"] = str(e)
+
+        return {
+            "ok": False,
+            "error": str(e),
+            "session_id": session_id
+        }
+
+
+@app.post("/api/update/immich/prepare-database")
+async def immich_prepare_database(session_id: str):
+    session = prepare_sessions.get(session_id)
+
+    if not session:
+        return {
+            "ok": False,
+            "error": "Invalid or expired prepare session"
+        }
+
+    if session.get("provider_completed_at"):
+        return {
+            "ok": False,
+            "error": "Provider protection already completed"
+        }
+
+    host = next(
+        (
+            h for h in DOCKER_HOSTS
+            if int(h.get("ct", -1)) == 113
+        ),
+        None
+    )
+
+    if not host:
+        return {
+            "ok": False,
+            "error": "Immich host not found"
+        }
+
+    try:
+        result = await asyncio.to_thread(
+            prepare_immich_database_backup,
+            host
+        )
+
+        if not result.get("verified"):
+            return {
+                "ok": False,
+                "error": "Database backup verification failed"
+            }
+
+        completed_at = int(time.time())
+
+        session["provider"] = "immich"
+        session["vmid"] = 113
+        session["provider_completed_at"] = completed_at
+        session["provider_protection"] = {
+            "type": result.get("type"),
+            "file": result.get("file"),
+            "size": result.get("size"),
+            "verified": True
+        }
+        session["status"] = "provider_protected"
+
+        result["session_id"] = session_id
+        result["completed_at"] = completed_at
+
+        return result
+
+    except Exception as e:
+        return {
+            "ok": False,
+            "error": str(e)
+        }
+
+
+@app.get("/api/protection/{vmid}/snapshots")
+async def protection_snapshots(vmid: int):
+    resource = next(
+        (
+            r for r in state.get("resources", [])
+            if int(r.get("vmid", -1)) == vmid
+            and r.get("type") == "lxc"
+        ),
+        None
+    )
+
+    if not resource:
+        return {
+            "ok": False,
+            "error": "Managed LXC resource not found"
+        }
+
+    node = resource.get("node")
+
+    if not node:
+        return {
+            "ok": False,
+            "error": "Resource node unavailable"
+        }
+
+    try:
+        snapshots = await pve_get(
+            f"/nodes/{node}/lxc/{vmid}/snapshot"
+        )
+
+        return {
+            "ok": True,
+            "vmid": vmid,
+            "node": node,
+            "snapshots": snapshots
+        }
+
+    except Exception as e:
+        return {
+            "ok": False,
+            "error": type(e).__name__
+        }
+
+async def pve_wait_task(node, upid, timeout_seconds=120):
+    deadline = time.time() + timeout_seconds
+
+    while time.time() < deadline:
+        status = await pve_get(
+            f"/nodes/{node}/tasks/{upid}/status"
+        )
+
+        if status.get("status") == "stopped":
+            if status.get("exitstatus") != "OK":
+                raise RuntimeError(
+                    f"PVE task failed: "
+                    f"{status.get('exitstatus', 'unknown')}"
+                )
+            return status
+
+        await asyncio.sleep(1)
+
+    raise RuntimeError("PVE task timeout")
+
+
+@app.post("/api/protection/{vmid}/prepare")
+async def protection_prepare(vmid: int, session_id: str):
+    session = prepare_sessions.get(session_id)
+
+    if not session:
+        return {
+            "ok": False,
+            "error": "Invalid or expired prepare session"
+        }
+
+    provider_completed_at = session.get(
+        "provider_completed_at"
+    )
+
+    if not provider_completed_at:
+        return {
+            "ok": False,
+            "error": (
+                "Provider protection must be completed "
+                "before container protection"
+            )
+        }
+
+    session_vmid = session.get("vmid")
+
+    if session_vmid is not None and int(session_vmid) != vmid:
+        return {
+            "ok": False,
+            "error": "Prepare session belongs to another resource"
+        }
+
+    resource = next(
+        (
+            r for r in state.get("resources", [])
+            if int(r.get("vmid", -1)) == vmid
+            and r.get("type") == "lxc"
+        ),
+        None
+    )
+
+    if not resource:
+        return {
+            "ok": False,
+            "error": "Managed LXC resource not found"
+        }
+
+    node = resource.get("node")
+    if not node:
+        return {
+            "ok": False,
+            "error": "Resource node unavailable"
+        }
+
+    stamp = time.strftime(
+        "%Y%m%d-%H%M%S",
+        time.localtime()
+    )
+    snapname = f"cc-pre-update-{stamp}"
+
+    snapshot_error = None
+
+    try:
+        upid = await pve_post(
+            f"/nodes/{node}/lxc/{vmid}/snapshot",
+            data={
+                "snapname": snapname,
+                "description": (
+                    "URIester Control Center "
+                    "pre-update protection"
+                )
+            }
+        )
+
+        await pve_wait_task(node, upid)
+
+        snapshots = await pve_get(
+            f"/nodes/{node}/lxc/{vmid}/snapshot"
+        )
+
+        created = next(
+            (
+                x for x in snapshots
+                if x.get("name") == snapname
+            ),
+            None
+        )
+
+        if not created:
+            raise RuntimeError(
+                "Snapshot completed but verification failed"
+            )
+
+        result = {
+            "ok": True,
+            "vmid": vmid,
+            "node": node,
+            "method": "snapshot",
+            "snapshot": snapname,
+            "verified": True,
+            "session_id": session_id
+        }
+
+        session["protection"] = result.copy()
+        session["protection_completed_at"] = int(time.time())
+        session["status"] = "ready"
+
+        return result
+
+    except Exception as e:
+        snapshot_error = str(e)
+
+    if "snapshot feature is not available" not in snapshot_error.lower():
+        return {
+            "ok": False,
+            "vmid": vmid,
+            "method": "snapshot",
+            "error": snapshot_error
+        }
+
+    try:
+        upid = await pve_post(
+            f"/nodes/{node}/vzdump",
+            data={
+                "vmid": str(vmid),
+                "storage": "local",
+                "mode": "snapshot",
+                "compress": "zstd",
+                "notes-template": (
+                    "URIester Control Center "
+                    "pre-update protection"
+                )
+            }
+        )
+
+        await pve_wait_task(
+            node,
+            upid,
+            timeout_seconds=900
+        )
+
+        backups = await pve_get(
+            "/nodes/{}/storage/local/content".format(node)
+        )
+
+        candidates = [
+            x for x in backups
+            if x.get("content") == "backup"
+            and int(x.get("vmid", -1)) == vmid
+        ]
+
+        if not candidates:
+            raise RuntimeError(
+                "Backup completed but verification failed"
+            )
+
+        latest = max(
+            candidates,
+            key=lambda x: x.get("ctime", 0)
+        )
+
+        backup_ctime = int(latest.get("ctime") or 0)
+
+        if backup_ctime < provider_completed_at:
+            raise RuntimeError(
+                "Verified backup is older than provider protection"
+            )
+
+        result = {
+            "ok": True,
+            "vmid": vmid,
+            "node": node,
+            "method": "vzdump",
+            "storage": "local",
+            "volume": latest.get("volid"),
+            "size": latest.get("size"),
+            "ctime": backup_ctime,
+            "snapshot_unavailable": True,
+            "verified": True,
+            "session_id": session_id
+        }
+
+        session["protection"] = result.copy()
+        session["protection_completed_at"] = int(time.time())
+        session["status"] = "ready"
+
+        return result
+
+    except Exception as e:
+        return {
+            "ok": False,
+            "vmid": vmid,
+            "method": "vzdump",
+            "snapshot_error": snapshot_error,
+            "error": str(e)
+        }
+
+
+
+@app.post("/api/update/preflight/{ct}/{name}")
+async def generic_update_preflight(ct: int,name: str):
+    from app.update_executor import run_verify
+
+    item=find_app(ct,name)
+
+    if not item:
+        return {
+            "ok":False,
+            "error":"Application not found",
+        }
+
+    try:
+        assessment=await catalog_assess(item)
+        plan=build_plan(item,assessment)
+
+        if plan.get("status")!="READY_FOR_PREFLIGHT":
+            return {
+                "ok":True,
+                "supported":plan.get("supported",False),
+                "assessment":assessment,
+                "update_plan":plan,
+                "preflight":{
+                    "status":plan.get("status") or "NOT_REQUIRED",
+                    "checks":[],
+                },
+            }
+
+        host=next(
+            (h for h in DOCKER_HOSTS if h["ct"]==ct),
+            None,
+        )
+
+        preflight=run_verify(plan,host)
+
+        return {
+            "ok":True,
+            "supported":True,
+            "assessment":assessment,
+            "update_plan":plan,
+            "preflight":preflight,
+        }
+
+    except Exception as exc:
+        return {
+            "ok":False,
+            "supported":True,
+            "error":str(exc),
+        }
+
+
+@app.post("/api/update/prepare/{ct}/{name}")
+async def generic_update_prepare(ct: int,name: str):
+    from app.update_executor import run_verify
+    from app.update_protection import run_protection
+
+    item=find_app(ct,name)
+
+    if not item:
+        return {
+            "ok":False,
+            "error":"Application not found",
+        }
+
+    try:
+        assessment=await catalog_assess(item)
+        plan=build_plan(item,assessment)
+
+        if plan.get("status")!="READY_FOR_PREFLIGHT":
+            return {
+                "ok":False,
+                "error":"Application is not ready for update preparation",
+            }
+
+        host=next(
+            (
+                h for h in DOCKER_HOSTS
+                if int(h.get("ct",-1))==int(ct)
+            ),
+            None,
+        )
+
+        if not host:
+            return {
+                "ok":False,
+                "error":"Application host not found",
+            }
+
+        preflight=await asyncio.to_thread(
+            run_verify,
+            plan,
+            host,
+        )
+
+        if preflight.get("status")!="READY":
+            return {
+                "ok":False,
+                "error":"Preflight is not READY",
+                "preflight":preflight,
+            }
+
+        protection=await asyncio.to_thread(
+            run_protection,
+            plan,
+            host,
+        )
+
+        if protection.get("status")!="READY":
+            return {
+                "ok":False,
+                "error":protection.get("error") or "Protection failed",
+                "preflight":preflight,
+                "protection":protection,
+            }
+
+        return {
+            "ok":True,
+            "status":"READY",
+            "assessment":assessment,
+            "update_plan":plan,
+            "preflight":preflight,
+            "protection":protection,
+        }
+
+    except Exception as exc:
+        return {
+            "ok":False,
+            "error":str(exc),
+        }
+
+
+@app.post("/api/update/prepare/{session_id}")
+async def generic_prepare_update(session_id: str):
+    from app.update_executor import run_verify
+    from app.update_protection import run_protection
+    from app.update_manifest import build_protection_manifest
+    from app.update_sessions import (
+        save_session,
+        load_session,
+        save_manifest,
+        load_manifest,
+    )
+
+    session=load_session(session_id)
+
+    if not session:
+        return {
+            "ok":False,
+            "error":"Invalid or expired prepare session",
+        }
+
+    prepare_sessions[session_id]=session
+
+    persisted_manifest=load_manifest(session_id)
+
+    if session.get("status")=="ready":
+        if not persisted_manifest:
+            return {
+                "ok":False,
+                "error":"READY session has no protection manifest",
+            }
+
+        if (
+            persisted_manifest.get("session_id")!=session_id
+            or persisted_manifest.get("schema_version")!=2
+            or persisted_manifest.get("verified") is not True
+        ):
+            return {
+                "ok":False,
+                "error":"READY session protection manifest is invalid",
+            }
+
+        return {
+            "ok":True,
+            "session_id":session_id,
+            "status":"ready",
+            "preflight":session.get("preflight"),
+            "protection":session.get("protection"),
+            "manifest":persisted_manifest,
+            "session":session,
+            "recovered":False,
+            "idempotent":True,
+        }
+
+    if persisted_manifest:
+        if (
+            persisted_manifest.get("session_id")!=session_id
+            or persisted_manifest.get("schema_version")!=2
+            or persisted_manifest.get("verified") is not True
+        ):
+            return {
+                "ok":False,
+                "session_id":session_id,
+                "error":"Existing protection manifest is invalid",
+            }
+
+        protection=session.get("protection") or {}
+
+        if (
+            protection.get("status")!="READY"
+            or protection.get("verified") is not True
+        ):
+            return {
+                "ok":False,
+                "session_id":session_id,
+                "error":"Protection manifest exists but session protection state is inconsistent",
+            }
+
+        expected_manifest=build_protection_manifest(session)
+
+        comparable_expected=dict(expected_manifest)
+        comparable_persisted=dict(persisted_manifest)
+
+        comparable_expected.pop("created_at",None)
+        comparable_persisted.pop("created_at",None)
+
+        if comparable_expected!=comparable_persisted:
+            return {
+                "ok":False,
+                "session_id":session_id,
+                "error":"Existing protection manifest does not match session protection state",
+            }
+
+        session["manifest"]={
+            "path":"/app/data/update-sessions/%s/protection-manifest.json" % session_id,
+            "verified":True,
+        }
+        session["status"]="ready"
+        session["prepared_at"]=int(time.time())
+        session.pop("prepare_error",None)
+
+        save_session(session)
+
+        persisted_session=load_session(session_id)
+
+        if (
+            not persisted_session
+            or persisted_session.get("status")!="ready"
+        ):
+            raise RuntimeError(
+                "Recovered prepare session persistence verification failed."
+            )
+
+        prepare_sessions[session_id]=persisted_session
+
+        return {
+            "ok":True,
+            "session_id":session_id,
+            "status":"ready",
+            "preflight":persisted_session.get("preflight"),
+            "protection":persisted_session.get("protection"),
+            "manifest":persisted_manifest,
+            "session":persisted_session,
+            "recovered":True,
+            "idempotent":True,
+        }
+
+    if session.get("status") not in (
+        "created",
+        "prepare_failed",
+    ):
+        return {
+            "ok":False,
+            "error":"Prepare session is not in a preparable state",
+        }
+
+    ct=session.get("vmid")
+    name=session.get("app")
+    plan=session.get("plan")
+
+    if ct is None or not name or not plan:
+        return {
+            "ok":False,
+            "error":"Prepare session has no generic update plan",
+        }
+
+    item=find_app(int(ct),name)
+
+    if not item:
+        return {
+            "ok":False,
+            "error":"Application not found",
+        }
+
+    host=next(
+        (
+            h for h in DOCKER_HOSTS
+            if int(h.get("ct",-1))==int(ct)
+        ),
+        None,
+    )
+
+    if not host:
+        return {
+            "ok":False,
+            "error":"Application host not found",
+        }
+
+    try:
+        preflight=await asyncio.to_thread(
+            run_verify,
+            plan,
+            host,
+        )
+
+        session["preflight"]=preflight
+
+        if preflight.get("status")!="READY":
+            session["status"]="prepare_failed"
+            save_session(session)
+
+            return {
+                "ok":False,
+                "error":"Preflight is not READY",
+                "preflight":preflight,
+            }
+
+        session["status"]="protecting"
+        save_session(session)
+
+        protection=await asyncio.to_thread(
+            run_protection,
+            plan,
+            host,
+            session_id,
+        )
+
+        session["protection"]=protection
+
+        if protection.get("status")!="READY":
+            session["status"]="prepare_failed"
+            save_session(session)
+
+            return {
+                "ok":False,
+                "error":protection.get("error") or "Protection failed",
+                "preflight":preflight,
+                "protection":protection,
+            }
+
+        save_session(session)
+
+        manifest=build_protection_manifest(session)
+
+        manifest_path=save_manifest(
+            session_id,
+            manifest,
+        )
+
+        persisted_manifest=load_manifest(session_id)
+
+        if persisted_manifest!=manifest:
+            raise RuntimeError(
+                "Persisted protection manifest verification failed."
+            )
+
+        if persisted_manifest.get("verified") is not True:
+            raise RuntimeError(
+                "Persisted protection manifest is not verified."
+            )
+
+        session["manifest"]={
+            "path":manifest_path,
+            "verified":True,
+        }
+        session["status"]="ready"
+        session["prepared_at"]=int(time.time())
+        session.pop("prepare_error",None)
+
+        save_session(session)
+
+        persisted_session=load_session(session_id)
+
+        if not persisted_session:
+            raise RuntimeError(
+                "Prepared session persistence verification failed."
+            )
+
+        if persisted_session.get("status")!="ready":
+            raise RuntimeError(
+                "Persisted session is not READY."
+            )
+
+        prepare_sessions[session_id]=persisted_session
+
+        return {
+            "ok":True,
+            "session_id":session_id,
+            "status":"ready",
+            "preflight":preflight,
+            "protection":protection,
+            "manifest":persisted_manifest,
+            "session":persisted_session,
+            "recovered":False,
+            "idempotent":False,
+        }
+
+    except Exception as exc:
+        session["status"]="prepare_failed"
+        session["prepare_error"]=str(exc)
+
+        try:
+            save_session(session)
+        except Exception:
+            pass
+
+        return {
+            "ok":False,
+            "session_id":session_id,
+            "error":str(exc),
+            "session":session,
+        }
+
+
+@app.post("/api/update/execute/{session_id}")
+async def generic_execute_update(session_id: str):
+    from app.update_execution import execute_update_journaled
+    from app.update_sessions import (
+        load_session,
+        load_update_state,
+    )
+
+    session=load_session(session_id)
+
+    if not session:
+        return {
+            "ok":False,
+            "error":"Update session does not exist",
+        }
+
+    if session.get("status")!="ready":
+        return {
+            "ok":False,
+            "session_id":session_id,
+            "error":"Update session is not ready",
+            "status":session.get("status"),
+        }
+
+    if load_update_state(session_id):
+        return {
+            "ok":False,
+            "session_id":session_id,
+            "error":"Update execution state already exists",
+        }
+
+    try:
+        result=await asyncio.to_thread(
+            execute_update_journaled,
+            session_id,
+            DOCKER_HOSTS,
+            True,
+        )
+
+        host=next(
+            (
+                h for h in DOCKER_HOSTS
+                if h["ct"]==session.get("vmid")
+            ),
+            None,
+        )
+
+        if host:
+            await refresh_host(host)
+            state["apps"].sort(
+                key=lambda x: (
+                    x["ct"],
+                    x["name"].lower(),
+                )
+            )
+            state["last_refresh"]=int(time.time())
+
+        return {
+            "ok":True,
+            "session_id":session_id,
+            "status":result.get("status"),
+            "execution":result,
+        }
+
+    except Exception as exc:
+        persisted=load_session(session_id)
+
+        return {
+            "ok":False,
+            "session_id":session_id,
+            "status":(
+                persisted.get("status")
+                if persisted
+                else "unknown"
+            ),
+            "error":str(exc),
+        }
+
+@app.get("/api/update/progress/{session_id}")
+async def generic_update_progress(session_id: str):
+    from app.update_sessions import (
+        load_session,
+        load_update_state,
+    )
+
+    session=load_session(session_id)
+    if not session:
+        return {
+            "ok":False,
+            "error":"Update session does not exist",
+        }
+
+    update_state=load_update_state(session_id)
+
+    return {
+        "ok":True,
+        "session_id":session_id,
+        "session_status":session.get("status"),
+        "execution":update_state,
+    }
+
+def _pve_network_discovery():
+    script = r'''python3 - <<'PYREMOTE'
+import json
+import os
+import re
+import subprocess
+
+def run(cmd):
+    try:
+        return subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=5
+        ).stdout.strip()
+    except Exception:
+        return ""
+
+def read(path):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except Exception:
+        return ""
+
+def cmdline(*args):
+    return run(list(args))
+
+interfaces = []
+
+for name in sorted(os.listdir("/sys/class/net")):
+    base = f"/sys/class/net/{name}"
+    device_link = os.path.realpath(f"{base}/device")
+
+    if "/pci" not in device_link:
+        continue
+
+    address = read(f"{base}/address")
+    operstate = read(f"{base}/operstate")
+    flags_raw = read(f"{base}/flags")
+    try:
+        admin_up = bool(int(flags_raw, 16) & 0x1)
+    except (TypeError, ValueError):
+        admin_up = False
+    carrier = read(f"{base}/carrier")
+    rx_bytes = int(read(f"{base}/statistics/rx_bytes") or 0)
+    tx_bytes = int(read(f"{base}/statistics/tx_bytes") or 0)
+    rx_packets = int(read(f"{base}/statistics/rx_packets") or 0)
+    tx_packets = int(read(f"{base}/statistics/tx_packets") or 0)
+    rx_errors = int(read(f"{base}/statistics/rx_errors") or 0)
+    tx_errors = int(read(f"{base}/statistics/tx_errors") or 0)
+    rx_dropped = int(read(f"{base}/statistics/rx_dropped") or 0)
+    tx_dropped = int(read(f"{base}/statistics/tx_dropped") or 0)
+
+    info = cmdline("ethtool", "-i", name)
+    driver = ""
+    bus = ""
+
+    for line in info.splitlines():
+        if line.startswith("driver:"):
+            driver = line.split(":",1)[1].strip()
+        elif line.startswith("bus-info:"):
+            bus = line.split(":",1)[1].strip()
+
+    pci = ""
+    if bus:
+        pci = cmdline("lspci", "-s", bus)
+        pci = re.sub(r"^[^ ]+\s+", "", pci)
+
+    ip_output = cmdline("ip", "-j", "addr", "show", "dev", name)
+    addresses = []
+
+    try:
+        data = json.loads(ip_output)
+        for a in data[0].get("addr_info", []):
+            addresses.append({
+                "family": a.get("family"),
+                "address": a.get("local"),
+                "prefix": a.get("prefixlen")
+            })
+    except Exception:
+        pass
+
+    item = {
+        "name": name,
+        "mac": address,
+        "state": operstate,
+        "admin_up": admin_up,
+        "carrier": carrier == "1",
+        "driver": driver,
+        "bus": bus,
+        "hardware": pci,
+        "addresses": addresses,
+        "statistics": {
+            "rx_bytes": rx_bytes,
+            "tx_bytes": tx_bytes,
+            "rx_packets": rx_packets,
+            "tx_packets": tx_packets,
+            "rx_errors": rx_errors,
+            "tx_errors": tx_errors,
+            "rx_dropped": rx_dropped,
+            "tx_dropped": tx_dropped
+        },
+        "type": "wifi" if os.path.exists(f"{base}/wireless") else "ethernet"
+    }
+
+    if item["type"] == "ethernet":
+        settings = cmdline("ethtool", name)
+        speed = None
+        duplex = None
+        autoneg = None
+        link = None
+
+        for line in settings.splitlines():
+            line = line.strip()
+            if line.startswith("Speed:"):
+                speed = line.split(":",1)[1].strip()
+            elif line.startswith("Duplex:"):
+                duplex = line.split(":",1)[1].strip()
+            elif line.startswith("Auto-negotiation:"):
+                autoneg = line.split(":",1)[1].strip()
+            elif line.startswith("Link detected:"):
+                link = line.split(":",1)[1].strip() == "yes"
+
+        item["ethernet"] = {
+            "speed": speed,
+            "duplex": duplex,
+            "autonegotiation": autoneg,
+            "link": link
+        }
+
+    else:
+        iw = cmdline("iw", "dev", name, "link")
+        wifi = {
+            "connected": False,
+            "ssid": None,
+            "bssid": None,
+            "frequency_mhz": None,
+            "signal_dbm": None,
+            "rx_bitrate": None,
+            "tx_bitrate": None
+        }
+
+        if iw.startswith("Connected to "):
+            wifi["connected"] = True
+
+        for line in iw.splitlines():
+            s = line.strip()
+            if s.startswith("Connected to "):
+                wifi["bssid"] = s.split()[2]
+            elif s.startswith("SSID:"):
+                wifi["ssid"] = s.split(":",1)[1].strip()
+            elif s.startswith("freq:"):
+                try:
+                    wifi["frequency_mhz"] = float(s.split(":",1)[1].strip())
+                except Exception:
+                    pass
+            elif s.startswith("signal:"):
+                try:
+                    wifi["signal_dbm"] = float(s.split()[1])
+                except Exception:
+                    pass
+            elif s.startswith("rx bitrate:"):
+                wifi["rx_bitrate"] = s.split(":",1)[1].strip()
+            elif s.startswith("tx bitrate:"):
+                wifi["tx_bitrate"] = s.split(":",1)[1].strip()
+
+        item["wifi"] = wifi
+
+    interfaces.append(item)
+
+bridges = {}
+for name in sorted(os.listdir("/sys/class/net")):
+    bridge_dir = f"/sys/class/net/{name}/brif"
+    if not os.path.isdir(bridge_dir):
+        continue
+    bridges[name] = sorted(os.listdir(bridge_dir))
+
+routes = cmdline("ip", "-j", "route", "show", "default")
+default_routes = []
+try:
+    default_routes = json.loads(routes)
+except Exception:
+    pass
+
+print(json.dumps({
+    "interfaces": interfaces,
+    "bridges": bridges,
+    "default_routes": default_routes
+}))
+PYREMOTE'''
+
+    cmd = [
+        "ssh",
+        "-i", SSH_KEY,
+        "-o", "BatchMode=yes",
+        "-o", "ConnectTimeout=3",
+        "-o", "StrictHostKeyChecking=yes",
+        "root@192.168.0.200",
+        script
+    ]
+
+    r = subprocess.run(
+        cmd,
+        capture_output=True,
+        text=True,
+        timeout=15
+    )
+
+    if r.returncode != 0:
+        raise RuntimeError(
+            r.stderr.strip() or "PVE network discovery failed"
+        )
+
+    return json.loads(r.stdout)
+
+
+@app.get("/api/network")
+async def get_network():
+    try:
+        data = await asyncio.to_thread(_pve_network_discovery)
+        return {
+            "ok": True,
+            "node": "proxmox",
+            **data
+        }
+    except Exception as exc:
+        return {
+            "ok": False,
+            "node": "proxmox",
+            "error": str(exc),
+            "interfaces": [],
+            "bridges": {},
+            "default_routes": []
+        }
+
+def _pve_network_command(command, timeout=20):
+    cmd = [
+        "ssh",
+        "-i", SSH_KEY,
+        "-o", "BatchMode=yes",
+        "-o", "ConnectTimeout=3",
+        "-o", "StrictHostKeyChecking=yes",
+        "root@192.168.0.200",
+        command
+    ]
+    r = subprocess.run(
+        cmd,
+        capture_output=True,
+        text=True,
+        timeout=timeout
+    )
+    if r.returncode != 0:
+        raise RuntimeError(r.stderr.strip() or "PVE network command failed")
+    return r.stdout.strip()
+
+
+@app.post("/api/network/{interface}/up")
+async def network_up(interface: str):
+    try:
+        data = await asyncio.to_thread(_pve_network_discovery)
+        valid = {x["name"] for x in data["interfaces"]}
+        if interface not in valid:
+            return {"ok": False, "error": "Interfície no vàlida"}
+
+        await asyncio.to_thread(
+            _pve_network_command,
+            f"ip link set dev {interface} up"
+        )
+        return {"ok": True}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@app.post("/api/network/{interface}/down")
+async def network_down(interface: str):
+    if interface == "nic2":
+        return {
+            "ok": False,
+            "error": "nic2 és la interfície de gestió del PVE i no es pot baixar des del Control Center"
+        }
+
+    try:
+        data = await asyncio.to_thread(_pve_network_discovery)
+        valid = {x["name"] for x in data["interfaces"]}
+        if interface not in valid:
+            return {"ok": False, "error": "Interfície no vàlida"}
+
+        await asyncio.to_thread(
+            _pve_network_command,
+            f"ip link set dev {interface} down"
+        )
+        return {"ok": True}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@app.post("/api/network/{interface}/reconnect")
+async def network_reconnect(interface: str):
+    if interface != "wlp12s0":
+        return {"ok": False, "error": "Reconnect només és aplicable al Wi-Fi"}
+
+    try:
+        await asyncio.to_thread(
+            _pve_network_command,
+            "wpa_cli -i wlp12s0 reconnect"
+        )
+        return {"ok": True}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+# ---------------------------------------------------------------------------
+# Network live speed test
+# ---------------------------------------------------------------------------
+
+_network_speedtests = {}
+_network_speedtests_lock = threading.Lock()
+_network_speedtest_history_file = "/app/data/network-speedtests.json"
+
+
+def _network_save_last_speedtest(test):
+    import json
+    import os
+    import tempfile
+
+    interface = test.get("interface")
+    if not interface:
+        return
+
+    data = {}
+
+    try:
+        with open(_network_speedtest_history_file, "r") as f:
+            data = json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        data = {}
+
+    data[interface] = {
+        "interface": interface,
+        "finished_at": test.get("finished_at"),
+        "ping_ms": test.get("ping_ms"),
+        "jitter_ms": test.get("jitter_ms"),
+        "download_mbps": test.get("download_mbps"),
+        "upload_mbps": test.get("upload_mbps"),
+        "packet_loss": test.get("packet_loss"),
+        "server": test.get("server"),
+        "isp": test.get("isp"),
+        "result_url": test.get("result_url")
+    }
+
+    directory = os.path.dirname(_network_speedtest_history_file)
+    os.makedirs(directory, exist_ok=True)
+
+    fd, tmp = tempfile.mkstemp(
+        prefix="network-speedtests-",
+        suffix=".json",
+        dir=directory
+    )
+
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(data, f, indent=2)
+        os.replace(tmp, _network_speedtest_history_file)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+def _network_load_last_speedtests():
+    import json
+
+    try:
+        with open(_network_speedtest_history_file, "r") as f:
+            return json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+
+
+def _network_speedtest_worker(test_id, interface):
+    import re
+    import time
+
+    remote_cmd = (
+        "script -q -c "
+        f"'speedtest -I {interface} --accept-license --accept-gdpr' "
+        "/dev/null"
+    )
+
+    ssh_cmd = [
+        "ssh",
+        "-tt",
+        "-i", SSH_KEY,
+        "-o", "BatchMode=yes",
+        "-o", "ConnectTimeout=3",
+        "-o", "StrictHostKeyChecking=yes",
+        "root@192.168.0.200",
+        remote_cmd
+    ]
+
+    try:
+        process = subprocess.Popen(
+            ssh_cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            bufsize=0
+        )
+
+        with _network_speedtests_lock:
+            _network_speedtests[test_id]["status"] = "running"
+
+        buffer = ""
+
+        while True:
+            chunk = process.stdout.read(1)
+
+            if not chunk:
+                break
+
+            char = chunk.decode("utf-8", errors="replace")
+
+            if char not in ("\r", "\n"):
+                buffer += char
+                continue
+
+            line = buffer.strip()
+            buffer = ""
+
+            if not line:
+                continue
+
+            update = {}
+
+            m = re.search(
+                r"Server:\s*(.+?)\s+\(id:\s*(\d+)\)",
+                line
+            )
+            if m:
+                update["server"] = m.group(1).strip()
+                update["server_id"] = m.group(2)
+
+            m = re.search(r"ISP:\s*(.+)", line)
+            if m:
+                update["isp"] = m.group(1).strip()
+
+            m = re.search(
+                r"Idle Latency:\s*([\d.]+)\s*ms.*?"
+                r"jitter:\s*([\d.]+)ms",
+                line
+            )
+            if m:
+                update["ping_ms"] = float(m.group(1))
+                update["jitter_ms"] = float(m.group(2))
+                update["phase"] = "download"
+
+            m = re.search(
+                r"Download:\s*([\d.]+)\s*Mbps.*?\]\s*(\d+)%",
+                line
+            )
+            if m:
+                update["phase"] = "download"
+                update["current_mbps"] = float(m.group(1))
+                update["progress"] = int(m.group(2))
+
+            m = re.search(
+                r"Download:\s*([\d.]+)\s*Mbps\s*"
+                r"\(data used:\s*([\d.]+)\s*MB\)",
+                line
+            )
+            if m:
+                update["download_mbps"] = float(m.group(1))
+                update["download_data_mb"] = float(m.group(2))
+                update["current_mbps"] = float(m.group(1))
+                update["progress"] = 100
+                update["phase"] = "upload"
+
+            m = re.search(
+                r"Upload:\s*([\d.]+)\s*Mbps.*?\]\s*(\d+)%",
+                line
+            )
+            if m:
+                update["phase"] = "upload"
+                update["current_mbps"] = float(m.group(1))
+                update["progress"] = int(m.group(2))
+
+            m = re.search(
+                r"Upload:\s*([\d.]+)\s*Mbps\s*"
+                r"\(data used:\s*([\d.]+)\s*MB\)",
+                line
+            )
+            if m:
+                update["upload_mbps"] = float(m.group(1))
+                update["upload_data_mb"] = float(m.group(2))
+                update["current_mbps"] = float(m.group(1))
+                update["progress"] = 100
+                update["phase"] = "finishing"
+
+            m = re.search(r"Packet Loss:\s*([\d.]+)%", line)
+            if m:
+                update["packet_loss"] = float(m.group(1))
+
+            m = re.search(r"Result URL:\s*(https?://\S+)", line)
+            if m:
+                update["result_url"] = m.group(1)
+
+            if update:
+                update["updated_at"] = time.time()
+                with _network_speedtests_lock:
+                    _network_speedtests[test_id].update(update)
+
+        rc = process.wait()
+
+        with _network_speedtests_lock:
+            test = _network_speedtests[test_id]
+
+            if rc == 0:
+                test["status"] = "complete"
+                test["phase"] = "complete"
+                test["progress"] = 100
+                test["current_mbps"] = None
+            else:
+                test["status"] = "error"
+                test["phase"] = "error"
+                test["error"] = f"speedtest ha acabat amb codi {rc}"
+
+            test["finished_at"] = time.time()
+            completed_test = dict(test) if rc == 0 else None
+
+        if completed_test:
+            _network_save_last_speedtest(completed_test)
+
+    except Exception as exc:
+        with _network_speedtests_lock:
+            test = _network_speedtests.get(test_id)
+            if test:
+                test["status"] = "error"
+                test["phase"] = "error"
+                test["error"] = str(exc)
+                test["finished_at"] = time.time()
+
+
+@app.post("/api/network/{interface}/speedtest/start")
+async def network_speedtest_start(interface: str):
+    import time
+    import uuid
+
+    try:
+        data = await asyncio.to_thread(_pve_network_discovery)
+        valid = {x["name"] for x in data["interfaces"]}
+
+        if interface not in valid:
+            return {"ok": False, "error": "Interfície no vàlida"}
+
+        iface = next(
+            x for x in data["interfaces"]
+            if x["name"] == interface
+        )
+
+        if not iface.get("carrier"):
+            return {
+                "ok": False,
+                "error": "La interfície no té link actiu"
+            }
+
+        with _network_speedtests_lock:
+            for test in _network_speedtests.values():
+                if (
+                    test["interface"] == interface
+                    and test["status"] in ("starting", "running")
+                ):
+                    return {
+                        "ok": False,
+                        "error": "Ja hi ha un speed test en curs"
+                    }
+
+            test_id = uuid.uuid4().hex
+
+            _network_speedtests[test_id] = {
+                "id": test_id,
+                "interface": interface,
+                "status": "starting",
+                "phase": "connecting",
+                "progress": 0,
+                "current_mbps": None,
+                "ping_ms": None,
+                "jitter_ms": None,
+                "download_mbps": None,
+                "upload_mbps": None,
+                "download_data_mb": None,
+                "upload_data_mb": None,
+                "packet_loss": None,
+                "server": None,
+                "server_id": None,
+                "isp": None,
+                "result_url": None,
+                "error": None,
+                "started_at": time.time(),
+                "updated_at": time.time(),
+                "finished_at": None
+            }
+
+        # El speedtest necessita una interfície L3.
+        # Si l'adaptador físic pertany a un bridge, fem el test
+        # sobre el bridge que conté la IP, mantenint el nom físic
+        # com a identitat visible del test.
+        test_interface = interface
+
+        for bridge_name, members in data.get("bridges", {}).items():
+            if interface in members:
+                test_interface = bridge_name
+                break
+
+        _network_speedtests[test_id]["test_interface"] = test_interface
+
+        thread = threading.Thread(
+            target=_network_speedtest_worker,
+            args=(test_id, test_interface),
+            daemon=True
+        )
+        thread.start()
+
+        return {
+            "ok": True,
+            "test_id": test_id
+        }
+
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+@app.get("/api/network/speedtest/last/{interface}")
+async def network_speedtest_last(interface: str):
+    data = await asyncio.to_thread(_network_load_last_speedtests)
+    return {
+        "ok": True,
+        "test": data.get(interface)
+    }
+
+
+@app.get("/api/network/speedtest/{test_id}")
+async def network_speedtest_status(test_id: str):
+    with _network_speedtests_lock:
+        test = _network_speedtests.get(test_id)
+
+        if not test:
+            return {
+                "ok": False,
+                "error": "Speed test desconegut"
+            }
+
+        return {
+            "ok": True,
+            **test
+        }

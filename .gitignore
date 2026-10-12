@@ -1,0 +1,29 @@
+# Secrets / local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Runtime state
+data/
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Development backups / temporary files
+*.pre-*
+*.before-*
+*.bak
+*.backup
+*.orig
+*.tmp
+*~
+*.v[0-9]*
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

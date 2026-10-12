@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="mark" x1="124" y1="150" x2="394" y2="366" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6EE7B7"/>
+      <stop offset="0.5" stop-color="#34D399"/>
+      <stop offset="1" stop-color="#10B981"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0" cy="0" r="1" gradientTransform="translate(256 244) rotate(90) scale(244)">
+      <stop stop-color="#10B981" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#10B981" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="bloom" x="72" y="90" width="368" height="348" filterUnits="userSpaceOnUse">
+      <feGaussianBlur stdDeviation="18"/>
+    </filter>
+  </defs>
+
+  <rect width="512" height="512" rx="112" fill="#050807"/>
+  <rect x="18" y="18" width="476" height="476" rx="98" fill="url(#glow)"/>
+  <rect x="18.5" y="18.5" width="475" height="475" rx="97.5" stroke="white" stroke-opacity="0.08"/>
+
+  <path
+    d="M128 352V160L256 274L384 160V352"
+    stroke="#10B981"
+    stroke-opacity="0.28"
+    stroke-width="64"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    filter="url(#bloom)"
+  />
+  <path
+    d="M128 352V160L256 274L384 160V352"
+    stroke="url(#mark)"
+    stroke-width="58"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path d="M128 352H384" stroke="#34D399" stroke-width="18" stroke-linecap="round" opacity="0.38"/>
+</svg>

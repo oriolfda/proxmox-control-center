@@ -1,0 +1,9368 @@
+let currentPage="containers";
+let refreshTimer=null;
+let selectedApp=null;
+let appDetailMode="normal";
+window.appUpdateAssessments=window.appUpdateAssessments||{};
+let selectedResource=null;
+let appSearch="";
+
+function esc(value){
+  const div=document.createElement("div");
+  div.textContent=value ?? "";
+  return div.innerHTML;
+}
+
+function bytes(v){
+  if(!v)return "0 GB";
+  return (v/1024/1024/1024).toFixed(1)+" GB";
+}
+
+function dataSize(v){
+  v=Number(v||0);
+  if(!v)return "0 B";
+
+  const units=["B","KB","MB","GB","TB"];
+  let i=0;
+
+  while(v>=1024 && i<units.length-1){
+    v/=1024;
+    i++;
+  }
+
+  const decimals=i>=3 ? 1 : 0;
+  return `${v.toFixed(decimals)} ${units[i]}`;
+}
+
+function memShort(v){
+  if(!v)return "—";
+  if(v>=1024*1024*1024)return (v/1024/1024/1024).toFixed(1)+" GB";
+  return Math.round(v/1024/1024)+" MB";
+}
+
+function imageVersion(image){
+  if(!image)return "—";
+  const part=image.split("/").pop();
+  if(!part.includes(":"))return "local";
+  return part.substring(part.lastIndexOf(":")+1);
+}
+
+function appVersion(app){
+  if(!app?.components?.length)return "—";
+  const versions=[...new Set(
+    app.components
+      .map(c=>imageVersion(c.image))
+      .filter(v=>v && v!=="local" && v!=="latest" && v!=="—")
+  )];
+  if(versions.length===1)return versions[0];
+  if(versions.length>1)return versions.slice(0,2).join(", ");
+  return imageVersion(app.components[0]?.image);
+}
+
+function setHead(title,subtitle,badges=[]){
+  if(title!=="Apps"){
+    document.getElementById("globalAppSearchHead")?.remove();
+  }
+
+  if(title!=="Proxy / Dominis"){
+    document.getElementById("proxyHeadControls")?.remove();
+  }
+
+  document.getElementById("title").textContent=title;
+  document.getElementById("subtitle").textContent=subtitle;
+  document.getElementById("summary").innerHTML=
+    badges.map(x=>`<div class="badge">${esc(x)}</div>`).join("");
+}
+
+function resourceUptime(seconds){
+  seconds=Number(seconds||0);
+
+  const days=Math.floor(seconds/86400);
+  const hours=Math.floor((seconds%86400)/3600);
+  const mins=Math.floor((seconds%3600)/60);
+
+  if(days)return `${days}d ${hours}h`;
+  if(hours)return `${hours}h ${mins}m`;
+  return `${mins}m`;
+}
+
+function selectResource(id){
+  selectedResource=id;
+
+  document.querySelectorAll(".containers-table tbody tr").forEach(row=>{
+    row.classList.toggle("selected",row.dataset.resource===id);
+  });
+
+  const item=(window.currentResources||[]).find(x=>x.id===id);
+  renderResourceDetail(item);
+}
+
+function renderResourceDetail(x){
+  const panel=document.getElementById("resourceDetail");
+  if(!panel)return;
+
+  if(!x){
+    panel.innerHTML=`
+      <div class="no-selection">
+        Selecciona una VM o container per veure'n els detalls.
+      </div>`;
+    return;
+  }
+
+  const running=x.status==="running";
+  const isVM=x.type==="qemu";
+  const resourceActionState=(window.resourceActions||{})[
+    `${x.type}:${x.vmid}`
+  ];
+  const cpu=((Number(x.cpu)||0)*100).toFixed(1);
+
+  const ramPct=x.maxmem
+    ? Math.max(0,Math.min((x.mem/x.maxmem)*100,100))
+    : 0;
+
+  const apps=!isVM
+    ? (window.currentApps||[])
+        .filter(app=>Number(app.ct)===Number(x.vmid))
+        .sort((a,b)=>String(a.name).localeCompare(
+          String(b.name),
+          undefined,
+          {sensitivity:"base",numeric:true}
+        ))
+    : [];
+
+  panel.innerHTML=`
+    <div class="detail-head">
+      <div class="detail-title">
+        <div class="detail-app-identity">
+          <span class="resource-detail-icon ${isVM?"vm":"ct"}">
+            ${isVM?"▰":"▣"}
+          </span>
+
+          <div>
+            <h2>${esc(x.name||x.id)}</h2>
+            <div class="meta">
+              ${isVM?"VM":"CT"}${x.vmid} · ${esc(x.node||"")}
+            </div>
+          </div>
+        </div>
+
+        <div class="status ${
+          resourceActionState ? "busy" :
+          running ? "ok" : "stopped-text"
+        }">
+          ● ${
+            resourceActionState==="shutdown" ||
+            resourceActionState==="stop"
+              ? "Aturant"
+              : resourceActionState==="start"
+                ? "Iniciant"
+                : resourceActionState==="reboot"
+                  ? "Reiniciant"
+                  : running
+                    ? "Running"
+                    : "Stopped"
+          }
+        </div>
+      </div>
+    </div>
+
+    <div class="detail-body">
+
+      <div class="detail-section resource-controls">
+        <div class="control-buttons">
+          ${resourceActionState
+            ? `
+              <button class="action-btn disabled" disabled>
+                <span class="state-dot busy"></span>
+                ${
+                  resourceActionState==="reboot" ? "Reiniciant..." :
+                  resourceActionState==="shutdown" ? "Aturant..." :
+                  resourceActionState==="stop" ? "Aturant..." :
+                  resourceActionState==="start" ? "Iniciant..." :
+                  "Processant..."
+                }
+              </button>
+            `
+            : running
+              ? `
+                <button class="action-btn"
+                        onclick="resourceAction('${x.type}',${x.vmid},'reboot')"
+                        title="Reiniciar ${isVM?"la VM":"el container"}">
+                  <span class="action-icon">↻</span>
+                  Reiniciar
+                </button>
+
+                <button class="action-btn"
+                        onclick="resourceAction('${x.type}',${x.vmid},'shutdown')"
+                        title="Aturar ${isVM?"la VM":"el container"}">
+                  <span class="action-icon">⏻</span>
+                  Aturar
+                </button>
+              `
+              : `
+                <button class="action-btn primary"
+                        onclick="resourceAction('${x.type}',${x.vmid},'start')"
+                        title="Iniciar ${isVM?"la VM":"el container"}">
+                  <span class="action-icon">▶</span>
+                  Iniciar
+                </button>
+              `}
+        </div>
+      </div>
+
+      <div class="resource-stats-grid">
+
+        <div class="resource-stat-column resource-info-column">
+          <div class="detail-label">Resource Info</div>
+
+          <div class="info-row">
+            <span>Tipus</span>
+            <span>${isVM?"Virtual Machine":"LXC Container"}</span>
+          </div>
+
+          <div class="info-row">
+            <span>VMID</span>
+            <span>${x.vmid}</span>
+          </div>
+
+          <div class="info-row">
+            <span>Node</span>
+            <span>${esc(x.node||"—")}</span>
+          </div>
+
+          <div class="info-row">
+            <span>CPU</span>
+            <span>${running?`${cpu}% / ${x.maxcpu||0} cores`:"—"}</span>
+          </div>
+
+          <div class="info-row">
+            <span>RAM</span>
+            <span>
+              ${running
+                ? `${bytes(x.mem)} / ${bytes(x.maxmem)} · ${ramPct.toFixed(0)}%`
+                : "—"}
+            </span>
+          </div>
+
+          <div class="info-row">
+            <span>Uptime</span>
+            <span>${running?resourceUptime(x.uptime):"—"}</span>
+          </div>
+        </div>
+
+        <div class="resource-stat-column activity-column">
+          <div class="detail-label">Activity</div>
+
+          <div class="info-row">
+            <span>Disk read</span>
+            <span>${dataSize(x.diskread)}</span>
+          </div>
+
+          <div class="info-row">
+            <span>Disk write</span>
+            <span>${dataSize(x.diskwrite)}</span>
+          </div>
+
+          <div class="info-row">
+            <span>Network in</span>
+            <span>${dataSize(x.netin)}</span>
+          </div>
+
+          <div class="info-row">
+            <span>Network out</span>
+            <span>${dataSize(x.netout)}</span>
+          </div>
+        </div>
+
+      </div>
+
+      ${apps.length ? `
+        <div class="detail-section resource-apps-section">
+          <div class="detail-label">Applications</div>
+
+          <div class="resource-app-list">
+            ${apps.map(app=>{
+              const runtime=getAppRuntime(app);
+              const components=
+                app.components||app.containers||app.workloads||[];
+
+              return `
+                <div class="resource-app-row"
+                     title="${esc(appCatalogIdentity(app).title)}">
+
+                  <img class="resource-app-icon"
+                       src="${esc(appIcon(app))}"
+                       alt=""
+                       onerror="this.src='/static/icons/app.svg'">
+
+                  <button class="resource-app-main resource-app-open"
+                          type="button"
+                          onclick="event.stopPropagation();openInstalledApp(${Number(app.ct)},'${esc(app.name)}')">
+                    <div class="resource-app-name">
+                      ${esc(appCatalogIdentity(app).title)}
+                    </div>
+
+                    <div class="resource-app-meta">
+                      ${components.length}
+                      ${components.length===1?"component":"components"}
+                    </div>
+                  </button>
+
+                  ${
+                    installedAppHasDiscoverSheet(app)
+                      ? `
+                        <button class="resource-app-sheet-link"
+                                type="button"
+                                onclick="event.stopPropagation();openDiscoverAppForInstalled(${Number(app.ct)},'${esc(app.name)}','containers')">
+                          Veure Fitxa
+                        </button>
+                      `
+                      : ""
+                  }
+
+                  <span class="state-dot ${
+                    runtime==="running"
+                      ? "ok"
+                      : runtime==="problem"
+                        ? "warning"
+                        : "stopped"
+                  }"
+                  title="${esc(runtime)}"></span>
+                </div>`;
+            }).join("")}
+          </div>
+        </div>
+      ` : ""}
+
+    </div>`;
+}
+
+async function loadContainers(){
+  await loadIconIndex();
+  await ensureDiscoverCatalog();
+
+  const [resourcesResponse,appsResponse]=await Promise.all([
+    fetch("/api/containers",{cache:"no-store"}),
+    fetch("/api/apps",{cache:"no-store"})
+  ]);
+
+  if(!resourcesResponse.ok)throw new Error("Containers API");
+  if(!appsResponse.ok)throw new Error("Apps API");
+
+  const items=await resourcesResponse.json();
+  const appData=await appsResponse.json();
+
+  window.currentApps=appData.apps||[];
+
+  items.sort((a,b)=>{
+    const ta=a.type==="qemu" ? 0 : 1;
+    const tb=b.type==="qemu" ? 0 : 1;
+    if(ta!==tb)return ta-tb;
+    return Number(a.vmid)-Number(b.vmid);
+  });
+
+  window.currentResources=items;
+
+  const running=items.filter(x=>x.status==="running").length;
+
+  setHead(
+    "Containers & VMs",
+    "",
+    [
+      `${items.length} recursos`,
+      `${running} actius`
+    ]
+  );
+
+  if(!selectedResource && items.length)
+    selectedResource=items[0].id;
+
+  if(selectedResource && !items.some(x=>x.id===selectedResource))
+    selectedResource=items[0]?.id||null;
+
+  document.getElementById("content").innerHTML=`
+    <div class="containers-layout">
+
+      <div class="table-wrap containers-wrap">
+        <table class="containers-table">
+          <thead>
+            <tr>
+              <th>Tipus</th>
+              <th>Nom</th>
+              <th>ID</th>
+              <th>Estat</th>
+              <th>CPU</th>
+              <th>RAM</th>
+              <th>Uptime</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            ${items.map(x=>{
+              const running=x.status==="running";
+              const isVM=x.type==="qemu";
+              const action=(window.resourceActions||{})[
+                `${x.type}:${x.vmid}`
+              ];
+
+              const actionLabel=
+                action==="reboot" ? "Reiniciant..." :
+                action==="shutdown" ? "Aturant..." :
+                action==="stop" ? "Aturant..." :
+                action==="start" ? "Iniciant..." :
+                null;
+
+              const cpu=((Number(x.cpu)||0)*100).toFixed(1);
+
+              const ramPct=x.maxmem
+                ? Math.max(0,Math.min((x.mem/x.maxmem)*100,100))
+                : 0;
+
+              return `
+                <tr data-resource="${esc(x.id)}"
+                    class="${selectedResource===x.id?"selected":""}"
+                    onclick="selectResource('${esc(x.id)}')">
+
+                  <td>
+                    <div class="resource-type ${isVM?"vm":"ct"}">
+                      <span class="resource-icon">${isVM?"▰":"▣"}</span>
+                      ${isVM?"VM":"CT"}
+                    </div>
+                  </td>
+
+                  <td>
+                    <div class="resource-name">${esc(x.name||x.id)}</div>
+                    <div class="resource-node">${esc(x.node||"")}</div>
+                  </td>
+
+                  <td class="resource-id">${x.vmid}</td>
+
+                  <td>
+                    ${actionLabel
+                      ? `
+                        <span class="state-dot busy"></span>
+                        <span>${actionLabel}</span>
+                      `
+                      : `
+                        <span class="state-dot ${running?"ok":"stopped"}"></span>
+                        <span class="${running?"ok":"stopped-text"}">
+                          ${running?"Running":"Stopped"}
+                        </span>
+                      `}
+                  </td>
+
+                  <td>
+                    ${running
+                      ? `${cpu}% <span class="resource-muted">/ ${x.maxcpu||0} cores</span>`
+                      : "—"}
+                  </td>
+
+                  <td>
+                    ${running
+                      ? `${bytes(x.mem)} <span class="resource-muted">/ ${bytes(x.maxmem)} · ${ramPct.toFixed(0)}%</span>`
+                      : "—"}
+                  </td>
+
+                  <td>
+                    ${running?resourceUptime(x.uptime):"—"}
+                  </td>
+
+                </tr>`;
+            }).join("")}
+          </tbody>
+        </table>
+      </div>
+
+      <aside id="resourceDetail" class="detail-panel"></aside>
+
+    </div>`;
+
+  renderResourceDetail(
+    items.find(x=>x.id===selectedResource)
+  );
+}
+
+function updateResourceUI(resource){
+  if(!resource) return;
+
+  const key=`${resource.type}:${resource.vmid}`;
+  const action=(window.resourceActions||{})[key];
+
+  const index=(window.currentResources||[]).findIndex(
+    x=>x.type===resource.type &&
+       Number(x.vmid)===Number(resource.vmid)
+  );
+
+  if(index>=0)
+    window.currentResources[index]=resource;
+
+  const row=document.querySelector(
+    `tr[data-resource="${CSS.escape(resource.id)}"]`
+  );
+
+  if(row){
+    const cells=row.querySelectorAll("td");
+    const running=resource.status==="running";
+    const stopping=action==="shutdown" || action==="stop";
+    const starting=action==="start";
+    const rebooting=action==="reboot";
+    const busy=stopping || starting || rebooting;
+
+    const actionLabel=
+      action==="reboot" ? "Reiniciant..." :
+      action==="shutdown" ? "Aturant..." :
+      action==="stop" ? "Aturant..." :
+      action==="start" ? "Iniciant..." :
+      null;
+
+    const cpu=((Number(resource.cpu)||0)*100).toFixed(1);
+
+    const ramPct=resource.maxmem
+      ? Math.max(
+          0,
+          Math.min(
+            (resource.mem/resource.maxmem)*100,
+            100
+          )
+        )
+      : 0;
+
+    cells[3].innerHTML=actionLabel
+      ? `
+        <span class="state-dot busy"></span>
+        <span>${actionLabel}</span>
+      `
+      : `
+        <span class="state-dot ${running?"ok":"stopped"}"></span>
+        <span class="${running?"ok":"stopped-text"}">
+          ${running?"Running":"Stopped"}
+        </span>
+      `;
+
+    cells[4].innerHTML=running
+      ? `${cpu}% <span class="resource-muted">/ ${resource.maxcpu||0} cores</span>`
+      : "—";
+
+    cells[5].innerHTML=running
+      ? `${bytes(resource.mem)} <span class="resource-muted">/ ${bytes(resource.maxmem)} · ${ramPct.toFixed(0)}%</span>`
+      : "—";
+
+    cells[6].innerHTML=running
+      ? resourceUptime(resource.uptime)
+      : "—";
+  }
+
+  if(selectedResource===resource.id)
+    renderResourceDetail(resource);
+}
+
+function getAppHealth(app){
+  const components=app.components||app.containers||app.workloads||[];
+  const total=components.length;
+
+  let running=0;
+  let healthy=0;
+  let unhealthy=0;
+  let starting=0;
+  let healthchecks=0;
+
+  components.forEach(c=>{
+    const state=String(c.state||"").toLowerCase();
+    const health=String(c.health||"").toLowerCase();
+
+    if(state==="running")
+      running++;
+
+    if(health){
+      healthchecks++;
+
+      if(health==="healthy")
+        healthy++;
+      else if(health==="unhealthy")
+        unhealthy++;
+      else if(health==="starting")
+        starting++;
+    }
+  });
+
+  let status="problem";
+
+  if(total>0 && running===0){
+    status="stopped";
+  }else if(running<total){
+    status="degraded";
+  }else if(unhealthy>0){
+    status="unhealthy";
+  }else if(starting>0){
+    status="starting";
+  }else if(running===total){
+    status=healthchecks>0 ? "healthy" : "running";
+  }
+
+  return {
+    status,
+    total,
+    running,
+    healthy,
+    unhealthy,
+    starting,
+    healthchecks
+  };
+}
+
+function getAppRuntime(app){
+  const health=getAppHealth(app);
+
+  if(health.status==="stopped")
+    return "stopped";
+
+  if(
+    health.status==="healthy" ||
+    health.status==="running"
+  )
+    return "running";
+
+  return "problem";
+}
+
+
+let truenasIconIndex={};
+let dashboardIconIndex=[];
+
+async function loadIconIndex(){
+  if(
+    Object.keys(truenasIconIndex).length &&
+    dashboardIconIndex.length
+  )return;
+
+  try{
+    const [truenasResponse,dashboardResponse]=await Promise.all([
+      fetch("/static/icons/truenas/index.json",{cache:"no-store"}),
+      fetch("/static/icons/dashboard/index.json",{cache:"no-store"})
+    ]);
+
+    if(truenasResponse.ok)
+      truenasIconIndex=await truenasResponse.json();
+
+    if(dashboardResponse.ok)
+      dashboardIconIndex=await dashboardResponse.json();
+  }catch(e){
+    if(!truenasIconIndex)truenasIconIndex={};
+    if(!dashboardIconIndex)dashboardIconIndex=[];
+  }
+}
+
+function appCatalogIdentity(app){
+  const key=`${app.ct}:${app.name}`;
+  const assessment=window.appUpdateAssessments?.[key];
+  const catalog=assessment?.catalog;
+
+  return {
+    name:String(catalog?.name||app.name||""),
+    title:String(catalog?.title||app.name||"")
+  };
+}
+
+function appAutomaticIcon(app){
+  const technicalName=String(app?.name||"").toLowerCase();
+  const identity=appCatalogIdentity(app);
+  const catalogName=identity.name.toLowerCase();
+
+  const file=
+    truenasIconIndex[catalogName] ||
+    truenasIconIndex[technicalName];
+
+  if(file)
+    return `/static/icons/truenas/${file}`;
+
+  return "/static/icons/app.svg";
+}
+
+function appIcon(app){
+  return app?.custom_icon || appAutomaticIcon(app);
+}
+
+function availableAppIcons(){
+  const icons=[];
+  const seen=new Set();
+
+  const add=(path,source)=>{
+    if(!path || seen.has(path))return;
+    seen.add(path);
+    icons.push({path,source});
+  };
+
+  [
+    "/static/icons/app.svg",
+    "/static/icons/immich.svg",
+    "/static/icons/radarr.svg",
+    "/static/icons/seerr.svg",
+    "/static/icons/sonarr.svg"
+  ].forEach(path=>add(path,"uriester"));
+
+  Object.values(truenasIconIndex||{}).forEach(file=>{
+    if(file)add(`/static/icons/truenas/${file}`,"truenas");
+  });
+
+  (dashboardIconIndex||[]).forEach(file=>{
+    if(file)add(`/static/icons/dashboard/${file}`,"dashboard");
+  });
+
+  return icons.sort((a,b)=>
+    appIconLabel(a.path).localeCompare(
+      appIconLabel(b.path),
+      undefined,
+      {sensitivity:"base",numeric:true}
+    )
+  );
+}
+
+let appIconPickerSource="all";
+
+function setAppIconPickerSource(source){
+  appIconPickerSource=source||"all";
+
+  document.querySelectorAll("[data-icon-source-filter]").forEach(button=>{
+    button.classList.toggle(
+      "primary",
+      button.dataset.iconSourceFilter===appIconPickerSource
+    );
+  });
+
+  filterAppIconPicker();
+}
+
+function filterAppIconPicker(){
+  const q=String(
+    document.getElementById("appIconPickerSearch")?.value||""
+  ).trim().toLowerCase();
+
+  document.querySelectorAll(
+    "#appIconPickerGrid [data-icon-path]"
+  ).forEach(node=>{
+    const text=String(node.dataset.iconPath||"").toLowerCase();
+    const source=String(node.dataset.iconSource||"");
+    const sourceMatches=
+      appIconPickerSource==="all" ||
+      source===appIconPickerSource;
+    const queryMatches=!q || text.includes(q);
+
+    node.style.display=
+      sourceMatches && queryMatches ? "" : "none";
+  });
+}
+
+function appIconLabel(path){
+  return String(path||"")
+    .split("/")
+    .pop()
+    .replace(/\.(svg|png|webp)$/i,"")
+    .replace(/[-_]+/g," ");
+}
+
+function closeAppIconPicker(){
+  document.getElementById("appIconPickerDialog")?.remove();
+}
+
+async function saveAppCustomIcon(ct,name,path){
+  const response=await fetch(
+    `/api/apps/${encodeURIComponent(ct)}/${encodeURIComponent(name)}/icon`,
+    {
+      method:"PUT",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({icon:path})
+    }
+  );
+
+  const result=await response.json();
+
+  if(!response.ok || !result?.ok)
+    throw new Error(result?.error||"No s'ha pogut guardar la icona");
+
+  const app=window.currentAppsData?.apps?.find(
+    item=>Number(item.ct)===Number(ct) && item.name===name
+  );
+
+  if(app)app.custom_icon=path;
+
+  closeAppIconPicker();
+  renderAppsTable();
+
+  if(app)
+    renderAppDetail(app,window.currentAppsData?.hosts||{});
+}
+
+async function resetAppCustomIcon(ct,name){
+  const response=await fetch(
+    `/api/apps/${encodeURIComponent(ct)}/${encodeURIComponent(name)}/icon`,
+    {method:"DELETE"}
+  );
+
+  const result=await response.json();
+
+  if(!response.ok || !result?.ok)
+    throw new Error(result?.error||"No s'ha pogut restaurar la icona");
+
+  const app=window.currentAppsData?.apps?.find(
+    item=>Number(item.ct)===Number(ct) && item.name===name
+  );
+
+  if(app)app.custom_icon=null;
+
+  closeAppIconPicker();
+  renderAppsTable();
+
+  if(app)
+    renderAppDetail(app,window.currentAppsData?.hosts||{});
+}
+
+function openAppIconPicker(ct,name){
+  const app=window.currentAppsData?.apps?.find(
+    item=>Number(item.ct)===Number(ct) && item.name===name
+  );
+
+  if(!app)return;
+
+  closeAppIconPicker();
+
+  const icons=availableAppIcons();
+  const automatic=appAutomaticIcon(app);
+  const selected=app.custom_icon||"";
+  appIconPickerSource="all";
+
+  const dialog=document.createElement("div");
+  dialog.id="appIconPickerDialog";
+  dialog.className="app-icon-picker-backdrop";
+
+  dialog.innerHTML=`
+    <div class="app-icon-picker-dialog">
+      <div class="app-icon-picker-head">
+        <div>
+          <h3>Icona de ${esc(appCatalogIdentity(app).title)}</h3>
+          <div class="muted">
+            Tria una icona o deixa que URIester la seleccioni automàticament.
+          </div>
+        </div>
+        <button class="action-btn"
+                onclick="closeAppIconPicker()">×</button>
+      </div>
+
+      <div class="app-icon-picker-tools">
+        <input id="appIconPickerSearch"
+               class="search"
+               type="search"
+               placeholder="Cerca una icona..."
+               oninput="filterAppIconPicker()">
+
+        <button class="action-btn ${selected?"":"primary"}"
+                onclick="resetAppCustomIcon(${Number(app.ct)},'${esc(app.name)}')">
+          Automàtica
+        </button>
+      </div>
+
+      <div class="app-icon-source-filters">
+        <button class="action-btn primary"
+                data-icon-source-filter="all"
+                onclick="setAppIconPickerSource('all')">
+          Totes
+        </button>
+        <button class="action-btn"
+                data-icon-source-filter="truenas"
+                onclick="setAppIconPickerSource('truenas')">
+          TrueNAS
+        </button>
+        <button class="action-btn"
+                data-icon-source-filter="dashboard"
+                onclick="setAppIconPickerSource('dashboard')">
+          Dashboard
+        </button>
+        <button class="action-btn"
+                data-icon-source-filter="uriester"
+                onclick="setAppIconPickerSource('uriester')">
+          URIester
+        </button>
+      </div>
+
+      <button class="app-icon-auto-card ${selected?"":"selected"}"
+              onclick="resetAppCustomIcon(${Number(app.ct)},'${esc(app.name)}')">
+        <img src="${esc(automatic)}"
+             alt=""
+             onerror="this.src='/static/icons/app.svg'">
+        <span>
+          <strong>Automàtica</strong>
+          <small>URIester escull la millor icona disponible</small>
+        </span>
+      </button>
+
+      <div id="appIconPickerGrid" class="app-icon-picker-grid">
+        ${icons.map(icon=>`
+          <button class="app-icon-choice ${selected===icon.path?"selected":""}"
+                  data-icon-path="${esc(icon.path)}"
+                  data-icon-source="${esc(icon.source)}"
+                  title="${esc(appIconLabel(icon.path))}"
+                  onclick="saveAppCustomIcon(${Number(app.ct)},'${esc(app.name)}','${esc(icon.path)}')">
+            <img src="${esc(icon.path)}"
+                 alt=""
+                 loading="lazy"
+                 onerror="this.parentElement.style.display='none'">
+            <span>${esc(appIconLabel(icon.path))}</span>
+          </button>
+        `).join("")}
+      </div>
+    </div>
+  `;
+
+  dialog.addEventListener("click",event=>{
+    if(event.target===dialog)closeAppIconPicker();
+  });
+
+  document.body.appendChild(dialog);
+  document.getElementById("appIconPickerSearch")?.focus();
+}
+
+function renderAppDetail(app,hosts){
+  const panel=document.getElementById("appDetail");
+  if(!panel)return;
+
+  delete panel.dataset.updateKey;
+
+  if(!app){
+    panel.innerHTML=`<div class="no-selection">Selecciona una aplicació per veure'n els detalls.</div>`;
+    return;
+  }
+
+  const host=hosts?.[String(app.ct)] || hosts?.[app.ct];
+  const offline=host && !host.online;
+  const cpu=Number(app.cpu||0);
+  const memory=Number(app.memory||0);
+  const appKey=`${app.ct}:${app.name}`;
+  const updateAssessment=window.appUpdateAssessments?.[appKey];
+
+  panel.innerHTML=`
+    ${offline?`<div class="offline-banner">CT${app.ct} no respon. Es mostren les últimes dades conegudes.</div>`:""}
+    <div class="detail-head">
+      <div class="detail-title">
+        <div class="detail-app-identity">
+          <button class="detail-app-icon-button"
+                  type="button"
+                  title="Canviar icona"
+                  onclick="openAppIconPicker(${Number(app.ct)},'${esc(app.name)}')">
+            <img class="detail-app-icon"
+                 src="${appIcon(app)}"
+                 alt=""
+                 onerror="this.src='/static/icons/app.svg'">
+            <span class="detail-app-icon-edit">✎</span>
+          </button>
+          <div>
+            <h2>${esc(appCatalogIdentity(app).title)}</h2>
+            <div class="meta">CT${app.ct} · ${esc(app.host)}</div>
+          </div>
+        </div>
+        <div class="app-detail-head-actions">
+          ${(()=>{
+            const h=getAppHealth(app);
+
+            let statusHtml;
+
+            if(h.status==="stopped")
+              statusHtml='<div class="status stopped-text">● Stopped</div>';
+            else if(h.status==="healthy")
+              statusHtml='<div class="status ok">● Healthy</div>';
+            else if(h.status==="running")
+              statusHtml='<div class="status ok">● Running</div>';
+            else if(h.status==="starting")
+              statusHtml='<div class="status warn">● Starting</div>';
+            else if(h.status==="degraded")
+              statusHtml='<div class="status warn">● Degraded</div>';
+            else if(h.status==="unhealthy")
+              statusHtml='<div class="status ko">● Unhealthy</div>';
+            else
+              statusHtml='<div class="status ko">● Problem</div>';
+
+            return `
+              ${statusHtml}
+              ${
+                installedAppHasDiscoverSheet(app)
+                  ? `
+                    <button class="app-detail-sheet-link"
+                            type="button"
+                            onclick="openDiscoverAppForInstalled(${Number(app.ct)},'${esc(app.name)}','installed')">
+                      Veure Fitxa
+                    </button>
+                  `
+                  : ""
+              }
+            `;
+          })()}
+        </div>
+      </div>
+    </div>
+    <div class="detail-body">
+      <div class="detail-section">
+        <div class="control-buttons">
+          ${(()=>{
+            const key=`${app.ct}:${app.name}`;
+            const action=(window.appActions||{})[key];
+            const runtime=getAppRuntime(app);
+            const stopped=runtime==="stopped";
+
+            if(action==="stopping"){
+              return `
+                <button class="action-btn disabled" disabled>
+                  <span class="state-dot busy"></span>
+                  Aturant...
+                </button>
+              `;
+            }
+
+            if(action==="starting"){
+              return `
+                <button class="action-btn disabled" disabled>
+                  <span class="state-dot busy"></span>
+                  Iniciant...
+                </button>
+              `;
+            }
+
+            if(action==="restarting"){
+              return `
+                <button class="action-btn disabled" disabled>
+                  <span class="state-dot busy"></span>
+                  Reiniciant...
+                </button>
+              `;
+            }
+
+            if(stopped){
+              return `
+                <button class="action-btn primary"
+                        onclick="startApp(${app.ct},'${esc(app.name)}')">
+                  <span class="action-icon">▶</span>
+                  Iniciar
+                </button>
+
+                <button class="action-btn"
+                        onclick="openLogs(${app.ct},'${esc(app.name)}')">
+                  <span class="action-icon">≡</span>
+                  Logs
+                </button>
+
+                <button class="action-btn danger"
+                        onclick="openAppUninstall(${app.ct},'${esc(app.name)}')">
+                  <span class="action-icon">×</span>
+                  Desinstal·lar
+                </button>
+              `;
+            }
+
+            return `
+              ${getAppConfig(app.ct,app.name).url
+                ? `<button class="action-btn"
+                           onclick="openApp(${app.ct},'${esc(app.name)}')">
+                     <span class="action-icon">↗</span>
+                     Obrir
+                   </button>`
+                : `<button class="action-btn disabled"
+                           title="Aquesta aplicació no té una interfície web configurada"
+                           disabled>
+                     <span class="action-icon">↗</span>
+                     Obrir
+                   </button>`
+              }
+
+              <button class="action-btn primary"
+                      onclick="restartApp(${app.ct},'${esc(app.name)}')">
+                <span class="action-icon">↻</span>
+                Reiniciar
+              </button>
+
+              <button class="action-btn danger"
+                      onclick="stopApp(${app.ct},'${esc(app.name)}')">
+                <span class="action-icon">■</span>
+                Aturar
+              </button>
+
+              <button class="action-btn"
+                      onclick="openLogs(${app.ct},'${esc(app.name)}')">
+                <span class="action-icon">≡</span>
+                Logs
+              </button>
+
+              ${
+                updateAssessment?.update_available
+                  ? `
+                    <button class="action-btn update-action-btn"
+                            onclick="openAppUpdate('${appKey}')">
+                      <span class="action-icon">↑</span>
+                      Actualitzar
+                    </button>
+                  `
+                  : ""
+              }
+
+              <button class="action-btn danger"
+                      onclick="openAppUninstall(${app.ct},'${esc(app.name)}')">
+                <span class="action-icon">×</span>
+                Desinstal·lar
+              </button>
+            `;
+          })()}
+        </div>
+        <div id="actionStatus"
+             class="status muted"
+             style="margin-top:10px"></div>
+        </div>
+
+      <div class="detail-section">
+        <div class="detail-label">Health</div>
+        ${(()=>{
+          const h=getAppHealth(app);
+
+          return `
+            <div class="info-row">
+              <span>Components</span>
+              <span>${h.running} / ${h.total} running</span>
+            </div>
+
+            <div class="info-row">
+              <span>Healthchecks</span>
+              <span>${
+                h.healthchecks
+                  ? `${h.healthy} / ${h.healthchecks} healthy`
+                  : "No healthchecks"
+              }</span>
+            </div>
+
+            <div class="component-health-list">
+              ${(app.components||[]).map(c=>{
+                const state=String(c.state||"").toLowerCase();
+                const health=String(c.health||"").toLowerCase();
+
+                let cls="stopped";
+                let label=state||"unknown";
+
+                if(state==="running" && health==="healthy"){
+                  cls="ok";
+                  label="healthy";
+                }else if(state==="running" && health==="starting"){
+                  cls="warn";
+                  label="starting";
+                }else if(state==="running" && health==="unhealthy"){
+                  cls="ko";
+                  label="unhealthy";
+                }else if(state==="running"){
+                  cls="ok";
+                  label="running";
+                }
+
+                return `
+                  <div class="component-health-row">
+                    <span class="component-health-name">
+                      ${esc(c.service||c.name)}
+                    </span>
+                    <span class="${cls}">
+                      ● ${label}
+                    </span>
+                  </div>
+                `;
+              }).join("")}
+            </div>
+          `;
+        })()}
+      </div>
+
+      <div id="appUpdateSection"
+           class="detail-section update-section"
+           style="display:none"></div>
+
+      <div class="detail-section">
+        <div class="detail-label">Application Info</div>
+        <div class="info-row"><span>Versió</span><span>${esc(appVersion(app))}</span></div>
+        <div class="info-row"><span>Host</span><span>CT${app.ct} · ${esc(app.host)}</span></div>
+        <div class="info-row"><span>Components</span><span>${app.components?.length||0}</span></div>
+        <div class="info-row"><span>CPU</span><span>${cpu?cpu.toFixed(1)+"%":"—"}</span></div>
+        <div class="info-row"><span>RAM</span><span>${memory?memShort(memory):"—"}</span></div>
+      </div>
+
+      </div>
+    </div>`;
+
+  loadAppUpdateAssessment(app);
+}
+
+function updateRiskLabel(assessment){
+  const issues=assessment.known_issues||[];
+  const exactOpen=issues.some(
+    i=>i.state==="open" && i.relevance==="exact_upgrade_match"
+  );
+
+  if(assessment.direct_upgrade===false)
+    return {
+      cls:"ko",
+      text:"Upgrade path blocked"
+    };
+
+  if(exactOpen)
+    return {
+      cls:"warn",
+      text:"Review required"
+    };
+
+  if(assessment.direct_upgrade==="unknown")
+    return {
+      cls:"warn",
+      text:"Path not verified"
+    };
+
+  return {
+    cls:"ok",
+    text:"Upgrade path verified"
+  };
+}
+
+async function loadAppUpdateAssessment(app){
+  const section=document.getElementById("appUpdateSection");
+  if(!section)return;
+
+  try{
+    const response=await fetch(
+      `/api/apps/${app.ct}/${encodeURIComponent(app.name)}/update-assessment`
+    );
+
+    if(!response.ok)
+      return;
+
+    const data=await response.json();
+
+    if(!data.ok || !data.supported || !data.assessment)
+      return;
+
+    const key=`${app.ct}:${app.name}`;
+    window.appUpdateAssessments[key]=data.assessment;
+
+    // L'usuari pot haver seleccionat una altra app mentre
+    // esperàvem la resposta.
+    const current=selectedApp;
+
+    if(
+      current &&
+      (
+        Number(current.ct)!==Number(app.ct) ||
+        current.name!==app.name
+      )
+    ) return;
+
+    renderAppUpdateAssessment(data.assessment);
+  }catch(error){
+    console.warn("Update assessment unavailable",error);
+  }
+}
+
+function renderAppUpdateAssessment(a){
+  const section=document.getElementById("appUpdateSection");
+  if(!section)return;
+
+  const issues=a.known_issues||[];
+  const openIssues=issues.filter(i=>i.state==="open");
+  const risk=updateRiskLabel(a);
+
+  const versionText=a.update_available
+    ? `${esc(a.installed)} → ${esc(a.latest)}`
+    : esc(a.installed);
+
+  const pathText=a.direct_upgrade===false
+    ? (
+        a.next_safe_version
+          ? `Next safe: ${esc(a.next_safe_version)}`
+          : "Intermediate upgrade required"
+      )
+    : (
+        a.direct_upgrade==="unknown"
+          ? "Direct upgrade not verified"
+          : "Direct upgrade verified"
+      );
+
+  section.style.display="block";
+
+  section.innerHTML=`
+    <div class="update-head">
+      <div>
+        <div class="detail-label">Update</div>
+        <div class="update-version">${versionText}</div>
+      </div>
+
+      <span class="update-state ${risk.cls}">
+        ● ${risk.text}
+      </span>
+    </div>
+
+    <div class="update-summary">
+      <div class="info-row">
+        <span>Latest</span>
+        <span>${esc(a.latest||"—")}</span>
+      </div>
+
+      <div class="info-row">
+        <span>Upgrade path</span>
+        <span>${pathText}</span>
+      </div>
+
+      ${
+        openIssues.length
+          ? `
+            <div class="update-warning">
+              <span class="update-warning-icon">⚠</span>
+              <div>
+                <strong>${openIssues.length} known upgrade issue${
+                  openIssues.length===1?"":"s"
+                }</strong>
+                <span>${
+                  esc(openIssues[0].title||"Requires review")
+                }</span>
+              </div>
+            </div>
+          `
+          : ""
+      }
+    </div>
+
+    <button class="action-btn update-review-btn"
+            onclick="reviewAppUpdate()">
+      Review update
+      <span>›</span>
+    </button>
+  `;
+}
+
+function reviewAppUpdate(){
+  // El drawer complet de Release Intelligence serà el següent pas.
+}
+
+async function resourceAction(type,vmid,action){
+  const resource=(window.currentResources||[]).find(
+    x=>x.type===type && Number(x.vmid)===Number(vmid)
+  );
+
+  if(!resource) return;
+
+  const isVM=type==="qemu";
+  const kind=isVM?"VM":"container";
+  const target=`${resource.name||resource.id} · ${isVM?"VM":"CT"}${vmid}`;
+  const self=type==="lxc" && Number(vmid)===110;
+
+  const config={
+    start:{
+      title:`Iniciar ${kind}`,
+      text:`S'iniciarà ${isVM?"la màquina virtual":"el container"}.`,
+      icon:"▶",
+      confirmText:"Iniciar"
+    },
+    reboot:{
+      title:`Reiniciar ${kind}`,
+      text:self
+        ?"Es reiniciarà el container infra. El Control Center quedarà temporalment inaccessible fins que CT110 torni a estar disponible."
+        :`Es reiniciarà ${isVM?"la màquina virtual":"el container"} de forma ordenada. Els seus serveis poden no estar disponibles durant uns instants.`,
+      icon:"↻",
+      confirmText:"Reiniciar"
+    },
+    shutdown:{
+      title:`Aturar ${kind}`,
+      text:self
+        ?"S'apagarà el container infra. El Control Center deixarà d'estar disponible i l'hauràs de tornar a iniciar des de Proxmox."
+        :`Es farà una aturada ordenada ${isVM?"de la màquina virtual":"del container"}.`,
+      icon:"⏻",
+      confirmText:"Aturar"
+    },
+    stop:{
+      title:`Aturar ${kind}`,
+      text:self
+        ?"ATENCIÓ: s'aturarà forçadament CT110, que allotja el mateix Control Center. La interfície deixarà de respondre immediatament."
+        :`ATENCIÓ: aquesta és una aturada forçada. Utilitza-la només si ${isVM?"la VM":"el container"} no respon a una aturada ordenada.`,
+      icon:"■",
+      confirmText:"Aturar"
+    }
+  };
+
+  const cfg=config[action];
+  if(!cfg) return;
+
+  const confirmed=await showConfirm({
+    ...cfg,
+    target,
+    forceText:action==="shutdown" ? "Forçar aturada" : null
+  });
+
+  if(!confirmed) return;
+
+  if(action==="shutdown" && confirmed==="force")
+    action="stop";
+
+  try{
+    window.resourceActions=window.resourceActions||{};
+    window.resourceActions[`${type}:${vmid}`]=action;
+
+    updateResourceUI(resource);
+
+    const r=await fetch(
+      `/api/resources/${type}/${vmid}/${action}`,
+      {method:"POST"}
+    );
+
+    const result=await r.json();
+
+    if(!r.ok || !result.ok)
+      throw new Error(result.error||`HTTP ${r.status}`);
+
+    await waitForResourceState(type,vmid,action);
+  }catch(e){
+    console.error("Resource action failed:",e);
+    delete window.resourceActions[`${type}:${vmid}`];
+
+    await loadContainers();
+
+    const current=(window.currentResources||[]).find(
+      x=>x.type===type && Number(x.vmid)===Number(vmid)
+    );
+
+    if(current) renderResourceDetail(current);
+  }
+}
+
+async function waitForResourceState(type,vmid,action){
+  const initial=(window.currentResources||[]).find(
+    x=>x.type===type && Number(x.vmid)===Number(vmid)
+  );
+
+  const initialUptime=Number(initial?.uptime)||0;
+  const key=`${type}:${vmid}`;
+
+  for(let i=0;i<45;i++){
+    await new Promise(resolve=>setTimeout(resolve,1000));
+
+    try{
+      const response=await fetch(
+        `/api/resources/${type}/${vmid}`,
+        {cache:"no-store"}
+      );
+
+      if(!response.ok) continue;
+
+      const resource=await response.json();
+
+      if(resource.ok===false) continue;
+
+      let completed=false;
+
+      if(action==="shutdown" || action==="stop"){
+        completed=resource.status==="stopped";
+      }else if(action==="start"){
+        completed=resource.status==="running";
+      }else if(action==="reboot"){
+        completed=
+          resource.status==="running" &&
+          Number(resource.uptime)<initialUptime;
+      }
+
+      if(completed){
+        delete window.resourceActions[key];
+
+        // Només ara exposem l'estat final confirmat.
+        updateResourceUI(resource);
+        return;
+      }
+
+      // L'acció continua pendent.
+      // Guardem les dades noves de PVE però resourceActions
+      // continua sent l'autoritat de l'estat visual.
+      updateResourceUI(resource);
+
+    }catch(e){
+      console.debug("Resource polling retry:",e);
+    }
+  }
+
+  // Si PVE no ha pogut confirmar el resultat, no inventem
+  // Running/Stopped. Conservem l'acció pendent visualment.
+  const resource=(window.currentResources||[]).find(
+    x=>x.type===type && Number(x.vmid)===Number(vmid)
+  );
+
+  if(resource)
+    updateResourceUI(resource);
+}
+function showConfirm({
+  title,
+  text,
+  target,
+  icon="?",
+  confirmText="Confirmar",
+  forceText=null
+}){
+  return new Promise(resolve=>{
+    const backdrop=document.getElementById("modalBackdrop");
+    const confirm=document.getElementById("modalConfirm");
+    const cancel=document.getElementById("modalCancel");
+    const force=document.getElementById("modalForce");
+
+    document.getElementById("modalTitle").textContent=title;
+    document.getElementById("modalText").textContent=text;
+    document.getElementById("modalTarget").textContent=target;
+    document.getElementById("modalIcon").textContent=icon;
+
+    confirm.textContent=confirmText;
+
+    if(forceText){
+      force.textContent=forceText;
+      force.style.display="";
+    }else{
+      force.style.display="none";
+    }
+
+    function close(result){
+      backdrop.classList.remove("open");
+      document.removeEventListener("keydown",keyboard);
+      confirm.onclick=null;
+      cancel.onclick=null;
+      force.onclick=null;
+      backdrop.onclick=null;
+      resolve(result);
+    }
+
+    function keyboard(e){
+      if(e.key==="Escape") close(false);
+      if(e.key==="Enter") close("confirm");
+    }
+
+    confirm.onclick=()=>close("confirm");
+    cancel.onclick=()=>close(false);
+    force.onclick=()=>close("force");
+
+    backdrop.onclick=e=>{
+      if(e.target===backdrop) close(false);
+    };
+
+    document.addEventListener("keydown",keyboard);
+    backdrop.classList.add("open");
+
+    setTimeout(()=>confirm.focus(),50);
+  });
+}
+
+async function stopApp(ct,name){
+  const confirmed=await showConfirm({
+    title:"Aturar aplicació",
+    text:"Tots els components d'aquesta aplicació s'aturaran i deixaran d'estar disponibles.",
+    target:`${name} · CT${ct}`,
+    icon:"■",
+    confirmText:"Aturar"
+  });
+
+  if(!confirmed) return;
+
+  await runAppAction(ct,name,"stop","stopping","Aturant aplicació...");
+}
+
+async function startApp(ct,name){
+  await runAppAction(ct,name,"start","starting","Iniciant aplicació...");
+}
+
+async function runAppAction(ct,name,action,state,message){
+  const key=`${ct}:${name}`;
+  const status=document.getElementById("actionStatus");
+
+  window.appActions=window.appActions||{};
+  window.appActions[key]=state;
+
+  if(status){
+    status.className="action-progress";
+    status.innerHTML=
+      `<span class="state-dot busy"></span> ${message}`;
+  }
+
+  renderAppsTable();
+
+  try{
+    const r=await fetch(
+      `/api/apps/${ct}/${encodeURIComponent(name)}/${action}`,
+      {method:"POST"}
+    );
+
+    const result=await r.json();
+
+    if(!result.ok)
+      throw new Error(result.error||`${action} failed`);
+
+    await waitForAppState(ct,name,action);
+
+  }catch(e){
+    window.appActions[key]="failed";
+    renderAppsTable();
+
+    const box=document.getElementById("actionStatus");
+    if(box){
+      box.className="action-progress ko";
+      box.textContent="✕ "+e.message;
+    }
+  }
+}
+
+async function waitForAppState(ct,name,action){
+  const key=`${ct}:${name}`;
+
+  for(let attempt=0;attempt<30;attempt++){
+    await new Promise(r=>setTimeout(r,2000));
+
+    try{
+      const r=await fetch(
+        `/api/apps/${ct}/${encodeURIComponent(name)}`,
+        {cache:"no-store"}
+      );
+      const app=await r.json();
+
+      if(!r.ok || app.ok===false) continue;
+
+      const index=window.currentAppsData?.apps?.findIndex(
+        a=>a.ct===ct && a.name===name
+      );
+
+      if(index>=0)
+        window.currentAppsData.apps[index]=app;
+
+      const runtime=getAppRuntime(app);
+
+      const reached =
+        action==="stop"
+          ? runtime==="stopped"
+          : runtime==="running";
+
+      if(reached){
+        delete window.appActions[key];
+        renderAppsTable();
+
+        const box=document.getElementById("actionStatus");
+
+        if(box){
+          box.className="action-progress ok";
+          box.textContent=
+            action==="stop"
+              ? "✓ Aplicació aturada"
+              : "✓ Aplicació operativa";
+        }
+
+        return;
+      }
+
+      renderAppsTable();
+
+    }catch(e){}
+  }
+
+  window.appActions[key]="failed";
+  renderAppsTable();
+
+  const box=document.getElementById("actionStatus");
+  if(box){
+    box.className="action-progress ko";
+    box.textContent="✕ No s'ha pogut confirmar el nou estat";
+  }
+}
+
+async function restartApp(ct,name){
+  const confirmed=await showConfirm({
+    title:"Reiniciar aplicació",
+    text:"Els serveis d'aquesta aplicació es reiniciaran. Durant uns segons poden no estar disponibles.",
+    target:`${name} · CT${ct}`,
+    icon:"↻",
+    confirmText:"Reiniciar"
+  });
+
+  if(!confirmed) return;
+
+  const key=`${ct}:${name}`;
+  const status=document.getElementById("actionStatus");
+
+  window.appActions=window.appActions||{};
+  window.appActions[key]="restarting";
+
+  if(status){
+    status.className="action-progress";
+    status.innerHTML=
+      '<span class="state-dot busy"></span> Reiniciant aplicació...';
+  }
+
+  renderAppsTable();
+
+  try{
+    const r=await fetch(
+      `/api/apps/${ct}/${encodeURIComponent(name)}/restart`,
+      {method:"POST"}
+    );
+
+    const result=await r.json();
+
+    if(!result.ok)
+      throw new Error(result.error||"Restart failed");
+
+    window.appActions[key]="starting";
+    renderAppsTable();
+
+    if(status){
+      status.className="action-progress";
+      status.innerHTML=
+        '<span class="state-dot busy"></span> Esperant serveis...';
+    }
+
+    await waitForHealthy(ct,name);
+
+  }catch(e){
+    window.appActions[key]="failed";
+    renderAppsTable();
+
+    const box=document.getElementById("actionStatus");
+    if(box){
+      box.className="action-progress ko";
+      box.textContent="✕ "+e.message;
+    }
+  }
+}
+
+async function waitForHealthy(ct,name){
+  const key=`${ct}:${name}`;
+
+  for(let attempt=0;attempt<30;attempt++){
+    await new Promise(r=>setTimeout(r,2000));
+
+    try{
+      const r=await fetch(
+        `/api/apps/${ct}/${encodeURIComponent(name)}`,
+        {cache:"no-store"}
+      );
+      const app=await r.json();
+
+      if(!r.ok || app.ok===false) continue;
+
+      const index=window.currentAppsData?.apps?.findIndex(
+        a=>a.ct===ct && a.name===name
+      );
+
+      if(index>=0)
+        window.currentAppsData.apps[index]=app;
+
+      if(app.healthy){
+        delete window.appActions[key];
+
+        renderAppsTable();
+
+        const box=document.getElementById("actionStatus");
+        if(box){
+          box.className="action-progress ok";
+          box.textContent="✓ Aplicació operativa";
+
+          setTimeout(()=>{
+            if(box) box.remove();
+          },4000);
+        }
+
+        return;
+      }
+
+      renderAppsTable();
+
+    }catch(e){}
+  }
+
+  window.appActions[key]="failed";
+  renderAppsTable();
+
+  const box=document.getElementById("actionStatus");
+  if(box){
+    box.className="action-progress ko";
+    box.textContent=
+      "✕ L'aplicació no ha recuperat l'estat correcte";
+  }
+}
+
+function openAppUpdate(key){
+  selectedApp=key;
+  appDetailMode="update";
+
+  document.querySelectorAll(".app-table tbody tr").forEach(row=>{
+    row.classList.toggle("selected",row.dataset.key===key);
+  });
+
+  const data=window.currentAppsData;
+  if(!data)return;
+
+  const app=data.apps.find(
+    a=>`${a.ct}:${a.name}`===key
+  );
+
+  if(!app)return;
+
+  renderAppUpdatePanel(app,data.hosts);
+}
+
+function closeAppUpdate(){
+  appDetailMode="normal";
+
+  const data=window.currentAppsData;
+  if(!data || !selectedApp)return;
+
+  const app=data.apps.find(
+    a=>`${a.ct}:${a.name}`===selectedApp
+  );
+
+  renderAppDetail(app,data.hosts);
+}
+
+function renderAppUpdatePanel(app,hosts){
+  const panel=document.getElementById("appDetail");
+  if(!panel)return;
+
+  const key=`${app.ct}:${app.name}`;
+  panel.dataset.updateKey=key;
+  const assessment=window.appUpdateAssessments?.[key];
+
+  panel.innerHTML=`
+    <div class="detail-head">
+      <div class="detail-title">
+        <div class="detail-app-identity">
+          <img class="detail-app-icon"
+               src="${appIcon(app)}"
+               alt=""
+               onerror="this.src='/static/icons/app.svg'">
+          <div>
+            <h2>${esc(app.name)}</h2>
+            <div class="meta">Update Intelligence · CT${app.ct}</div>
+          </div>
+        </div>
+        <div class="status warn">● Update</div>
+      </div>
+    </div>
+
+    <div class="detail-body">
+      <div class="detail-section">
+        <div class="control-buttons">
+          <button class="action-btn"
+                  onclick="closeAppUpdate()">
+            <span class="action-icon">←</span>
+            Enrere
+          </button>
+
+          ${
+            assessment?.truenas?.changelog_url
+              ? `
+                <button class="action-btn"
+                        onclick="window.open('${esc(assessment.truenas.changelog_url)}','_blank','noopener')">
+                  <span class="action-icon">↗</span>
+                  Release notes
+                </button>
+              `
+              : ""
+          }
+
+          ${
+            assessment?.update_available
+              ? `
+                <button class="action-btn update-action-btn"
+                        id="runUpdatePreflight"
+                        onclick="startUpdatePreflight('${esc(key)}')">
+                  <span class="action-icon">↑</span>
+                  Actualitzar
+                </button>
+              `
+              : ""
+          }
+        </div>
+      </div>
+
+      <div id="updatePanelContent"
+           class="detail-section">
+        ${
+          assessment
+            ? renderUpdatePanelContent(assessment)
+            : `
+              <div class="update-loading">
+                <span class="state-dot busy"></span>
+                Analitzant actualització...
+              </div>
+            `
+        }
+      </div>
+    </div>
+  `;
+
+  if(!assessment)
+    loadUpdatePanelAssessment(app);
+}
+
+async function loadUpdatePanelAssessment(app){
+  try{
+    const r=await fetch(
+      `/api/apps/${app.ct}/${encodeURIComponent(app.name)}/update-assessment`,
+      {cache:"no-store"}
+    );
+
+    const data=await r.json();
+
+    if(!r.ok || !data.ok || !data.supported || !data.assessment)
+      throw new Error(data.error||"Update assessment unavailable");
+
+    const key=`${app.ct}:${app.name}`;
+    window.appUpdateAssessments[key]=data.assessment;
+
+    if(appDetailMode!=="update" || selectedApp!==key)
+      return;
+
+    renderAppUpdatePanel(
+      app,
+      window.currentAppsData?.hosts||{}
+    );
+
+    renderAppsTable();
+
+  }catch(error){
+    const box=document.getElementById("updatePanelContent");
+
+    if(box){
+      box.innerHTML=`
+        <div class="status ko">
+          ✕ No s'ha pogut analitzar l'actualització
+        </div>
+      `;
+    }
+  }
+}
+
+
+async function startUpdatePreflight(key){
+  const data=window.currentAppsData;
+  if(!data)return;
+
+  const app=data.apps.find(
+    a=>`${a.ct}:${a.name}`===key
+  );
+  if(!app)return;
+
+  const content=document.getElementById("updatePanelContent");
+  const button=document.getElementById("runUpdatePreflight");
+
+  if(button){
+    button.disabled=true;
+    button.innerHTML=`
+      <span class="state-dot busy"></span>
+      Preparant...
+    `;
+  }
+
+  if(content){
+    content.innerHTML=`
+      <div class="update-block">
+        <div class="detail-label">Preparing update</div>
+        <div class="update-loading">
+          <span class="state-dot busy"></span>
+          Executant comprovacions prèvies...
+        </div>
+      </div>
+    `;
+  }
+
+  try{
+    const r=await fetch(
+      `/api/update/preflight/${app.ct}/${encodeURIComponent(app.name)}`,
+      {
+        method:"POST",
+        cache:"no-store"
+      }
+    );
+
+    const result=await r.json();
+
+    if(!r.ok || !result.ok || !result.preflight)
+      throw new Error(
+        result.error||"Preflight unavailable"
+      );
+
+    window.appUpdatePreflights=
+      window.appUpdatePreflights||{};
+
+    window.appUpdatePreflights[key]=result.preflight;
+
+    if(
+      result.assessment &&
+      window.appUpdateAssessments
+    ){
+      window.appUpdateAssessments[key]=
+        result.assessment;
+    }
+
+    if(
+      appDetailMode!=="update" ||
+      selectedApp!==key
+    )return;
+
+    renderAppUpdatePreflight(
+      app,
+      result.preflight
+    );
+
+  }catch(error){
+    if(content){
+      content.innerHTML=`
+        <div class="update-block">
+          <div class="detail-label">Preflight</div>
+          <div class="status ko">
+            ✕ No s'han pogut executar les comprovacions
+          </div>
+          <div class="muted">
+            ${esc(error.message||String(error))}
+          </div>
+        </div>
+      `;
+    }
+
+    if(button){
+      button.disabled=false;
+      button.innerHTML=`
+        <span class="action-icon">↑</span>
+        Actualitzar
+      `;
+    }
+  }
+}
+
+function renderAppUpdatePreflight(app,preflight){
+  const content=document.getElementById(
+    "updatePanelContent"
+  );
+  if(!content)return;
+
+  const rawChecks=Array.isArray(preflight.checks)
+    ? preflight.checks
+    : [];
+
+  const checks=rawChecks.map(item=>{
+    const rawStatus=String(item.status||"unknown").toLowerCase();
+
+    const statusMap={
+      ok:"pass",
+      pass:"pass",
+      warning:"warning",
+      manual:"manual",
+      blocked:"blocked",
+      unknown:"unknown"
+    };
+
+    return {
+      ...item,
+      status:statusMap[rawStatus]||"unknown",
+      title:item.title||item.label||item.code||item.id||"Check",
+      message:item.message||item.detail||""
+    };
+  });
+
+  const counts={
+    pass:checks.filter(x=>x.status==="pass").length,
+    warning:checks.filter(x=>x.status==="warning").length,
+    manual:checks.filter(x=>x.status==="manual").length,
+    blocked:checks.filter(x=>x.status==="blocked").length,
+    unknown:checks.filter(x=>x.status==="unknown").length
+  };
+
+  const backendStatus=String(preflight.status||"").toUpperCase();
+  const oldSummary=preflight.summary||{};
+
+  const hasBlockers=
+    counts.blocked>0 ||
+    backendStatus==="BLOCKED" ||
+    oldSummary.has_blockers===true;
+
+  const hasManualActions=
+    counts.manual>0 ||
+    oldSummary.has_manual_actions===true;
+
+  const hasUnknowns=
+    counts.unknown>0 ||
+    rawChecks.length===0 ||
+    oldSummary.has_unknowns===true;
+
+  const requiresConfirmation=
+    counts.warning>0 ||
+    oldSummary.requires_confirmation===true;
+
+  const explicitlyReady=
+    backendStatus==="READY" ||
+    (
+      !backendStatus &&
+      oldSummary.can_continue===true
+    );
+
+  const canContinue=
+    explicitlyReady &&
+    !hasBlockers &&
+    !hasManualActions &&
+    !hasUnknowns;
+
+  const summary={
+    ...oldSummary,
+    counts,
+    has_blockers:hasBlockers,
+    has_manual_actions:hasManualActions,
+    has_unknowns:hasUnknowns,
+    requires_confirmation:requiresConfirmation,
+    can_continue:canContinue
+  };
+
+  preflight.summary=summary;
+
+  const statusMeta={
+    pass:{
+      icon:"✓",
+      label:"PASS",
+      cls:"ok"
+    },
+    warning:{
+      icon:"⚠",
+      label:"WARNING",
+      cls:"warn"
+    },
+    manual:{
+      icon:"✋",
+      label:"MANUAL",
+      cls:"warn"
+    },
+    blocked:{
+      icon:"✕",
+      label:"BLOCKED",
+      cls:"ko"
+    },
+    unknown:{
+      icon:"?",
+      label:"UNKNOWN",
+      cls:"warn"
+    }
+  };
+
+  const cards=checks.map(item=>{
+    const meta=
+      statusMeta[item.status]||
+      statusMeta.unknown;
+
+    return `
+      <div class="preflight-check ${esc(item.status)}">
+        <div class="preflight-check-head">
+          <span class="preflight-check-icon ${meta.cls}">
+            ${meta.icon}
+          </span>
+
+          <div class="preflight-check-title">
+            <strong>${esc(item.title||item.code)}</strong>
+            <span class="${meta.cls}">
+              ${meta.label}
+            </span>
+          </div>
+        </div>
+
+        ${
+          item.message
+            ? `
+              <div class="preflight-check-message">
+                ${esc(item.message)}
+              </div>
+            `
+            : ""
+        }
+
+        ${
+          item.source_url
+            ? `
+              <button type="button"
+                      class="inline-link"
+                      onclick="window.open('${esc(item.source_url)}','_blank','noopener')">
+                Official / upstream information ↗
+              </button>
+            `
+            : ""
+        }
+
+        ${
+          item.status==="manual"
+            ? `
+              <div class="preflight-verification">
+                ${
+                  item.verification==="automatic"
+                    ? "Automatic verification available"
+                    : item.verification==="manual_confirmation"
+                      ? "Manual confirmation required"
+                      : "Cannot be automatically verified"
+                }
+              </div>
+            `
+            : ""
+        }
+      </div>
+    `;
+  }).join("");
+
+  let verdict;
+
+  if(summary.has_blockers){
+    verdict=`
+      <div class="preflight-verdict blocked">
+        <strong>✕ Actualització bloquejada</strong>
+        <span>
+          Hi ha comprovacions que impedeixen continuar.
+        </span>
+      </div>
+    `;
+  }else if(summary.has_manual_actions){
+    verdict=`
+      <div class="preflight-verdict manual">
+        <strong>✋ Acció manual necessària</strong>
+        <span>
+          Cal completar els passos manuals abans de continuar.
+        </span>
+      </div>
+    `;
+  }else if(summary.has_unknowns){
+    verdict=`
+      <div class="preflight-verdict unknown">
+        <strong>⚠ Preparat amb punts per revisar</strong>
+        <span>
+          No hi ha cap bloqueig, però hi ha informació
+          que no s'ha pogut verificar.
+          Revisa-la abans de decidir si vols continuar.
+        </span>
+      </div>
+    `;
+  }else if(summary.requires_confirmation){
+    verdict=`
+      <div class="preflight-verdict warning">
+        <strong>⚠ Actualització amb advertiments</strong>
+        <span>
+          Cal revisar i acceptar els advertiments
+          abans de continuar.
+        </span>
+      </div>
+    `;
+  }else{
+    verdict=`
+      <div class="preflight-verdict ready">
+        <strong>✓ Preparat per actualitzar</strong>
+        <span>
+          Totes les comprovacions han finalitzat
+          correctament.
+        </span>
+      </div>
+    `;
+  }
+
+  content.innerHTML=`
+    <div class="update-block">
+      <div class="detail-label">Preflight</div>
+
+      <div class="preflight-summary">
+        <div>
+          <strong>${counts.pass||0}</strong>
+          <span>Pass</span>
+        </div>
+        <div>
+          <strong>${counts.warning||0}</strong>
+          <span>Warnings</span>
+        </div>
+        <div>
+          <strong>${counts.manual||0}</strong>
+          <span>Manual</span>
+        </div>
+        <div>
+          <strong>${counts.blocked||0}</strong>
+          <span>Blocked</span>
+        </div>
+        <div>
+          <strong>${counts.unknown||0}</strong>
+          <span>Unknown</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="update-block">
+      <div class="detail-label">Checks</div>
+      <div class="preflight-checks">
+        ${cards}
+      </div>
+    </div>
+
+    <div class="update-block">
+      ${verdict}
+    </div>
+
+    <div class="update-block">
+      <div class="detail-label">Execution</div>
+
+      ${
+        summary.can_continue
+          ? `
+            <div class="prepare-intro">
+              <div class="muted">
+                No hi ha cap bloqueig ni acció manual pendent.
+                Pots continuar amb la preparació de
+                l'actualització.
+              </div>
+
+              <button type="button"
+                      class="btn update-action"
+                      onclick="startUpdatePrepare('${esc(`${app.ct}:${app.name}`)}')">
+                <span class="action-icon">→</span>
+                Continuar
+              </button>
+            </div>
+          `
+          : `
+            <div class="muted">
+              No s'ha fet cap canvi al sistema.
+              Cal resoldre els punts anteriors
+              abans de poder actualitzar.
+            </div>
+          `
+      }
+    </div>
+  `;
+
+  const button=document.getElementById(
+    "runUpdatePreflight"
+  );
+
+  if(button){
+    button.disabled=false;
+    button.innerHTML=`
+      <span class="action-icon">↻</span>
+      Tornar a comprovar
+    `;
+  }
+}
+
+async function startDockerComposePrepare(key,app){
+  const content=document.getElementById(
+    "updatePanelContent"
+  );
+  if(!content)return;
+
+  content.innerHTML=`
+    <div class="update-block">
+      <div class="detail-label">Prepare Update</div>
+      <div class="preflight-verdict warning">
+        <strong>Preparant protecció</strong>
+        <span>
+          Creant un backup natiu verificat abans
+          de l'actualització.
+        </span>
+      </div>
+    </div>
+
+    <div class="update-block">
+      <div class="detail-label">Protection plan</div>
+      <div class="preflight-checks">
+
+        <div class="preflight-check unknown"
+             id="providerProtectionCheck">
+          <div class="preflight-check-head">
+            <span class="preflight-check-icon warn">○</span>
+            <div class="preflight-check-title">
+              <strong>Radarr native backup</strong>
+              <span class="warn">CREATING</span>
+            </div>
+          </div>
+          <div class="preflight-check-message">
+            Creant backup...
+            <span id="providerBackupElapsed">0 s</span>
+          </div>
+        </div>
+
+        <div class="preflight-check unknown"
+             id="composeProtectionCheck">
+          <div class="preflight-check-head">
+            <span class="preflight-check-icon warn">○</span>
+            <div class="preflight-check-title">
+              <strong>Compose definition</strong>
+              <span class="warn">WAITING</span>
+            </div>
+          </div>
+          <div class="preflight-check-message">
+            Esperant el backup natiu.
+          </div>
+        </div>
+
+        <div class="preflight-check unknown"
+             id="finalProtectionCheck">
+          <div class="preflight-check-head">
+            <span class="preflight-check-icon warn">○</span>
+            <div class="preflight-check-title">
+              <strong>Final validation</strong>
+              <span class="warn">PENDING</span>
+            </div>
+          </div>
+          <div class="preflight-check-message">
+            Esperant les proteccions prèvies.
+          </div>
+        </div>
+
+      </div>
+    </div>
+  `;
+
+  let timer=null;
+  const started=Date.now();
+
+  try{
+    timer=setInterval(()=>{
+      const el=document.getElementById(
+        "providerBackupElapsed"
+      );
+      if(el){
+        el.textContent=
+          `${Math.floor((Date.now()-started)/1000)} s`;
+      }
+    },1000);
+
+    const sessionResponse=await fetch(
+      "/api/update/prepare-session",
+      {method:"POST"}
+    );
+    const sessionResult=await sessionResponse.json();
+
+    if(!sessionResponse.ok || !sessionResult.ok){
+      throw new Error(
+        sessionResult.error ||
+        "Prepare session creation failed"
+      );
+    }
+
+    const sessionId=sessionResult.session_id;
+
+    const prepareResponse=await fetch(
+      "/api/update/docker-compose/prepare?session_id="
+        + encodeURIComponent(sessionId)
+        + "&app_key="
+        + encodeURIComponent(key),
+      {method:"POST"}
+    );
+
+    const result=await prepareResponse.json();
+
+    clearInterval(timer);
+    timer=null;
+
+    if(!prepareResponse.ok || !result.ok){
+      throw new Error(
+        result.error || "Provider protection failed"
+      );
+    }
+
+    const sessionResponse2=await fetch(
+      "/api/update/prepare-session/"
+        + encodeURIComponent(sessionId),
+      {cache:"no-store"}
+    );
+    const sessionResult2=await sessionResponse2.json();
+    const session=sessionResult2.session||{};
+    const protection=session.provider_protection||{};
+
+    if(
+      !sessionResponse2.ok ||
+      !sessionResult2.ok ||
+      session.status!=="ready" ||
+      session.protection_policy!=="provider-only" ||
+      protection.verified!==true ||
+      protection.app!=="radarr"
+    ){
+      throw new Error(
+        "Backend did not validate the Prepare Session"
+      );
+    }
+
+    const providerCheck=document.getElementById(
+      "providerProtectionCheck"
+    );
+    if(providerCheck){
+      providerCheck.className="preflight-check ready";
+      providerCheck.innerHTML=`
+        <div class="preflight-check-head">
+          <span class="preflight-check-icon ok">✓</span>
+          <div class="preflight-check-title">
+            <strong>Radarr native backup</strong>
+            <span class="ok">VERIFIED</span>
+          </div>
+        </div>
+        <div class="preflight-check-message">
+          ${(Number(protection.size||0)/1024/1024).toFixed(1)} MiB ·
+          ZIP verificat.
+        </div>
+      `;
+    }
+
+    const composeCheck=document.getElementById(
+      "composeProtectionCheck"
+    );
+    if(composeCheck){
+      composeCheck.className="preflight-check ready";
+      composeCheck.innerHTML=`
+        <div class="preflight-check-head">
+          <span class="preflight-check-icon ok">✓</span>
+          <div class="preflight-check-title">
+            <strong>Compose definition</strong>
+            <span class="ok">VERIFIED</span>
+          </div>
+        </div>
+        <div class="preflight-check-message">
+          Definició Docker Compose preservada i validada.
+        </div>
+      `;
+    }
+
+    const finalCheck=document.getElementById(
+      "finalProtectionCheck"
+    );
+    if(finalCheck){
+      finalCheck.className="preflight-check ready";
+      finalCheck.innerHTML=`
+        <div class="preflight-check-head">
+          <span class="preflight-check-icon ok">✓</span>
+          <div class="preflight-check-title">
+            <strong>Final validation</strong>
+            <span class="ok">READY</span>
+          </div>
+        </div>
+        <div class="preflight-check-message">
+          Protecció específica de Radarr verificada.
+          No és necessari protegir tot CT${Number(app.ct)}.
+        </div>
+      `;
+    }
+
+    content.insertAdjacentHTML(
+      "beforeend",
+      `
+        <div class="update-block">
+          <div class="preflight-verdict ready">
+            <strong>Preparació completada</strong>
+            <span>
+              Radarr està protegit per a aquesta actualització.
+              Encara no s'ha executat cap actualització.
+            </span>
+          </div>
+
+          <div style="margin-top:16px">
+            <button
+              class="primary-btn"
+              onclick="executePreparedRadarrUpdate('${sessionId}','${esc(key)}')">
+              Update Radarr · 6.4.1.10545 → 6.4.4.10685
+            </button>
+          </div>
+        </div>
+      `
+    );
+
+  }catch(error){
+    if(timer)clearInterval(timer);
+
+    const providerCheck=document.getElementById(
+      "providerProtectionCheck"
+    );
+
+    if(providerCheck){
+      providerCheck.className="preflight-check blocked";
+      providerCheck.innerHTML=`
+        <div class="preflight-check-head">
+          <span class="preflight-check-icon bad">×</span>
+          <div class="preflight-check-title">
+            <strong>Protection</strong>
+            <span class="bad">FAILED</span>
+          </div>
+        </div>
+        <div class="preflight-check-message">
+          ${esc(String(error.message||error))}
+        </div>
+      `;
+    }
+  }
+}
+
+async function executePreparedRadarrUpdate(sessionId,key){
+  const confirmed=await showConfirm({
+    title:"Actualitzar Radarr",
+    text:"El backup natiu i el Docker Compose estan verificats. L'actualització recrearà només el contenidor de Radarr.",
+    target:"6.4.1.10545 → 6.4.4.10685 · CT112",
+    icon:"↻",
+    confirmText:"Actualitzar"
+  });
+
+  if(!confirmed)return;
+
+  let content=document.getElementById("updatePanelContent");
+  if(!content)return;
+
+  const action=content.querySelector(".update-final-action");
+  if(action){
+    action.innerHTML=`
+      <div class="preflight-verdict warning">
+        <strong>Actualitzant Radarr…</strong>
+        <span>
+          Descarregant la nova imatge, recreant només Radarr
+          i validant la versió final. No tanquis aquest panell.
+        </span>
+      </div>
+    `;
+  }else{
+    content.insertAdjacentHTML(
+      "beforeend",
+      `
+        <div class="update-block" id="radarrUpdateExecution">
+          <div class="preflight-verdict warning">
+            <strong>Actualitzant Radarr…</strong>
+            <span>
+              Descarregant la nova imatge, recreant només Radarr
+              i validant la versió final. No tanquis aquest panell.
+            </span>
+          </div>
+        </div>
+      `
+    );
+  }
+
+  try{
+    const response=await fetch(
+      "/api/update/docker-compose/execute?session_id="
+        + encodeURIComponent(sessionId)
+        + "&app_key="
+        + encodeURIComponent(key),
+      {method:"POST"}
+    );
+
+    const result=await response.json();
+
+    if(!response.ok || !result.ok){
+      throw new Error(
+        result.error || "Radarr update failed"
+      );
+    }
+
+    content=document.getElementById("updatePanelContent");
+    if(!content)return;
+
+    const target=
+      content.querySelector(".update-final-action")
+      || document.getElementById("radarrUpdateExecution");
+
+    if(target){
+      target.innerHTML=`
+        <div class="preflight-verdict ready">
+          <strong>Actualització completada</strong>
+          <span>
+            Radarr ${esc(result.before)}
+            → ${esc(result.after)} · VERIFIED
+          </span>
+        </div>
+      `;
+    }
+
+    if(typeof loadApps==="function"){
+      await loadApps();
+    }
+
+  }catch(error){
+    content=document.getElementById("updatePanelContent");
+    if(!content)return;
+
+    const target=
+      content.querySelector(".update-final-action")
+      || document.getElementById("radarrUpdateExecution");
+
+    if(target){
+      target.innerHTML=`
+        <div class="preflight-verdict blocked">
+          <strong>Actualització fallida</strong>
+          <span>
+            ${esc(String(error.message||error))}
+          </span>
+        </div>
+      `;
+    }
+  }
+}
+
+async function startUpdatePrepare(key){
+  const data=window.currentAppsData;
+  if(!data)return;
+
+  const app=data.apps.find(
+    a=>`${a.ct}:${a.name}`===key
+  );
+  if(!app)return;
+
+  const preflight=
+    (window.appUpdatePreflights||{})[key];
+
+  if(!preflight || !preflight.summary?.can_continue){
+    return;
+  }
+
+  const content=document.getElementById(
+    "updatePanelContent"
+  );
+  if(!content)return;
+
+  const assessment=
+    (window.appUpdateAssessments||{})[key]||{};
+
+  content.innerHTML=`
+    <div class="update-block">
+      <div class="detail-label">Prepare Update</div>
+      <div class="preflight-verdict warning">
+        <strong>Preparant protecció…</strong>
+        <span>
+          Executant el pla de protecció requerit abans
+          de l'actualització.
+        </span>
+      </div>
+    </div>
+  `;
+
+  try{
+    const sessionResponse=await fetch(
+      "/api/update/prepare-session"
+        + "?ct=" + encodeURIComponent(app.ct)
+        + "&name=" + encodeURIComponent(app.name),
+      {method:"POST"}
+    );
+    const sessionResult=await sessionResponse.json();
+
+    if(
+      !sessionResponse.ok ||
+      !sessionResult.ok ||
+      !sessionResult.session_id
+    ){
+      throw new Error(
+        sessionResult.error ||
+        "No s'ha pogut crear la sessió d'actualització"
+      );
+    }
+
+    const sessionId=sessionResult.session_id;
+
+    const prepareResponse=await fetch(
+      "/api/update/prepare/"
+        + encodeURIComponent(sessionId),
+      {method:"POST"}
+    );
+    const prepareResult=await prepareResponse.json();
+
+    if(!prepareResponse.ok || !prepareResult.ok){
+      throw new Error(
+        prepareResult.error ||
+        "No s'ha pogut preparar l'actualització"
+      );
+    }
+
+    content.innerHTML=`
+      <div class="update-block">
+        <div class="detail-label">Prepare Update</div>
+        <div class="preflight-verdict ready">
+          <strong>✓ Preparació completada</strong>
+          <span>
+            Les proteccions requerides han estat creades
+            i verificades correctament.
+          </span>
+        </div>
+      </div>
+
+      <div class="update-block update-final-action">
+        <div class="detail-label">Execution</div>
+        <div class="prepare-intro">
+          <div class="muted">
+            ${esc(assessment.installed||"")}
+            ${assessment.latest ? " → "+esc(assessment.latest) : ""}
+          </div>
+
+          <button type="button"
+                  class="primary-btn"
+                  onclick="executeGenericPreparedUpdate('${esc(sessionId)}','${esc(key)}')">
+            Actualitzar
+          </button>
+        </div>
+      </div>
+    `;
+
+  }catch(error){
+    content.innerHTML=`
+      <div class="update-block">
+        <div class="detail-label">Prepare Update</div>
+        <div class="preflight-verdict blocked">
+          <strong>✕ Preparació fallida</strong>
+          <span>${esc(String(error.message||error))}</span>
+        </div>
+      </div>
+    `;
+  }
+}
+
+function updateProgressLabel(type){
+  const labels={
+    compose_image_tag:"Actualitzant definició Docker Compose",
+    compose_pull:"Descarregant nova imatge",
+    compose_up:"Recreant contenidor",
+    container_running:"Comprovant execució del contenidor",
+    version_match:"Validant versió final"
+  };
+  return labels[type]||String(type||"Pas d'actualització")
+    .replaceAll("_"," ");
+}
+
+function renderGenericUpdateProgress(execution,appName){
+  const content=document.getElementById("updatePanelContent");
+  if(!content)return;
+
+  const steps=Array.isArray(execution?.steps)
+    ? execution.steps
+    : [];
+
+  const cards=steps.map(step=>{
+    const status=String(step.status||"pending").toLowerCase();
+
+    const meta=
+      status==="completed"
+        ? {icon:"✓",cls:"ready",state:"ok",label:"COMPLETAT"}
+        : status==="running"
+          ? {icon:"●",cls:"unknown",state:"warn",label:"EN CURS"}
+          : status==="failed"
+            ? {icon:"✕",cls:"blocked",state:"bad",label:"ERROR"}
+            : {icon:"○",cls:"unknown",state:"warn",label:"PENDENT"};
+
+    return `
+      <div class="preflight-check ${meta.cls}">
+        <div class="preflight-check-head">
+          <span class="preflight-check-icon ${meta.state}">
+            ${meta.icon}
+          </span>
+          <div class="preflight-check-title">
+            <strong>${esc(updateProgressLabel(step.type))}</strong>
+            <span class="${meta.state}">${meta.label}</span>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  content.innerHTML=`
+    <div class="update-block">
+      <div class="detail-label">Actualitzant ${esc(appName)}…</div>
+      <div class="preflight-verdict warning">
+        <strong>Actualització en curs</strong>
+        <span>
+          El progrés correspon als passos reals executats
+          pel motor d'actualització.
+        </span>
+      </div>
+    </div>
+
+    <div class="update-block">
+      <div class="detail-label">Progress</div>
+      <div class="preflight-checks">
+        ${
+          cards || `
+            <div class="update-loading">
+              <span class="state-dot busy"></span>
+              Inicialitzant actualització…
+            </div>
+          `
+        }
+      </div>
+    </div>
+  `;
+}
+
+async function pollGenericUpdateProgress(sessionId,appName){
+  try{
+    const response=await fetch(
+      "/api/update/progress/"+encodeURIComponent(sessionId),
+      {cache:"no-store"}
+    );
+
+    const result=await response.json();
+
+    if(response.ok && result.ok && result.execution){
+      renderGenericUpdateProgress(
+        result.execution,
+        appName
+      );
+    }
+  }catch(error){
+    console.warn("Update progress unavailable",error);
+  }
+}
+
+async function executeGenericPreparedUpdate(sessionId,key){
+  const data=window.currentAppsData;
+  if(!data)return;
+
+  const app=data.apps.find(
+    a=>`${a.ct}:${a.name}`===key
+  );
+  if(!app)return;
+
+  const assessment=
+    (window.appUpdateAssessments||{})[key]||{};
+
+  const confirmed=await showConfirm({
+    title:"Actualitzar "+app.name,
+    text:"La protecció prèvia està verificada. S'executarà l'actualització i es validarà el resultat.",
+    target:
+      (assessment.installed||"?")
+      +" → "
+      +(assessment.latest||"?")
+      +" · CT"+app.ct,
+    icon:"↻",
+    confirmText:"Actualitzar"
+  });
+
+  if(!confirmed)return;
+
+  const content=document.getElementById(
+    "updatePanelContent"
+  );
+  if(!content)return;
+
+  const action=content.querySelector(
+    ".update-final-action"
+  );
+
+  if(action){
+    action.innerHTML=`
+      <div class="preflight-verdict warning">
+        <strong>Actualitzant ${esc(app.name)}…</strong>
+        <span>
+          Executant i validant l'actualització.
+          No tanquis aquest panell.
+        </span>
+      </div>
+    `;
+  }
+
+  try{
+    let progressTimer=setInterval(
+      ()=>pollGenericUpdateProgress(sessionId,app.name),
+      1000
+    );
+
+    await pollGenericUpdateProgress(
+      sessionId,
+      app.name
+    );
+
+    let response;
+    let result;
+
+    try{
+      response=await fetch(
+        "/api/update/execute/"
+          + encodeURIComponent(sessionId),
+        {method:"POST"}
+      );
+      result=await response.json();
+    }finally{
+      clearInterval(progressTimer);
+      await pollGenericUpdateProgress(
+        sessionId,
+        app.name
+      );
+    }
+
+    if(!response.ok || !result.ok){
+      throw new Error(
+        result.error ||
+        "L'actualització ha fallat"
+      );
+    }
+
+    if(typeof loadApps==="function"){
+      await loadApps();
+    }
+
+    const assessmentResponse=await fetch(
+      `/api/apps/${app.ct}/${encodeURIComponent(app.name)}/update-assessment`,
+      {cache:"no-store"}
+    );
+    const assessmentResult=
+      await assessmentResponse.json();
+
+    if(
+      assessmentResponse.ok &&
+      assessmentResult.ok &&
+      assessmentResult.assessment
+    ){
+      window.appUpdateAssessments=
+        window.appUpdateAssessments||{};
+      window.appUpdateAssessments[key]=
+        assessmentResult.assessment;
+    }
+
+    const finalAssessment=
+      (window.appUpdateAssessments||{})[key]||{};
+
+    const currentContent=document.getElementById(
+      "updatePanelContent"
+    );
+    if(!currentContent)return;
+
+    currentContent.innerHTML=`
+      <div class="update-block">
+        <div class="detail-label">Update</div>
+        <div class="preflight-verdict ready">
+          <strong>✓ Actualització completada</strong>
+          <span>
+            ${esc(app.name)}
+            ${esc(finalAssessment.installed||assessment.latest||"")}
+            · VERIFIED
+          </span>
+        </div>
+      </div>
+    `;
+
+  }catch(error){
+    const currentContent=document.getElementById(
+      "updatePanelContent"
+    );
+    if(!currentContent)return;
+
+    currentContent.innerHTML=`
+      <div class="update-block">
+        <div class="detail-label">Update</div>
+        <div class="preflight-verdict blocked">
+          <strong>✕ Actualització fallida</strong>
+          <span>${esc(String(error.message||error))}</span>
+        </div>
+      </div>
+    `;
+  }
+}
+
+async function executePreparedImmichUpdate(sessionId){
+  const confirmed=window.confirm(
+    "Actualitzar Immich de v3.1.0 a v3.2.2?\n\n"
+    + "La protecció prèvia està verificada.\n"
+    + "Aquesta acció modificarà i reiniciarà Immich."
+  );
+
+  if(!confirmed)return;
+
+  const content=document.getElementById(
+    "updatePanelContent"
+  );
+
+  if(!content)return;
+
+  content.innerHTML=`
+    <div class="update-block">
+      <div class="detail-label">Immich Update</div>
+
+      <div class="preflight-verdict warning">
+        <strong>Actualitzant a v3.2.2</strong>
+        <span>
+          Descarregant imatges, recreant contenidors
+          i validant el resultat.
+        </span>
+      </div>
+    </div>
+  `;
+
+  try{
+    const response=await fetch(
+      "/api/update/immich/execute?session_id="
+        + encodeURIComponent(sessionId)
+        + "&target_version="
+        + encodeURIComponent("v3.2.2"),
+      {method:"POST"}
+    );
+
+    const result=await response.json();
+
+    if(!response.ok || !result.ok){
+      throw new Error(
+        result.error || "Immich update failed"
+      );
+    }
+
+    const r=result.result||{};
+
+    content.innerHTML=`
+      <div class="update-block">
+        <div class="detail-label">Immich Update</div>
+
+        <div class="preflight-verdict ready">
+          <strong>Update completed</strong>
+          <span>
+            Immich ${esc(r.from_version||"v3.1.0")}
+            → ${esc(r.to_version||"v3.2.2")}
+          </span>
+        </div>
+      </div>
+
+      <div class="update-block">
+        <div class="preflight-check ready">
+          <div class="preflight-check-head">
+            <span class="preflight-check-icon ok">✓</span>
+            <div class="preflight-check-title">
+              <strong>Post-update validation</strong>
+              <span class="ok">VERIFIED</span>
+            </div>
+          </div>
+          <div class="preflight-check-message">
+            Server i Machine Learning executant
+            ${esc(r.to_version||"v3.2.2")}.
+          </div>
+        </div>
+      </div>
+    `;
+
+    try{
+      const appResponse=await fetch(
+        "/api/apps/113/immich",
+        {cache:"no-store"}
+      );
+
+      const app=await appResponse.json();
+
+      if(appResponse.ok && app.ok!==false){
+        const index=window.currentAppsData?.apps?.findIndex(
+          a=>Number(a.ct)===113 && a.name==="immich"
+        );
+
+        if(index>=0){
+          window.currentAppsData.apps[index]=app;
+        }
+
+        const assessmentResponse=await fetch(
+          "/api/apps/113/immich/update-assessment",
+          {cache:"no-store"}
+        );
+
+        const assessment=await assessmentResponse.json();
+
+        if(
+          assessmentResponse.ok &&
+          assessment.ok &&
+          assessment.assessment
+        ){
+          window.appUpdateAssessments["113:immich"]=
+            assessment.assessment;
+        }
+
+        renderAppsTable();
+      }
+    }catch(refreshError){
+      console.warn(
+        "Post-update Apps refresh unavailable",
+        refreshError
+      );
+    }
+
+  }catch(error){
+    content.innerHTML=`
+      <div class="update-block">
+        <div class="preflight-verdict blocked">
+          <strong>Update failed</strong>
+          <span>${esc(String(error.message||error))}</span>
+        </div>
+      </div>
+
+      <div class="update-block">
+        <div class="preflight-check warning">
+          <div class="preflight-check-head">
+            <span class="preflight-check-icon warn">!</span>
+            <div class="preflight-check-title">
+              <strong>Rollback protection</strong>
+              <span class="warn">AVAILABLE</span>
+            </div>
+          </div>
+          <div class="preflight-check-message">
+            No s'ha executat cap rollback automàtic.
+            La protecció prèvia continua disponible.
+          </div>
+        </div>
+      </div>
+    `;
+  }
+}
+
+
+function renderUpdatePanelContent(a){
+  const issues=a.known_issues||[];
+  const path=a.path||[];
+  const rules=a.official_rules||[];
+  const tn=a.truenas||{};
+
+  const directLabel=
+    a.direct_upgrade===true
+      ? "Verified"
+      : a.direct_upgrade===false
+        ? "Intermediate version required"
+        : "Not verified";
+
+  const directClass=a.direct_upgrade===true ? "ok" : "warn";
+
+  const signalLabel=s=>{
+    if(s==="database")return "Database";
+    if(s==="migration")return "Migration";
+    if(s==="breaking")return "Breaking";
+    if(s==="deprecated")return "Deprecated";
+    return s;
+  };
+
+  return `
+    <div class="update-block">
+      <div class="detail-label">Version</div>
+
+      <div class="update-version-grid">
+        <div>
+          <span>Installed</span>
+          <strong>${esc(a.installed||"—")}</strong>
+        </div>
+        <div class="update-arrow">→</div>
+        <div>
+          <span>Available</span>
+          <strong>${esc(a.latest||"—")}</strong>
+        </div>
+      </div>
+
+      <div class="info-row">
+        <span>Direct upgrade</span>
+        <span class="${directClass}">${directLabel}</span>
+      </div>
+    </div>
+
+    <div class="update-block">
+      <div class="detail-label">Upgrade path</div>
+
+      <div class="upgrade-path">
+        <div class="upgrade-path-version installed">
+          <strong>${esc(a.installed||"—")}</strong>
+          <span>Installed</span>
+        </div>
+
+        ${path.map(release=>`
+          <div class="upgrade-path-arrow">→</div>
+          <div class="upgrade-path-version ${
+            release.version===a.latest ? "latest" : ""
+          }">
+            <strong>${esc(release.version)}</strong>
+
+            <div class="release-signals">
+              ${(release.signals||[]).map(signal=>`
+                <span class="release-signal warn">
+                  ${esc(signalLabel(signal))}
+                </span>
+              `).join("")}
+
+              ${
+                !(release.signals||[]).length
+                  ? `<span class="release-signal muted">Patch</span>`
+                  : ""
+              }
+            </div>
+          </div>
+        `).join("")}
+      </div>
+    </div>
+
+    ${
+      issues.length
+        ? `
+          <div class="update-block">
+            <div class="detail-label">Critical / Known issues</div>
+
+            <div class="known-issues-list">
+              ${issues.map(issue=>`
+                <button type="button"
+                        class="known-issue-card"
+                        ${issue.url
+                          ? `onclick="window.open('${esc(issue.url)}','_blank','noopener')"`
+                          : "disabled"
+                        }>
+                  <div class="known-issue-top">
+                    <span class="known-issue-icon">⚠</span>
+
+                    <strong>
+                      #${esc(issue.number)} ·
+                      ${issue.state==="open" ? "OPEN" : esc(issue.state)}
+                    </strong>
+
+                    ${
+                      issue.relevance==="exact_upgrade_match"
+                        ? `<span class="issue-match">Exact upgrade match</span>`
+                        : ""
+                    }
+                  </div>
+
+                  <div class="known-issue-title">
+                    ${esc(issue.title||"Known issue")}
+                  </div>
+
+                  ${
+                    issue.url
+                      ? `<div class="known-issue-link">
+                           Open upstream issue ↗
+                         </div>`
+                      : ""
+                  }
+                </button>
+              `).join("")}
+            </div>
+          </div>
+        `
+        : ""
+    }
+
+    <div class="update-block">
+      <div class="detail-label">Release notes</div>
+
+      <div class="release-list">
+        ${path.map(release=>`
+          <details class="release-item">
+            <summary>
+              <div class="release-summary-main">
+                <strong>${esc(release.version)}</strong>
+                <span>${
+                  (release.signals||[]).length
+                    ? release.signals.map(signalLabel).map(esc).join(" · ")
+                    : "Patch release"
+                }</span>
+              </div>
+              <span class="release-expand">›</span>
+            </summary>
+
+            <div class="release-detail">
+              ${
+                release.notes
+                  ? `<div class="release-notes-text">${esc(release.notes)}</div>`
+                  : `<div class="muted">No release-note text available.</div>`
+              }
+
+              ${
+                release.url
+                  ? `
+                    <button type="button"
+                            class="inline-link"
+                            onclick="window.open('${esc(release.url)}','_blank','noopener')">
+                      Official release ${esc(release.version)} ↗
+                    </button>
+                  `
+                  : ""
+              }
+            </div>
+          </details>
+        `).join("")}
+      </div>
+    </div>
+
+    <div class="update-block">
+      <div class="detail-label">Validation</div>
+
+      <div class="info-row">
+        <span>TrueNAS catalog</span>
+        <span class="${tn.supported && tn.healthy ? "ok":"warn"}">
+          ${
+            tn.app_version
+              ? `${esc(tn.app_version)} · ${tn.supported?"Supported":"Unsupported"} · ${tn.healthy?"Healthy":"Review"}`
+              : "—"
+          }
+        </span>
+      </div>
+
+      <div class="info-row">
+        <span>TrueNAS package</span>
+        <span>${esc(tn.package_version||"—")}</span>
+      </div>
+
+      <div class="info-row">
+        <span>Official blocking rules</span>
+        <span class="${rules.length?"warn":"ok"}">
+          ${rules.length ? rules.length+" detected":"None detected"}
+        </span>
+      </div>
+
+      <div class="info-row">
+        <span>Upgrade path</span>
+        <span class="${directClass}">${directLabel}</span>
+      </div>
+    </div>
+  `;
+}
+
+
+function normalizedAppIdentity(value){
+  return String(value||"")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g,"");
+}
+
+function findDiscoverAppForInstalled(app){
+  const data=window.discoverCatalogData;
+  if(!data || !app)return null;
+
+  const identity=appCatalogIdentity(app);
+
+  const candidates=[
+    app.name,
+    identity.name,
+    identity.title
+  ]
+    .map(normalizedAppIdentity)
+    .filter(Boolean);
+
+  return data.apps.find(item=>{
+    const values=[
+      item.id,
+      item.name,
+      item.catalog_name,
+      item.title
+    ]
+      .map(normalizedAppIdentity)
+      .filter(Boolean);
+
+    return candidates.some(candidate=>values.includes(candidate));
+  })||null;
+}
+
+async function openInstalledApp(ct,name){
+  currentPage="apps";
+  appsView="installed";
+  appSearch="";
+
+  document.querySelectorAll("nav button").forEach(button=>{
+    button.classList.toggle("active",button.dataset.page==="apps");
+  });
+
+  await loadApps();
+
+  const key=`${Number(ct)}:${name}`;
+  const app=window.currentAppsData?.apps?.find(
+    x=>Number(x.ct)===Number(ct) && x.name===name
+  );
+
+  if(!app)return;
+
+  selectedApp=key;
+  renderAppsTable();
+  selectApp(key);
+
+  document.querySelector(
+    `.app-table tbody tr[data-key="${CSS.escape(key)}"]`
+  )?.scrollIntoView({
+    behavior:"smooth",
+    block:"nearest"
+  });
+}
+
+async function ensureDiscoverCatalog(){
+  if(window.discoverCatalogData)return window.discoverCatalogData;
+
+  const [response]=await Promise.all([
+    fetch("/api/catalog/apps",{cache:"no-store"}),
+    fetchAppsData()
+  ]);
+
+  const data=await response.json();
+
+  if(!response.ok || !data.ok)
+    throw new Error(data.error||`HTTP ${response.status}`);
+
+  window.discoverCatalogData=data;
+  buildGlobalAppSearchIndex();
+
+  return data;
+}
+
+function installedAppHasDiscoverSheet(app){
+  return !!findDiscoverAppForInstalled(app);
+}
+
+async function openDiscoverAppForInstalled(ct,name,origin="installed"){
+  let installedApp=(window.currentAppsData?.apps||[]).find(
+    x=>Number(x.ct)===Number(ct) && x.name===name
+  );
+
+  if(!installedApp){
+    await fetchAppsData();
+    installedApp=(window.currentAppsData?.apps||[]).find(
+      x=>Number(x.ct)===Number(ct) && x.name===name
+    );
+  }
+
+  if(!installedApp)return;
+
+  await ensureDiscoverCatalog();
+
+  const discoverApp=findDiscoverAppForInstalled(installedApp);
+  if(!discoverApp)return;
+
+  discoverDetailOrigin={
+    type:origin,
+    ct:Number(ct),
+    name:name,
+    resourceId:selectedResource||null
+  };
+
+  currentPage="apps";
+  appsView="discover";
+  selectedDiscoverApp=discoverApp.id;
+
+  document.querySelectorAll("nav button").forEach(button=>{
+    button.classList.toggle("active",button.dataset.page==="apps");
+  });
+
+  await loadDiscoverApps(discoverApp.id);
+}
+
+async function loadDiscoverUpdateAssessment(ct,name){
+  const key=`${Number(ct)}:${name}`;
+
+  try{
+    const response=await fetch(
+      `/api/apps/${Number(ct)}/${encodeURIComponent(name)}/update-assessment`,
+      {cache:"no-store"}
+    );
+
+    const data=await response.json();
+
+    if(
+      !response.ok ||
+      !data.ok ||
+      !data.supported ||
+      !data.assessment
+    ) return;
+
+    window.appUpdateAssessments=
+      window.appUpdateAssessments||{};
+
+    window.appUpdateAssessments[key]=data.assessment;
+
+    if(
+      currentPage==="apps" &&
+      appsView==="discover" &&
+      selectedDiscoverApp
+    ){
+      renderDiscoverDetail();
+    }
+  }catch(error){
+    console.warn("Discover update assessment unavailable",error);
+  }
+}
+
+async function openDiscoverAppUpdate(ct,name){
+  const key=`${Number(ct)}:${name}`;
+
+  currentPage="apps";
+  appsView="installed";
+
+  document.querySelectorAll("nav button").forEach(button=>{
+    button.classList.toggle("active",button.dataset.page==="apps");
+  });
+
+  await loadApps();
+
+  selectedApp=key;
+  renderAppsTable();
+  openAppUpdate(key);
+}
+
+function selectApp(key){
+  selectedApp=key;
+  appDetailMode="normal";
+  document.querySelectorAll(".app-table tbody tr").forEach(row=>{
+    row.classList.toggle("selected",row.dataset.key===key);
+  });
+
+  const data=window.currentAppsData;
+  if(!data)return;
+  const app=data.apps.find(a=>`${a.ct}:${a.name}`===key);
+  renderAppDetail(app,data.hosts);
+}
+
+function filterApps(){
+  appSearch=document.getElementById("appSearch")?.value||"";
+  renderAppsTable();
+}
+
+function renderAppsTable(){
+  if(window.currentAppsData?.apps){
+    window.currentAppsData.apps.sort((a,b)=>
+      a.name.localeCompare(b.name,undefined,{
+        sensitivity:"base",
+        numeric:true
+      })
+    );
+  }
+  const data=window.currentAppsData;
+  if(!data)return;
+
+  const q=appSearch.trim().toLowerCase();
+  const apps=data.apps.filter(a=>{
+    if(!q)return true;
+    return `${a.name} ${a.host} ${a.ct} ${(a.components||[]).map(c=>c.service+" "+c.image).join(" ")}`
+      .toLowerCase().includes(q);
+  });
+
+  const tbody=document.getElementById("appsBody");
+  if(!tbody)return;
+
+  tbody.innerHTML=apps.map(a=>{
+    const key=`${a.ct}:${a.name}`;
+    const host=data.hosts?.[String(a.ct)] || data.hosts?.[a.ct];
+    const offline=host && !host.online;
+    const cpu=Number(a.cpu||0);
+    const memory=Number(a.memory||0);
+
+    return `
+      <tr data-key="${esc(key)}"
+          class="${selectedApp===key?"selected":""}"
+          onclick="selectApp('${esc(key)}')">
+        <td>
+          <div class="app-identity">
+            <img class="app-icon"
+                 src="${appIcon(a)}"
+                 alt=""
+                 onerror="this.src='/static/icons/app.svg'">
+            <div>
+              <div class="app-name">${esc(appCatalogIdentity(a).title)}</div>
+              <div class="app-sub">${a.components?.length||0} ${a.components?.length===1?"component":"components"}</div>
+            </div>
+          </div>
+        </td>
+        <td>
+          ${(()=>{
+            const action=(window.appActions||{})[key];
+
+            if(action==="restarting")
+              return '<span class="state-dot busy"></span><span class="busy-text">restarting</span>';
+
+            if(action==="starting")
+              return '<span class="state-dot busy"></span><span class="busy-text">starting</span>';
+
+            if(action==="stopping")
+              return '<span class="state-dot busy"></span><span class="busy-text">stopping</span>';
+
+            if(action==="failed")
+              return '<span class="state-dot"></span><span class="ko">problem</span>';
+
+            const h=getAppHealth(a);
+
+            if(offline)
+              return '<span class="state-dot warn"></span><span class="warn">stale</span>';
+
+            if(h.status==="stopped")
+              return '<span class="state-dot stopped"></span><span class="stopped-text">stopped</span>';
+
+            if(h.status==="healthy")
+              return '<span class="state-dot ok"></span><span class="ok">healthy</span>';
+
+            if(h.status==="running")
+              return '<span class="state-dot ok"></span><span class="ok">running</span>';
+
+            if(h.status==="starting")
+              return '<span class="state-dot warn"></span><span class="warn">starting</span>';
+
+            if(h.status==="degraded")
+              return '<span class="state-dot warn"></span><span class="warn">degraded</span>';
+
+            if(h.status==="unhealthy")
+              return '<span class="state-dot"></span><span class="ko">unhealthy</span>';
+
+            return '<span class="state-dot"></span><span class="ko">problem</span>';
+          })()}
+        </td>
+        <td class="version" title="${esc(appVersion(a))}">${esc(appVersion(a))}</td>
+        <td>CT${a.ct} · ${esc(a.host)}</td>
+        <td>${cpu?cpu.toFixed(1)+"%":"—"}</td>
+        <td>${memory?memShort(memory):"—"}</td>
+        ${(()=>{
+          const update=window.appUpdateAssessments?.[key];
+
+          if(update===undefined)
+            return '<td class="update-none"><span class="state-dot busy"></span> checking…</td>';
+
+          if(update===null)
+            return '<td class="update-none">—</td>';
+
+          if(!update.update_available)
+            return '<td class="update-none"><span class="ok">✓ up to date</span></td>';
+
+          const review=(
+            update.direct_upgrade===false ||
+            update.direct_upgrade==="unknown" ||
+            (update.known_issues||[]).some(i=>i.state==="open")
+          );
+
+          return `
+            <td>
+              <button class="table-update-link ${review?"warn":"ok"}"
+                      onclick="event.stopPropagation(); openAppUpdate('${esc(key)}')"
+                      title="Obrir informació de l'actualització">
+                ${review?"⚠":"●"} ${esc(update.latest)}
+              </button>
+            </td>
+          `;
+        })()}
+      </tr>`;
+  }).join("");
+
+  if(!apps.length){
+    tbody.innerHTML=`<tr><td colspan="8" class="empty">No s'han trobat aplicacions.</td></tr>`;
+  }
+
+  if(selectedApp){
+    const selected=data.apps.find(a=>`${a.ct}:${a.name}`===selectedApp);
+    if(appDetailMode==="update"){
+      const panel=document.getElementById("appDetail");
+      const currentKey=panel?.dataset?.updateKey;
+
+      if(currentKey!==selectedApp)
+        renderAppUpdatePanel(selected,data.hosts);
+    }else{
+      renderAppDetail(selected,data.hosts);
+    }
+  }
+}
+
+async function loadAllAppUpdateAssessments(){
+  const data=window.currentAppsData;
+  if(!data?.apps)return;
+
+  window.appUpdateAssessments=window.appUpdateAssessments||{};
+
+  const apps=data.apps.filter(app=>{
+    const key=`${app.ct}:${app.name}`;
+    return !(key in window.appUpdateAssessments);
+  });
+
+  if(!apps.length)return;
+
+  await Promise.allSettled(
+    apps.map(async app=>{
+      const key=`${app.ct}:${app.name}`;
+
+      try{
+        const response=await fetch(
+          `/api/apps/${app.ct}/${encodeURIComponent(app.name)}/update-assessment`,
+          {cache:"no-store"}
+        );
+
+        const result=await response.json();
+
+        if(
+          response.ok &&
+          result.ok &&
+          result.supported &&
+          result.assessment
+        ){
+          window.appUpdateAssessments[key]=result.assessment;
+        }else{
+          window.appUpdateAssessments[key]=null;
+        }
+      }catch(error){
+        console.warn(
+          `Update assessment unavailable for ${key}`,
+          error
+        );
+        window.appUpdateAssessments[key]=null;
+      }
+
+      if(window.currentAppsData===data)
+        renderAppsTable();
+    })
+  );
+
+  if(window.currentAppsData===data)
+    renderAppsTable();
+}
+
+
+let appsView="installed";
+let discoverSearch="";
+let globalAppSearchIndex=[];
+let globalAppSearchActive=-1;
+
+function globalAppSearchText(item){
+  return [
+    item.title,
+    item.name,
+    item.catalog_name,
+    item.description,
+    item.host,
+    ...(item.categories||[]),
+    ...(item.tags||[])
+  ].filter(Boolean).join(" ").toLowerCase();
+}
+
+function buildGlobalAppSearchIndex(){
+  const installed=window.currentAppsData?.apps||[];
+  const catalog=window.discoverCatalogData?.apps||[];
+
+  const installedItems=installed.map(app=>{
+    const identity=appCatalogIdentity(app);
+    return {
+      type:"installed",
+      key:`${app.ct}:${app.name}`,
+      ct:app.ct,
+      name:app.name,
+      title:identity?.title||app.name,
+      description:identity?.description||"",
+      host:`CT${app.ct}`,
+      icon:appIcon(app),
+      catalog_name:identity?.catalog_name||"",
+      categories:identity?.categories||[],
+      tags:identity?.tags||[]
+    };
+  });
+
+  const installedNames=new Set(
+    installedItems.flatMap(item=>[
+      String(item.name||"").toLowerCase(),
+      String(item.catalog_name||"").toLowerCase(),
+      String(item.title||"").toLowerCase()
+    ]).filter(Boolean)
+  );
+
+  const discoverItems=catalog
+    .filter(app=>{
+      if(app.installed || (app.installations||[]).length)return false;
+
+      return ![
+        app.name,
+        app.catalog_name,
+        app.title
+      ].filter(Boolean).some(value=>
+        installedNames.has(String(value).toLowerCase())
+      );
+    })
+    .map(app=>({
+      type:"discover",
+      id:app.id,
+      name:app.name,
+      title:app.title||app.name,
+      description:app.description||"",
+      icon:app.icon||"/static/icons/app.svg",
+      catalog_name:app.catalog_name||"",
+      categories:app.categories||[],
+      tags:app.tags||[]
+    }));
+
+  globalAppSearchIndex=[...installedItems,...discoverItems];
+}
+
+async function ensureGlobalAppSearchData(){
+  const requests=[];
+
+  if(!window.currentAppsData)
+    requests.push(fetchAppsData());
+
+  if(!window.discoverCatalogData){
+    requests.push(
+      fetch("/api/catalog/apps",{cache:"no-store"})
+        .then(async response=>{
+          const data=await response.json();
+          if(!response.ok || !data.ok)
+            throw new Error(data.error||`HTTP ${response.status}`);
+          window.discoverCatalogData=data;
+        })
+    );
+  }
+
+  if(requests.length)
+    await Promise.all(requests);
+
+  buildGlobalAppSearchIndex();
+}
+
+function closeGlobalAppSearch(){
+  const results=document.getElementById("globalAppSearchResults");
+  if(results)results.hidden=true;
+  globalAppSearchActive=-1;
+}
+
+function renderGlobalAppSearchResults(){
+  const input=document.getElementById("globalAppSearch");
+  const results=document.getElementById("globalAppSearchResults");
+  if(!input || !results)return;
+
+  const q=input.value.trim().toLowerCase();
+
+  if(!q){
+    closeGlobalAppSearch();
+    return;
+  }
+
+  const matches=globalAppSearchIndex
+    .filter(item=>globalAppSearchText(item).includes(q))
+    .sort((a,b)=>{
+      if(a.type!==b.type)
+        return a.type==="installed" ? -1 : 1;
+
+      const at=String(a.title||"").toLowerCase();
+      const bt=String(b.title||"").toLowerCase();
+
+      const aStarts=at.startsWith(q);
+      const bStarts=bt.startsWith(q);
+
+      if(aStarts!==bStarts)return aStarts ? -1 : 1;
+
+      return at.localeCompare(bt,undefined,{
+        sensitivity:"base",
+        numeric:true
+      });
+    })
+    .slice(0,12);
+
+  globalAppSearchActive=-1;
+
+  if(!matches.length){
+    results.innerHTML=`
+      <div class="global-app-search-empty">
+        Cap aplicació coincideix amb “${esc(input.value.trim())}”.
+      </div>
+    `;
+    results.hidden=false;
+    return;
+  }
+
+  results.innerHTML=matches.map((item,index)=>`
+    <button class="global-app-search-result"
+            data-global-search-index="${index}"
+            type="button"
+            onclick='openGlobalAppSearchResult(${JSON.stringify(item)})'>
+      <img src="${esc(item.icon||"/static/icons/app.svg")}"
+           alt=""
+           loading="lazy"
+           onerror="this.src='/static/icons/app.svg'">
+
+      <span class="global-app-search-main">
+        <strong>${esc(item.title||item.name)}</strong>
+        ${
+          item.description
+            ? `<small>${esc(item.description)}</small>`
+            : ""
+        }
+      </span>
+
+      <span class="global-app-search-state ${item.type}">
+        ${
+          item.type==="installed"
+            ? `Installed · CT${Number(item.ct)}`
+            : "Discover"
+        }
+      </span>
+    </button>
+  `).join("");
+
+  results.hidden=false;
+}
+
+async function filterGlobalAppSearch(){
+  try{
+    await ensureGlobalAppSearchData();
+    renderGlobalAppSearchResults();
+  }catch(error){
+    console.error("Global app search failed:",error);
+  }
+}
+
+function globalAppSearchKeydown(event){
+  const results=document.getElementById("globalAppSearchResults");
+  if(!results || results.hidden)return;
+
+  const items=[...results.querySelectorAll(".global-app-search-result")];
+  if(!items.length)return;
+
+  if(event.key==="Escape"){
+    event.preventDefault();
+    closeGlobalAppSearch();
+    return;
+  }
+
+  if(event.key==="ArrowDown"){
+    event.preventDefault();
+    globalAppSearchActive=
+      (globalAppSearchActive+1)%items.length;
+  }else if(event.key==="ArrowUp"){
+    event.preventDefault();
+    globalAppSearchActive=
+      globalAppSearchActive<=0
+        ? items.length-1
+        : globalAppSearchActive-1;
+  }else if(event.key==="Enter" && globalAppSearchActive>=0){
+    event.preventDefault();
+    items[globalAppSearchActive].click();
+    return;
+  }else{
+    return;
+  }
+
+  items.forEach((item,index)=>
+    item.classList.toggle(
+      "active",
+      index===globalAppSearchActive
+    )
+  );
+
+  items[globalAppSearchActive]?.scrollIntoView({
+    block:"nearest"
+  });
+}
+
+async function openGlobalAppSearchResult(item){
+  closeGlobalAppSearch();
+
+  const input=document.getElementById("globalAppSearch");
+  if(input)input.value="";
+
+  if(item.type==="installed"){
+    appsView="installed";
+    await loadApps();
+    selectApp(item.key);
+    return;
+  }
+
+  appsView="discover";
+  await loadDiscoverApps();
+  selectDiscoverApp(item.id);
+}
+
+function mountGlobalAppSearchInHead(){
+  const existing=document.getElementById("globalAppSearchHead");
+  if(existing)return;
+
+  const title=document.getElementById("title");
+  const summary=document.getElementById("summary");
+
+  if(!title || !summary)return;
+
+  const container=document.createElement("div");
+  container.id="globalAppSearchHead";
+  container.className="global-app-search-head";
+  container.innerHTML=globalAppSearchHtml();
+
+  summary.parentNode.insertBefore(container,summary);
+}
+
+function globalAppSearchHtml(){
+  return `
+    <div class="global-app-search">
+      <div class="global-app-search-box">
+        <span class="global-app-search-icon">⌕</span>
+        <input id="globalAppSearch"
+               type="search"
+               autocomplete="off"
+               placeholder="Cerca a Installed i Discover..."
+               onfocus="filterGlobalAppSearch()"
+               oninput="filterGlobalAppSearch()"
+               onkeydown="globalAppSearchKeydown(event)">
+      </div>
+      <div id="globalAppSearchResults"
+           class="global-app-search-results"
+           hidden></div>
+    </div>
+  `;
+}
+let discoverCategory="";
+let selectedDiscoverApp=null;
+let discoverDetailOrigin=null;
+window.discoverCatalogData=null;
+
+async function switchAppsView(view){
+  if(view!=="installed" && view!=="discover")return;
+  appsView=view;
+
+  document.getElementById("content").innerHTML="";
+
+  if(view==="discover"){
+    await loadDiscoverApps();
+  }else{
+    await loadApps();
+  }
+}
+
+function discoverInstallLabel(app){
+  const installations=app.installations||[];
+
+  if(!installations.length)
+    return `<span class="discover-install-state available">Not installed</span>`;
+
+  return `
+    <span class="discover-install-state installed">
+      ✓ Installed · ${installations.map(x=>`CT${x.ct}`).join(", ")}
+    </span>
+  `;
+}
+
+function discoverFilteredApps(){
+  const data=window.discoverCatalogData;
+  if(!data)return [];
+
+  const q=discoverSearch.trim().toLowerCase();
+
+  return data.apps.filter(app=>{
+    if(
+      discoverCategory &&
+      !(app.categories||[]).includes(discoverCategory)
+    ) return false;
+
+    if(!q)return true;
+
+    return [
+      app.title,
+      app.name,
+      app.catalog_name,
+      app.description,
+      ...(app.categories||[]),
+      ...(app.tags||[])
+    ].join(" ").toLowerCase().includes(q);
+  });
+}
+
+function discoverSortRecent(apps){
+  return [...apps].sort((a,b)=>{
+    const popularity=
+      Number(b.deployments||0)-Number(a.deployments||0);
+
+    if(popularity)return popularity;
+
+    if(Boolean(a.recommended)!==Boolean(b.recommended))
+      return a.recommended ? -1 : 1;
+
+    const byDate=String(b.last_update||"").localeCompare(
+      String(a.last_update||"")
+    );
+
+    if(byDate)return byDate;
+
+    return String(a.title||a.name||"").localeCompare(
+      String(b.title||b.name||"")
+    );
+  });
+}
+
+function discoverSortNew(apps){
+  return [...apps].sort((a,b)=>{
+    const byDate=String(b.last_update||"").localeCompare(
+      String(a.last_update||"")
+    );
+
+    if(byDate)return byDate;
+
+    return String(a.title||a.name||"").localeCompare(
+      String(b.title||b.name||"")
+    );
+  });
+}
+
+function discoverCategoryTitle(category){
+  return String(category||"")
+    .split("-")
+    .map(x=>x.charAt(0).toUpperCase()+x.slice(1))
+    .join(" ");
+}
+
+function toggleDiscoverCategories(force){
+  const menu=document.getElementById("discoverCategoryMenu");
+  if(!menu)return;
+
+  const show=force===undefined
+    ? menu.hidden
+    : Boolean(force);
+
+  menu.hidden=!show;
+
+  if(show){
+    const input=document.getElementById("discoverCategorySearch");
+    if(input){
+      input.value="";
+      renderDiscoverCategoryOptions("");
+      setTimeout(()=>input.focus(),0);
+    }
+  }
+}
+
+function renderDiscoverCategoryOptions(query=""){
+  const menu=document.getElementById("discoverCategoryOptions");
+  const data=window.discoverCatalogData;
+  if(!menu || !data)return;
+
+  const q=String(query||"").trim().toLowerCase();
+
+  const categories=(data.categories||[])
+    .filter(category=>
+      !q ||
+      category.toLowerCase().includes(q) ||
+      discoverCategoryTitle(category).toLowerCase().includes(q)
+    )
+    .sort((a,b)=>
+      discoverCategoryTitle(a).localeCompare(
+        discoverCategoryTitle(b),
+        undefined,
+        {sensitivity:"base"}
+      )
+    );
+
+  menu.innerHTML=`
+    <button class="discover-category-option ${!discoverCategory?"active":""}"
+            onclick="chooseDiscoverCategory('')">
+      <span>Totes les categories</span>
+      <small>${data.count||0}</small>
+    </button>
+
+    ${categories.map(category=>{
+      const count=data.apps.filter(app=>
+        (app.categories||[]).includes(category)
+      ).length;
+
+      return `
+        <button class="discover-category-option ${discoverCategory===category?"active":""}"
+                onclick="chooseDiscoverCategory('${esc(category)}')">
+          <span>${esc(discoverCategoryTitle(category))}</span>
+          <small>${count}</small>
+        </button>
+      `;
+    }).join("")}
+
+    ${
+      q && !categories.length
+        ? `<div class="discover-category-empty">
+             Cap categoria coincideix amb “${esc(query)}”.
+           </div>`
+        : ""
+    }
+  `;
+}
+
+function chooseDiscoverCategory(category){
+  discoverCategory=category;
+  discoverSearch="";
+
+  const search=document.getElementById("discoverSearch");
+  if(search)search.value="";
+
+  const label=document.getElementById("discoverCategoryLabel");
+  if(label)
+    label.textContent=category
+      ? discoverCategoryTitle(category)
+      : "Totes les categories";
+
+  toggleDiscoverCategories(false);
+  selectedDiscoverApp=null;
+  renderDiscoverList();
+}
+
+function discoverCard(app){
+  return `
+    <article class="discover-v2-card"
+             onclick="selectDiscoverApp('${esc(app.id)}')">
+
+      <div class="discover-v2-card-top">
+        <img class="discover-v2-icon"
+             src="${esc(app.icon||"/static/icons/app.svg")}"
+             alt=""
+             loading="lazy"
+             onerror="this.src='/static/icons/app.svg'">
+
+        <div class="discover-v2-card-heading">
+          <div class="discover-v2-title">
+            ${esc(app.title||app.name)}
+          </div>
+
+          <div class="discover-v2-version">
+            ${esc(app.app_version||"—")}
+          </div>
+        </div>
+      </div>
+
+      <div class="discover-v2-description">
+        ${esc(app.description||"Sense descripció disponible.")}
+      </div>
+
+      <div class="discover-v2-card-bottom">
+        <div class="discover-v2-tags">
+          ${(app.categories||[]).slice(0,2).map(category=>
+            `<span>${esc(category)}</span>`
+          ).join("")}
+        </div>
+
+        ${
+          app.installed
+            ? `<span class="discover-v2-installed">✓ Installed</span>`
+            : ""
+        }
+      </div>
+    </article>
+  `;
+}
+
+function discoverSection(title,apps,category=""){
+  if(!apps.length)return "";
+
+  return `
+    <section class="discover-v2-section">
+      <div class="discover-v2-section-head">
+        <h2>${esc(title)}</h2>
+
+        ${
+          category
+            ? `
+              <button class="discover-v2-more"
+                      onclick="showDiscoverCategory('${esc(category)}')">
+                Veure totes
+                <span>›</span>
+              </button>
+            `
+            : ""
+        }
+      </div>
+
+      <div class="discover-v2-grid">
+        ${apps.slice(0,6).map(discoverCard).join("")}
+      </div>
+    </section>
+  `;
+}
+
+function filterDiscoverApps(){
+  discoverSearch=document.getElementById("discoverSearch")?.value||"";
+  selectedDiscoverApp=null;
+  renderDiscoverList();
+}
+
+function showDiscoverCategory(category){
+  chooseDiscoverCategory(category);
+}
+
+function clearDiscoverFilters(){
+  discoverSearch="";
+  discoverCategory="";
+  selectedDiscoverApp=null;
+
+  const search=document.getElementById("discoverSearch");
+  if(search)search.value="";
+
+  const label=document.getElementById("discoverCategoryLabel");
+  if(label)label.textContent="Totes les categories";
+
+  renderDiscoverList();
+}
+
+function showDiscoverDetailClose(){
+  removeDiscoverDetailClose();
+
+  const nav=
+    document.querySelector("nav") ||
+    document.querySelector(".nav") ||
+    document.querySelector(".top-nav");
+
+  if(!nav)return;
+
+  const button=document.createElement("button");
+  button.id="discoverDetailNavClose";
+  button.className="discover-v9-nav-close";
+  button.type="button";
+  button.title="Tancar detall";
+  button.setAttribute("aria-label","Tancar detall");
+  button.textContent="×";
+  button.onclick=closeDiscoverDetail;
+
+  nav.appendChild(button);
+}
+
+function removeDiscoverDetailClose(){
+  document.getElementById("discoverDetailNavClose")?.remove();
+}
+
+function selectDiscoverApp(id){
+  discoverDetailOrigin={type:"discover"};
+  selectedDiscoverApp=id;
+  discoverCarouselIndex=0;
+
+  const workspace=document.getElementById("appsWorkspace");
+  if(workspace)workspace.classList.add("discover-detail-mode");
+
+  setHead("","",[]);
+  renderDiscoverDetail();
+  showDiscoverDetailClose();
+
+  requestAnimationFrame(()=>{
+    renderDiscoverCarousel();
+    startDiscoverCarousel();
+  });
+}
+
+function closeDiscoverDetail(){
+  clearInterval(discoverCarouselTimer);
+  discoverCarouselTimer=null;
+  removeDiscoverDetailClose();
+
+  const origin=discoverDetailOrigin||{type:"discover"};
+  discoverDetailOrigin=null;
+  selectedDiscoverApp=null;
+
+  if(origin.type==="installed"){
+    openInstalledApp(origin.ct,origin.name);
+    return;
+  }
+
+  if(origin.type==="containers"){
+    currentPage="containers";
+
+    document.querySelectorAll("nav button").forEach(button=>{
+      button.classList.toggle(
+        "active",
+        button.dataset.page==="containers"
+      );
+    });
+
+    selectedResource=origin.resourceId||selectedResource;
+    loadContainers();
+    return;
+  }
+
+  const workspace=document.getElementById("appsWorkspace");
+  if(workspace)workspace.classList.remove("discover-detail-mode");
+
+  const data=window.discoverCatalogData;
+
+  if(data){
+    setHead(
+      "Apps",
+      "",
+      [
+        `${data.count||0} al catàleg`,
+        `${data.installed_count||0} instal·lades`,
+        `${(data.categories||[]).length} categories`
+      ]
+    );
+    mountGlobalAppSearchInHead();
+  }
+
+  renderDiscoverList();
+}
+
+let discoverScreenshotIndex=0;
+let discoverCarouselIndex=0;
+let discoverCarouselTimer=null;
+
+function renderDiscoverCarousel(){
+  const app=window.discoverCatalogData?.apps?.find(
+    x=>x.id===selectedDiscoverApp
+  );
+
+  const screenshots=app?.screenshots||[];
+  if(!screenshots.length)return;
+
+  const image=document.getElementById("discoverCarouselImage");
+  const counter=document.getElementById("discoverCarouselCounter");
+
+  if(image)image.src=screenshots[discoverCarouselIndex];
+
+  if(counter){
+    counter.textContent=
+      `${discoverCarouselIndex+1} / ${screenshots.length}`;
+  }
+}
+
+function startDiscoverCarousel(){
+  clearInterval(discoverCarouselTimer);
+
+  const app=window.discoverCatalogData?.apps?.find(
+    x=>x.id===selectedDiscoverApp
+  );
+
+  const screenshots=app?.screenshots||[];
+  if(screenshots.length<2)return;
+
+  discoverCarouselTimer=setInterval(()=>{
+    if(
+      !selectedDiscoverApp ||
+      !document.getElementById("discoverCarouselImage") ||
+      !document.getElementById("discoverScreenshotLightbox")?.hidden
+    ) return;
+
+    discoverCarouselIndex=
+      (discoverCarouselIndex+1) % screenshots.length;
+
+    renderDiscoverCarousel();
+  },4000);
+}
+
+function moveDiscoverCarousel(delta,event){
+  if(event)event.stopPropagation();
+
+  const app=window.discoverCatalogData?.apps?.find(
+    x=>x.id===selectedDiscoverApp
+  );
+
+  const screenshots=app?.screenshots||[];
+  if(!screenshots.length)return;
+
+  discoverCarouselIndex=
+    (discoverCarouselIndex+delta+screenshots.length) %
+    screenshots.length;
+
+  renderDiscoverCarousel();
+  startDiscoverCarousel();
+}
+
+function openDiscoverScreenshot(index){
+  clearInterval(discoverCarouselTimer);
+  discoverCarouselTimer=null;
+
+  const app=window.discoverCatalogData?.apps?.find(
+    x=>x.id===selectedDiscoverApp
+  );
+
+  const screenshots=app?.screenshots||[];
+  if(!screenshots.length)return;
+
+  discoverScreenshotIndex=Math.max(
+    0,
+    Math.min(Number(index)||0,screenshots.length-1)
+  );
+
+  const lightbox=document.getElementById("discoverScreenshotLightbox");
+  if(!lightbox)return;
+
+  lightbox.hidden=false;
+  document.body.classList.add("discover-lightbox-open");
+  renderDiscoverLightbox();
+}
+
+function renderDiscoverLightbox(){
+  const app=window.discoverCatalogData?.apps?.find(
+    x=>x.id===selectedDiscoverApp
+  );
+
+  const screenshots=app?.screenshots||[];
+  const image=document.getElementById("discoverScreenshotLightboxImage");
+  const counter=document.getElementById("discoverScreenshotCounter");
+
+  if(!image || !screenshots.length)return;
+
+  image.src=screenshots[discoverScreenshotIndex];
+
+  if(counter){
+    counter.textContent=
+      `${discoverScreenshotIndex+1} / ${screenshots.length}`;
+  }
+}
+
+function moveDiscoverScreenshot(delta,event){
+  if(event)event.stopPropagation();
+
+  const app=window.discoverCatalogData?.apps?.find(
+    x=>x.id===selectedDiscoverApp
+  );
+
+  const screenshots=app?.screenshots||[];
+  if(!screenshots.length)return;
+
+  discoverScreenshotIndex=
+    (discoverScreenshotIndex+delta+screenshots.length) %
+    screenshots.length;
+
+  renderDiscoverLightbox();
+}
+
+function closeDiscoverScreenshot(){
+  const lightbox=document.getElementById("discoverScreenshotLightbox");
+  if(lightbox)lightbox.hidden=true;
+
+  document.body.classList.remove("discover-lightbox-open");
+  startDiscoverCarousel();
+}
+
+async function openDiscoverInstall(event){
+  event?.preventDefault();
+  event?.stopPropagation();
+
+  const data=window.discoverCatalogData;
+  const app=data?.apps?.find(x=>x.id===selectedDiscoverApp);
+  if(!app)return;
+
+  const train=encodeURIComponent(app.train||"stable");
+  const name=encodeURIComponent(app.catalog_name||app.name||"");
+
+  showDiscoverInstallDialog(app,{
+    loading:true
+  });
+
+  try{
+    const response=await fetch(`/api/catalog/apps/${train}/${name}/install-plan`);
+    const payload=await response.json();
+
+    if(!response.ok || !payload.ok || !payload.plan){
+      throw new Error(payload.error||`HTTP ${response.status}`);
+    }
+
+    window.discoverInstallPlan=payload.plan;
+    showDiscoverInstallDialog(app,{
+      plan:payload.plan
+    });
+  }catch(error){
+    showDiscoverInstallDialog(app,{
+      error:error.message
+    });
+  }
+}
+
+async function closeDiscoverInstallDialog(){
+  const dialog=document.getElementById("discoverInstallDialog");
+  const completed=dialog?.dataset?.installCompleted==="1";
+  const appId=selectedDiscoverApp;
+
+  dialog?.remove();
+
+  if(!completed)return;
+
+  closeDiscoverInstallConsole();
+
+  if(
+    appsView==="discover"
+    && typeof loadDiscoverApps==="function"
+  ){
+    await Promise.resolve(loadDiscoverApps()).catch(()=>{});
+
+    if(
+      appId
+      && window.discoverCatalogData?.apps?.some(
+        app=>app.id===appId
+      )
+    ){
+      selectDiscoverApp(appId);
+    }
+  }
+}
+
+function showDiscoverInstallDialog(app,state={}){
+  closeDiscoverInstallDialog();
+
+  const overlay=document.createElement("div");
+  overlay.id="discoverInstallDialog";
+  overlay.className="discover-install-overlay";
+
+  let content="";
+  let footer="";
+
+  if(state.loading){
+    content=`
+      <div class="discover-install-state">
+        <strong>Preparant instal·lació…</strong>
+        <span>Analitzant requisits i hosts disponibles.</span>
+      </div>
+    `;
+  }else if(state.error){
+    content=`
+      <div class="discover-install-state">
+        <strong>No s'ha pogut preparar la instal·lació</strong>
+        <span>${esc(state.error)}</span>
+      </div>
+    `;
+  }else{
+    const plan=state.plan;
+    const candidates=plan?.placement_candidates||[];
+    const preferred=[...candidates].sort((a,b)=>(b.score||0)-(a.score||0))[0];
+    const dedicated=plan?.status==="DEDICATED_HOST_REQUIRED";
+    const missing=preferred?.compatibility?.missing_platform_capabilities||[];
+    const target=plan?.recommended_target;
+    const reinstall=app.lifecycle_state==="preserved";
+    const preservedTarget=(app.preserved_targets||[])[0]||null;
+
+    if(reinstall && !window.discoverInstallSecretPolicy){
+      window.discoverInstallSecretPolicy="reuse";
+    }
+
+    if(dedicated){
+      content=`
+        <div class="discover-install-state">
+          <strong>Cal un host dedicat</strong>
+          <span>
+            Aquesta aplicació necessita característiques que cap host compartit
+            disponible ofereix actualment.
+          </span>
+        </div>
+
+        ${preferred ? `
+          <div class="discover-install-target">
+            <div>
+              <span>Destí funcional preferit</span>
+              <strong>CT${preferred.vmid} · ${esc(preferred.name||"")}</strong>
+            </div>
+            <div>
+              <span>Requisit que falta</span>
+              <strong>${esc(missing.join(", ")||"—")}</strong>
+            </div>
+          </div>
+        `:""}
+      `;
+    }else{
+      const effectiveTarget=reinstall && preservedTarget
+        ? preservedTarget
+        : target;
+
+      content=`
+        <div class="discover-install-state">
+          <strong>${reinstall
+            ? "Preparada per reinstal·lar"
+            : "Preparada per instal·lar"}</strong>
+          <span>${reinstall
+            ? "URIester ha trobat dades conservades d'una instal·lació anterior."
+            : "URIester ha seleccionat el destí més adequat."}</span>
+        </div>
+
+        ${effectiveTarget ? `
+          <div class="discover-install-target">
+            <div>
+              <span>${reinstall
+                ? "Destí de les dades conservades"
+                : "Destí recomanat"}</span>
+              <strong>CT${effectiveTarget.vmid} · ${esc(effectiveTarget.name||"")}</strong>
+            </div>
+          </div>
+        `:""}
+
+        ${reinstall ? discoverInstallReinstallPolicyHtml() : ""}
+      `;
+
+      footer=`
+        <div class="discover-install-footer">
+          <button class="action-btn"
+                  onclick="showDiscoverInstallConfiguration()">
+            Següent →
+          </button>
+        </div>
+      `;
+    }
+  }
+
+  overlay.innerHTML=`
+    <div class="discover-install-dialog" role="dialog" aria-modal="true">
+      <div class="discover-install-header">
+        <div class="discover-install-app">
+          <img src="${esc(app.icon||"/static/icons/app.svg")}"
+               onerror="this.src='/static/icons/app.svg'"
+               alt="">
+          <div>
+            <strong>${app.lifecycle_state==="preserved"
+              ? "Reinstal·lar"
+              : "Instal·lar"} ${esc(app.title||app.name)}</strong>
+            <span>${esc(app.human_version||app.app_version||"")}</span>
+          </div>
+        </div>
+
+        <button class="discover-dialog-close"
+                type="button"
+                onclick="closeDiscoverInstallDialog()"
+                aria-label="Tancar"
+                title="Tancar">
+          ×
+        </button>
+      </div>
+
+      <div class="discover-install-body">
+        ${content}
+      </div>
+
+      ${footer}
+    </div>
+  `;
+
+  overlay.addEventListener("click",e=>{
+    if(e.target===overlay)closeDiscoverInstallDialog();
+  });
+
+  document.body.appendChild(overlay);
+}
+
+function discoverInstallCleanDescription(value){
+  return String(value||"")
+    .replace(/<\/?br\s*\/?>/gi,"\n")
+    .replace(/<[^>]+>/g,"")
+    .trim();
+}
+
+function discoverInstallSecretInfo(field){
+  const secrets=
+    window.discoverInstallPlan?.resolved_defaults?.automatic?.secrets||[];
+
+  return secrets.find(item=>item.path===field.path)||null;
+}
+
+function discoverInstallFieldMode(field){
+  const group=String(field.group||"").toLowerCase();
+
+  /*
+   * Secrets obligatoris:
+   * - executable=true: URIester els genera.
+   * - executable=false: l'usuari els ha de proporcionar.
+   */
+  if(
+    field.private &&
+    field.required &&
+    (field.default==="" || field.default==null)
+  ){
+    const secret=discoverInstallSecretInfo(field);
+    return secret?.executable===true ? "AUTO" : "USER";
+  }
+
+  /*
+   * Col·leccions buides amb un mínim > 0 necessiten
+   * una decisió de l'usuari.
+   */
+  if(
+    !field.private &&
+    !field.hidden &&
+    Number(field.min)>0 &&
+    (
+      field.default==null ||
+      field.default==="" ||
+      (Array.isArray(field.default) && field.default.length===0)
+    )
+  ){
+    return "USER";
+  }
+
+  /*
+   * Qualsevol camp funcional obligatori sense valor útil
+   * ha d'aparèixer al flux principal.
+   */
+  if(
+    field.required &&
+    !field.private &&
+    !field.hidden &&
+    field.type!=="dict" &&
+    (field.default==="" || field.default==null) &&
+    !group.includes("network") &&
+    !group.includes("storage") &&
+    !group.includes("label") &&
+    !group.includes("resource")
+  ){
+    return "USER";
+  }
+
+  /*
+   * La resta ja té una decisió/default segur i queda
+   * disponible només a Advanced.
+   */
+  return "ADVANCED";
+}
+
+function discoverInstallIsAdvanced(field){
+  return discoverInstallFieldMode(field)==="ADVANCED";
+}
+
+function discoverInstallAutomaticFields(fields){
+  return fields.filter(
+    field=>discoverInstallFieldMode(field)==="AUTO"
+  );
+}
+
+function discoverInstallUserFields(fields){
+  return fields.filter(
+    field=>discoverInstallFieldMode(field)==="USER"
+  );
+}
+
+function discoverInstallAutomaticSummary(fields){
+  const automatic=discoverInstallAutomaticFields(fields);
+
+  if(!automatic.length)return "";
+
+  return `
+    <section class="discover-install-auto">
+      <div class="discover-install-auto-title">
+        URIester configurarà automàticament
+      </div>
+      <div class="discover-install-auto-items">
+        ${automatic.map(field=>`
+          <span>${esc(field.label||field.variable||field.path||"")}</span>
+        `).join("")}
+      </div>
+    </section>
+  `;
+}
+
+function discoverInstallField(field){
+  if(field.hidden || field.type==="dict")return "";
+
+  const path=esc(field.path||"");
+  const label=esc(field.label||field.variable||field.path||"");
+  const description=discoverInstallCleanDescription(field.description);
+  const required=field.required ? `<span class="discover-install-required">*</span>` : "";
+
+  const secretInfo=discoverInstallSecretInfo(field);
+
+  if(
+    field.private &&
+    field.required &&
+    (field.default==="" || field.default==null) &&
+    secretInfo?.executable===true
+  ){
+    return `
+      <div class="discover-install-field discover-install-secret"
+           data-install-path="${path}">
+        <div class="discover-install-field-label">
+          ${label}${required}
+        </div>
+        <div class="discover-install-generated">
+          URIester generarà aquest secret automàticament
+        </div>
+      </div>
+    `;
+  }
+
+  let control="";
+
+  if(Array.isArray(field.enum) && field.enum.length){
+    const options=field.enum.map(option=>{
+      const value=typeof option==="object" ? option.value : option;
+      let text=typeof option==="object"
+        ? (option.description ?? option.value)
+        : option;
+
+      if(value==="ix_volume"){
+        text="Auto-gestionar el volum";
+      }else if(value==="host_path"){
+        text="Ruta existent (Host Path)";
+      }
+
+      const selected=String(value)===String(field.default??"")
+        ? " selected"
+        : "";
+      return `<option value="${esc(value??"")}"${selected}>${esc(text??"")}</option>`;
+    }).join("");
+
+    control=`
+      <select class="discover-install-input"
+              data-install-value="${path}">
+        ${options}
+      </select>
+    `;
+  }else if(field.type==="boolean"){
+    control=`
+      <label class="discover-install-switch">
+        <input type="checkbox"
+               data-install-value="${path}"
+               ${field.default ? "checked" : ""}>
+        <span>${field.default ? "Activat" : "Desactivat"}</span>
+      </label>
+    `;
+  }else if(field.type==="list"){
+    control=`
+      <textarea class="discover-install-input discover-install-list"
+                data-install-value="${path}"
+                placeholder="Un valor per línia">${esc(
+                  Array.isArray(field.default)
+                    ? field.default.join("\n")
+                    : ""
+                )}</textarea>
+    `;
+  }else{
+    const inputType=field.private
+      ? "password"
+      : (field.type==="int" ? "number" : "text");
+
+    const min=field.min!=null ? ` min="${esc(field.min)}"` : "";
+    const max=field.max!=null ? ` max="${esc(field.max)}"` : "";
+    const minLength=field.min_length!=null
+      ? ` minlength="${esc(field.min_length)}"`
+      : "";
+    const maxLength=field.max_length!=null
+      ? ` maxlength="${esc(field.max_length)}"`
+      : "";
+
+    control=`
+      <input class="discover-install-input"
+             type="${inputType}"
+             data-install-value="${path}"
+             value="${esc(field.default??"")}"
+             ${field.required ? "required" : ""}${min}${max}${minLength}${maxLength}>
+    `;
+  }
+
+  return `
+    <div class="discover-install-field"
+         data-install-path="${path}">
+      <label class="discover-install-field-label">
+        ${label}${required}
+      </label>
+      ${control}
+      ${description ? `
+        <div class="discover-install-field-help">
+          ${esc(description)}
+        </div>
+      ` : ""}
+    </div>
+  `;
+}
+
+function discoverInstallGroupSections(fields){
+  const groups=new Map();
+
+  fields.forEach(field=>{
+    if(field.hidden || field.type==="dict")return;
+
+    const group=field.group||"Configuració";
+    if(!groups.has(group))groups.set(group,[]);
+    groups.get(group).push(field);
+  });
+
+  return [...groups.entries()].map(([group,items])=>`
+    <section class="discover-install-config-group">
+      <h4>${esc(group)}</h4>
+      ${items.map(discoverInstallField).join("")}
+    </section>
+  `).join("");
+}
+
+function discoverInstallCurrentValue(path){
+  const input=document.querySelector(
+    `#discoverInstallDialog [data-install-value="${CSS.escape(path)}"]`
+  );
+
+  if(input){
+    if(input.type==="checkbox")return input.checked;
+    if(input.type==="number"){
+      return input.value==="" ? null : Number(input.value);
+    }
+    if(input.tagName==="TEXTAREA"){
+      return input.value
+        .split("\n")
+        .map(x=>x.trim())
+        .filter(Boolean);
+    }
+    return input.value;
+  }
+
+  const fields=window.discoverInstallPlan?.requirements?.configuration||[];
+  const field=fields.find(x=>x.path===path);
+  return field?.default;
+}
+
+function discoverInstallConditionPath(ownerPath,reference){
+  if(!reference)return reference;
+
+  if(reference.includes("."))return reference;
+
+  const parts=String(ownerPath||"").split(".");
+  parts.pop();
+
+  return parts.length
+    ? `${parts.join(".")}.${reference}`
+    : reference;
+}
+
+function discoverInstallCompare(actual,operator,expected){
+  switch(operator){
+    case "=":
+    case "==":
+      return String(actual)===String(expected);
+
+    case "!=":
+      return String(actual)!==String(expected);
+
+    case ">":
+      return Number(actual)>Number(expected);
+
+    case ">=":
+      return Number(actual)>=Number(expected);
+
+    case "<":
+      return Number(actual)<Number(expected);
+
+    case "<=":
+      return Number(actual)<=Number(expected);
+
+    case "in":
+      return Array.isArray(expected)
+        ? expected.map(String).includes(String(actual))
+        : false;
+
+    case "nin":
+    case "not in":
+      return Array.isArray(expected)
+        ? !expected.map(String).includes(String(actual))
+        : true;
+
+    default:
+      return false;
+  }
+}
+
+function discoverInstallShowIfMatches(field){
+  const conditions=field?.show_if;
+
+  if(!Array.isArray(conditions) || !conditions.length){
+    return true;
+  }
+
+  return conditions.every(condition=>{
+    if(!Array.isArray(condition) || condition.length<3){
+      return true;
+    }
+
+    const [reference,operator,expected]=condition;
+    const dependencyPath=discoverInstallConditionPath(
+      field.path,
+      reference
+    );
+    const actual=discoverInstallCurrentValue(dependencyPath);
+
+    return discoverInstallCompare(
+      actual,
+      operator,
+      expected
+    );
+  });
+}
+
+function discoverInstallFieldVisible(field,allFields){
+  if(field.hidden)return false;
+
+  const parts=String(field.path||"").split(".");
+
+  for(let length=1;length<=parts.length;length++){
+    const path=parts.slice(0,length).join(".");
+    const current=allFields.find(x=>x.path===path);
+
+    if(current && !discoverInstallShowIfMatches(current)){
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function refreshDiscoverInstallVisibility(){
+  const fields=window.discoverInstallPlan?.requirements?.configuration||[];
+
+  document
+    .querySelectorAll("#discoverInstallDialog [data-install-path]")
+    .forEach(element=>{
+      const path=element.dataset.installPath;
+      const field=fields.find(x=>x.path===path);
+
+      if(!field)return;
+
+      element.hidden=!discoverInstallFieldVisible(field,fields);
+    });
+
+  document
+    .querySelectorAll("#discoverInstallDialog .discover-install-config-group")
+    .forEach(group=>{
+      const fields=[...group.querySelectorAll("[data-install-path]")];
+
+      if(!fields.length)return;
+
+      const visible=fields.some(element=>!element.hidden);
+      group.hidden=!visible;
+    });
+}
+
+function discoverInstallEnableConditionalFields(){
+  const dialog=document.getElementById("discoverInstallDialog");
+  if(!dialog)return;
+
+  dialog.addEventListener("change",event=>{
+    if(event.target.matches("[data-install-value]")){
+      refreshDiscoverInstallVisibility();
+    }
+  });
+
+  refreshDiscoverInstallVisibility();
+}
+
+function discoverInstallEnableEnterNext(){
+  const dialog=document.querySelector("#discoverInstallDialog .discover-install-dialog");
+  if(!dialog)return;
+
+  dialog.addEventListener("keydown",event=>{
+    if(event.key!=="Enter")return;
+    if(event.shiftKey || event.ctrlKey || event.altKey || event.metaKey)return;
+    if(event.target?.tagName==="TEXTAREA")return;
+
+    const button=dialog.querySelector(
+      ".discover-install-footer button:last-child"
+    );
+
+    if(!button || button.disabled)return;
+
+    event.preventDefault();
+    button.click();
+  });
+
+  dialog.tabIndex=-1;
+
+  const editable=dialog.querySelector(
+    "input:not([type=hidden]), select, textarea"
+  );
+
+  if(!editable){
+    setTimeout(()=>dialog.focus(),0);
+  }
+}
+
+function discoverInstallReinstallPolicyHtml(){
+  const current=window.discoverInstallSecretPolicy||"reuse";
+
+  return `
+    <section class="discover-install-config-group">
+      <h4>Com vols fer la reinstal·lació?</h4>
+
+      <label class="discover-install-switch">
+        <input type="radio"
+               name="discover-install-secret-policy"
+               value="reuse"
+               ${current==="reuse" ? "checked" : ""}
+               onchange="window.discoverInstallSecretPolicy='reuse'">
+        <span>
+          <strong>Reutilitzar configuració, credencials i secrets · Recomanat</strong><br>
+          Manté les dades i la configuració conservades.
+        </span>
+      </label>
+
+      <label class="discover-install-switch">
+        <input type="radio"
+               name="discover-install-secret-policy"
+               value="reset"
+               ${current==="reset" ? "checked" : ""}
+               onchange="window.discoverInstallSecretPolicy='reset'">
+        <span>
+          <strong>Refer configuració, credencials i secrets</strong><br>
+          Manté les dades persistents, però torna a configurar l'accés
+          i genera secrets nous.
+        </span>
+      </label>
+    </section>
+  `;
+}
+
+function showDiscoverInstallConfiguration(){
+  const data=window.discoverCatalogData;
+  const app=data?.apps?.find(x=>x.id===selectedDiscoverApp);
+  const plan=window.discoverInstallPlan;
+
+  if(!app || !plan)return;
+
+  const fields=plan?.requirements?.configuration||[];
+  const savedConfigPaths=new Set(
+    plan?.saved_config?.paths||[]
+  );
+  const reusePreserved=
+    window.discoverInstallSecretPolicy==="reuse";
+
+  const fieldIsPreserved=field=>
+    reusePreserved &&
+    savedConfigPaths.has(String(field.path||""));
+
+  /*
+   * El wizard principal només mostra decisions que l'usuari
+   * necessita prendre i que són aplicables amb la configuració actual.
+   * En una reinstal·lació amb reutilització, els camps conservats
+   * queden resolts exclusivament al backend i no s'exposen al navegador.
+   */
+  const normal=fields.filter(
+    field=>
+      !fieldIsPreserved(field) &&
+      discoverInstallFieldMode(field)==="USER" &&
+      discoverInstallFieldVisible(field,fields)
+  );
+
+  const automatic=fields.filter(
+    field=>
+      discoverInstallFieldMode(field)==="AUTO" &&
+      discoverInstallFieldVisible(field,fields)
+  );
+
+  /*
+   * Advanced conserva les alternatives tècniques, però show_if
+   * decidirà dinàmicament quines són aplicables.
+   */
+  const advanced=fields.filter(
+    field=>discoverInstallFieldMode(field)==="ADVANCED"
+  );
+
+  closeDiscoverInstallDialog();
+
+  const overlay=document.createElement("div");
+  overlay.id="discoverInstallDialog";
+  overlay.className="discover-install-overlay";
+
+  overlay.innerHTML=`
+    <div class="discover-install-dialog discover-install-dialog-config"
+         role="dialog"
+         aria-modal="true">
+
+      <div class="discover-install-header">
+        <div class="discover-install-app">
+          <img src="${esc(app.icon||"/static/icons/app.svg")}"
+               onerror="this.src='/static/icons/app.svg'"
+               alt="">
+          <div>
+            <strong>Configurar ${esc(app.title||app.name)}</strong>
+            <span>Pas 2 · Configuració</span>
+          </div>
+        </div>
+
+        <button class="discover-dialog-close"
+                type="button"
+                onclick="closeDiscoverInstallDialog()"
+                aria-label="Tancar"
+                title="Tancar">
+          ×
+        </button>
+      </div>
+
+      <div class="discover-install-body discover-install-config-body">
+        ${normal.length ? discoverInstallGroupSections(normal) : `
+          <div class="discover-install-state">
+            <strong>Sense decisions obligatòries</strong>
+            <span>URIester pot preparar aquesta aplicació amb els valors recomanats.</span>
+          </div>
+        `}
+
+        ${discoverInstallAutomaticSummary(automatic)}
+
+        ${advanced.length ? `
+          <details class="discover-install-advanced">
+            <summary>Opcions avançades</summary>
+            <div class="discover-install-advanced-body">
+              ${discoverInstallGroupSections(advanced)}
+            </div>
+          </details>
+        ` : ""}
+      </div>
+
+      <div class="discover-install-footer">
+        <button class="action-btn"
+                onclick="showDiscoverInstallDialogFromPlan()">
+          ← Enrere
+        </button>
+        <button class="action-btn"
+                onclick="collectDiscoverInstallConfiguration()">
+          Següent →
+        </button>
+      </div>
+    </div>
+  `;
+
+  overlay.addEventListener("click",e=>{
+    if(e.target===overlay)closeDiscoverInstallDialog();
+  });
+
+  document.body.appendChild(overlay);
+
+  const savedValues=window.discoverInstallValues||{};
+
+  document
+    .querySelectorAll("#discoverInstallDialog [data-install-value]")
+    .forEach(input=>{
+      const path=input.dataset.installValue;
+
+      if(!Object.prototype.hasOwnProperty.call(savedValues,path)){
+        return;
+      }
+
+      const value=savedValues[path];
+
+      if(input.type==="checkbox"){
+        input.checked=Boolean(value);
+      }else if(input.tagName==="TEXTAREA"){
+        input.value=Array.isArray(value)
+          ? value.join("\n")
+          : (value??"");
+      }else{
+        input.value=value??"";
+      }
+    });
+
+  discoverInstallEnableConditionalFields();
+  discoverInstallEnableEnterNext();
+}
+
+async function showDiscoverInstallInlineError(message){
+  const body=document.querySelector(
+    "#discoverInstallDialog .discover-install-body"
+  );
+
+  if(!body)return;
+
+  let box=document.getElementById("discoverInstallInlineError");
+
+  if(!box){
+    box=document.createElement("div");
+    box.id="discoverInstallInlineError";
+    box.className="discover-install-inline-error";
+    body.prepend(box);
+  }
+
+  box.innerHTML=`
+    <strong>No s'ha pogut preparar la revisió</strong>
+    <span>${esc(message||"S'ha produït un error inesperat.")}</span>
+  `;
+}
+
+async function collectDiscoverInstallConfiguration(){
+  const values={};
+
+  document
+    .querySelectorAll("#discoverInstallDialog [data-install-value]")
+    .forEach(input=>{
+      const path=input.dataset.installValue;
+      let value;
+
+      if(input.type==="checkbox"){
+        value=input.checked;
+      }else if(input.type==="number"){
+        value=input.value==="" ? null : Number(input.value);
+      }else if(input.tagName==="TEXTAREA"){
+        value=input.value
+          .split("\n")
+          .map(x=>x.trim())
+          .filter(Boolean);
+      }else{
+        value=input.value;
+      }
+
+      values[path]=value;
+    });
+
+  window.discoverInstallValues=values;
+
+  const data=window.discoverCatalogData;
+  const app=data?.apps?.find(x=>x.id===selectedDiscoverApp);
+  const plan=window.discoverInstallPlan;
+
+  if(!app || !plan)return;
+
+  const button=document.querySelector(
+    "#discoverInstallDialog .discover-install-footer button:last-child"
+  );
+
+  if(button){
+    button.disabled=true;
+    button.textContent="Preparant revisió…";
+  }
+
+  let response;
+  let result;
+
+  try{
+    response=await fetch(
+      `/api/catalog/apps/${encodeURIComponent(app.train)}/${encodeURIComponent(app.catalog_name)}/install-resolve`,
+      {
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({
+          overrides:values,
+          secret_policy:window.discoverInstallSecretPolicy||"reuse"
+        })
+      }
+    );
+
+    result=await response.json();
+  }catch(error){
+    if(button){
+      button.disabled=false;
+      button.textContent="Següent →";
+    }
+
+    showDiscoverInstallInlineError(
+      `No s'ha pogut preparar la revisió: ${error.message}`
+    );
+    return;
+  }
+
+  if(!response.ok || !result?.ok){
+    if(button){
+      button.disabled=false;
+      button.textContent="Següent →";
+    }
+
+    showDiscoverInstallInlineError(
+      result?.error || "No s'ha pogut preparar la revisió."
+    );
+    return;
+  }
+
+  window.discoverInstallResolved=result.resolved;
+
+  const resolved=result.resolved||{};
+  const validation=resolved.validation||{valid:true,missing:[]};
+
+  if(!validation.valid){
+    const missing=(validation.missing||[])
+      .map(item=>item.label||item.path)
+      .join(", ");
+
+    if(button){
+      button.disabled=false;
+      button.textContent="Següent →";
+    }
+
+    showDiscoverInstallInlineError(
+      missing
+        ? `Completa els camps obligatoris: ${missing}.`
+        : "Falten camps obligatoris."
+    );
+    return;
+  }
+
+  const automatic=resolved.automatic||{};
+  const storage=automatic.managed_storage||[];
+  const secrets=automatic.secrets||[];
+  const effective=resolved.values||{};
+  const resources=effective.resources?.limits||{};
+  const review=resolved.review||{};
+  const userRequired=review.user_required||[];
+  const access=review.access||[];
+  const target=result.plan?.recommended_target||plan.recommended_target;
+
+  const targetName=target
+    ? `CT${target.vmid} · ${target.name||target.role||"destí"}`
+    : "Sense destí resolt";
+
+  const storageHtml=storage.length
+    ? storage.map(item=>`
+        <div class="discover-install-review-row">
+          <span>${esc(item.storage_path||"Volum")}</span>
+          <strong>${esc(item.host_path||"")}</strong>
+        </div>
+      `).join("")
+    : `
+        <div class="discover-install-review-empty">
+          No hi ha volums auto-gestionats.
+        </div>
+      `;
+
+  const secretsHtml=secrets.length
+    ? secrets.map(item=>`
+        <span class="discover-install-auto-chip">
+          ${esc(item.label||item.path)}
+        </span>
+      `).join("")
+    : `<span>Cap secret automàtic.</span>`;
+
+  const resourceParts=[];
+  if(resources.cpus!=null)resourceParts.push(`${resources.cpus} CPU`);
+  if(resources.memory!=null)resourceParts.push(`${resources.memory} MB RAM`);
+
+  const userRequiredHtml=userRequired.length
+    ? userRequired.map(item=>`
+        <div class="discover-install-review-row">
+          <span>${esc(item.label||item.path)}</span>
+          <strong>${esc(String(item.value??""))}</strong>
+        </div>
+      `).join("")
+    : `
+        <div class="discover-install-review-empty">
+          Sense camps obligatoris introduïts manualment.
+        </div>
+      `;
+
+  const accessHtml=access.length
+    ? access.map(item=>`
+        <div class="discover-install-review-row">
+          <span>${esc(item.label||item.path)}</span>
+          <strong>${esc(String(item.value??""))}</strong>
+        </div>
+      `).join("")
+    : `
+        <div class="discover-install-review-empty">
+          Sense paràmetres d'accés específics.
+        </div>
+      `;
+
+  closeDiscoverInstallDialog();
+
+  const overlay=document.createElement("div");
+  overlay.id="discoverInstallDialog";
+  overlay.className="discover-install-overlay";
+
+  overlay.innerHTML=`
+    <div class="discover-install-dialog" role="dialog" aria-modal="true">
+      <div class="discover-install-header">
+        <div class="discover-install-app">
+          <img src="${esc(app.icon||"/static/icons/app.svg")}"
+               onerror="this.src='/static/icons/app.svg'"
+               alt="">
+          <div>
+            <strong>Revisar ${esc(app.title||app.name)}</strong>
+            <span>Pas 2 · Resum</span>
+          </div>
+        </div>
+        <button class="discover-dialog-close"
+                type="button"
+                onclick="closeDiscoverInstallDialog()"
+                aria-label="Tancar"
+                title="Tancar">×</button>
+      </div>
+
+      <div class="discover-install-body">
+        <div class="discover-install-state">
+          <strong>Configuració preparada</strong>
+          <span>
+            URIester ha resolt la configuració efectiva abans de la instal·lació.
+          </span>
+        </div>
+
+        <div class="discover-install-review-section">
+          <strong>Destí</strong>
+          <div class="discover-install-review-row">
+            <span>Host proposat</span>
+            <strong>${esc(targetName)}</strong>
+          </div>
+        </div>
+
+        <div class="discover-install-review-section">
+          <strong>Configuració</strong>
+          ${userRequiredHtml}
+        </div>
+
+        <div class="discover-install-review-section">
+          <strong>Accés</strong>
+          ${accessHtml}
+        </div>
+
+        <div class="discover-install-review-section">
+          <strong>Emmagatzematge gestionat</strong>
+          ${storageHtml}
+        </div>
+
+        <div class="discover-install-review-section">
+          <strong>Recursos</strong>
+          <div class="discover-install-review-row">
+            <span>Configuració</span>
+            <strong>${esc(resourceParts.join(" · ")||"Defaults de l'aplicació")}</strong>
+          </div>
+        </div>
+
+        <div class="discover-install-review-section">
+          <strong>Secrets que es generaran</strong>
+          <div class="discover-install-auto">
+            ${secretsHtml}
+          </div>
+        </div>
+      </div>
+
+      <div class="discover-install-footer">
+        <button class="action-btn"
+                onclick="showDiscoverInstallConfiguration()">
+          ← Enrere
+        </button>
+        <button class="action-btn"
+                onclick="startDiscoverInstall()">
+          Instal·lar
+        </button>
+      </div>
+    </div>
+  `;
+
+  overlay.addEventListener("click",e=>{
+    if(e.target===overlay)closeDiscoverInstallDialog();
+  });
+
+  document.body.appendChild(overlay);
+  discoverInstallEnableEnterNext();
+}
+
+async function startDiscoverInstall(){
+  const data=window.discoverCatalogData;
+  const app=data?.apps?.find(x=>x.id===selectedDiscoverApp);
+  const values=window.discoverInstallValues||{};
+
+  if(!app)return;
+
+  const button=document.querySelector(
+    "#discoverInstallDialog .discover-install-footer button:last-child"
+  );
+
+  if(button){
+    button.disabled=true;
+    button.textContent="Preparant…";
+  }
+
+  try{
+    const response=await fetch(
+      `/api/catalog/apps/${encodeURIComponent(app.train)}/${encodeURIComponent(app.catalog_name)}/install-session`,
+      {
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({
+          overrides:values,
+          secret_policy:window.discoverInstallSecretPolicy||"reuse"
+        })
+      }
+    );
+
+    const result=await response.json();
+
+    if(!response.ok || !result?.ok){
+      throw new Error(result?.error||"No s'ha pogut crear la sessió.");
+    }
+
+    window.discoverInstallSessionId=result.session_id;
+    showDiscoverInstallProgress(result.session);
+  }catch(error){
+    if(button){
+      button.disabled=false;
+      button.textContent="Instal·lar";
+    }
+
+    showDiscoverInstallInlineError(error.message);
+  }
+}
+
+function discoverInstallStatusLabel(status){
+  return {
+    pending:"Pendent",
+    running:"En curs",
+    cancelling:"Cancel·lant…",
+    cancelled:"Cancel·lat",
+    completed:"Completat",
+    failed:"Error"
+  }[status]||status||"Pendent";
+}
+
+function discoverInstallFormatElapsed(seconds){
+  const value=Math.max(0,Math.floor(Number(seconds)||0));
+  const hours=Math.floor(value/3600);
+  const minutes=Math.floor((value%3600)/60);
+  const secs=String(value%60).padStart(2,"0");
+
+  if(hours){
+    return `${hours}:${String(minutes).padStart(2,"0")}:${secs}`;
+  }
+
+  return `${minutes}:${secs}`;
+}
+
+function discoverInstallTotalElapsed(session){
+  const started=Number(session?.created_at||0);
+  if(!started)return 0;
+
+  const ended=Number(
+    session?.completed_at
+    || session?.cancelled_at
+    || 0
+  );
+
+  const now=ended || Math.floor(Date.now()/1000);
+  return Math.max(0,now-started);
+}
+
+function ensureDiscoverInstallConsole(){
+  let panel=document.getElementById("discoverInstallConsole");
+  if(panel)return panel;
+
+  panel=document.createElement("section");
+  panel.id="discoverInstallConsole";
+  panel.className="discover-install-console";
+  panel.hidden=true;
+
+  panel.innerHTML=`
+    <div class="discover-install-console-header">
+      <div>
+        <strong>Consola d'instal·lació</strong>
+        <span data-install-console-state>Esperant activitat…</span>
+      </div>
+
+      <div class="discover-install-console-actions">
+        <label>
+          <input type="checkbox"
+                 data-install-console-autoscroll
+                 checked>
+          Auto-scroll
+        </label>
+
+        <button class="action-btn"
+                type="button"
+                onclick="toggleDiscoverInstallConsoleMinimized()"
+                aria-label="Minimitzar consola">
+          —
+        </button>
+
+        <button class="action-btn"
+                type="button"
+                onclick="closeDiscoverInstallConsole()"
+                aria-label="Tancar consola">
+          ×
+        </button>
+      </div>
+    </div>
+
+    <div class="discover-install-console-body"
+         data-install-console-body></div>
+  `;
+
+  document.body.appendChild(panel);
+  return panel;
+}
+
+function openDiscoverInstallConsole(){
+  const panel=ensureDiscoverInstallConsole();
+  panel.hidden=false;
+  panel.classList.remove("is-minimized");
+}
+
+function closeDiscoverInstallConsole(){
+  const panel=document.getElementById("discoverInstallConsole");
+  if(panel)panel.hidden=true;
+}
+
+function toggleDiscoverInstallConsoleMinimized(){
+  const panel=document.getElementById("discoverInstallConsole");
+  if(!panel)return;
+
+  panel.classList.toggle("is-minimized");
+}
+
+function updateDiscoverInstallConsole(session){
+  const panel=ensureDiscoverInstallConsole();
+  const body=panel.querySelector("[data-install-console-body]");
+  const state=panel.querySelector("[data-install-console-state]");
+
+  if(!body)return;
+
+  const lines=session?.console||[];
+  const previousCount=Number(body.dataset.lineCount||0);
+
+  /*
+   * Si el backend ha retallat el buffer o hem canviat de sessió,
+   * reconstruïm el contingut.
+   */
+  const sessionId=String(session?.id||"");
+
+  if(
+    body.dataset.sessionId!==sessionId
+    || previousCount>lines.length
+  ){
+    body.textContent="";
+    body.dataset.lineCount="0";
+    body.dataset.sessionId=sessionId;
+  }
+
+  let count=Number(body.dataset.lineCount||0);
+
+  for(;count<lines.length;count++){
+    const item=lines[count]||{};
+    const line=document.createElement("div");
+
+    line.className=
+      `discover-install-console-line is-${item.kind||"output"}`;
+
+    const stamp=document.createElement("span");
+    stamp.className="discover-install-console-time";
+
+    if(item.ts){
+      stamp.textContent=new Date(
+        Number(item.ts)*1000
+      ).toLocaleTimeString([],{
+        hour:"2-digit",
+        minute:"2-digit",
+        second:"2-digit"
+      });
+    }
+
+    const text=document.createElement("span");
+    text.className="discover-install-console-text";
+    text.textContent=String(item.text||"");
+
+    line.append(stamp,text);
+    body.appendChild(line);
+  }
+
+  body.dataset.lineCount=String(lines.length);
+
+  if(state){
+    state.textContent=discoverInstallStatusLabel(
+      session?.status
+    );
+  }
+
+  const autoscroll=panel.querySelector(
+    "[data-install-console-autoscroll]"
+  );
+
+  if(autoscroll?.checked){
+    body.scrollTop=body.scrollHeight;
+  }
+}
+
+async function cancelDiscoverInstall(){
+  const sessionId=window.discoverInstallSessionId;
+  if(!sessionId)return;
+
+  const button=document.querySelector(
+    "#discoverInstallDialog [data-install-cancel]"
+  );
+
+  if(button){
+    button.disabled=true;
+    button.textContent="Cancel·lant…";
+  }
+
+  try{
+    const response=await fetch(
+      `/api/install/session/${encodeURIComponent(sessionId)}/cancel`,
+      {method:"POST"}
+    );
+
+    const result=await response.json();
+
+    if(!response.ok || !result?.ok){
+      throw new Error(
+        result?.error||"No s'ha pogut cancel·lar la instal·lació."
+      );
+    }
+
+    updateDiscoverInstallProgress(result.session);
+    updateDiscoverInstallConsole(result.session);
+  }catch(error){
+    if(button){
+      button.disabled=false;
+      button.textContent="Cancel·lar";
+    }
+
+    const detail=document.querySelector(
+      "#discoverInstallDialog [data-install-progress-detail]"
+    );
+
+    if(detail){
+      detail.textContent=
+        `No s'ha pogut sol·licitar la cancel·lació: ${error.message}`;
+    }
+  }
+}
+
+function updateDiscoverInstallProgress(session){
+  if(!session)return;
+
+  const dialog=document.getElementById("discoverInstallDialog");
+
+  updateDiscoverInstallConsole(session);
+
+  if(!dialog)return;
+
+  (session.progress||[]).forEach(item=>{
+    const row=dialog.querySelector(
+      `[data-install-progress="${CSS.escape(String(item.id))}"]`
+    );
+    if(!row)return;
+
+    const state=row.querySelector("strong");
+
+    if(state){
+      state.textContent=discoverInstallStatusLabel(item.status);
+      state.dataset.status=item.status||"pending";
+    }
+  });
+
+  const heading=dialog.querySelector(
+    "[data-install-progress-heading]"
+  );
+  const detail=dialog.querySelector(
+    "[data-install-progress-detail]"
+  );
+  const timer=dialog.querySelector(
+    "[data-install-total-time]"
+  );
+  const cancelButton=dialog.querySelector(
+    "[data-install-cancel]"
+  );
+  const closeButton=dialog.querySelector(
+    "[data-install-close]"
+  );
+
+  if(timer){
+    timer.textContent=
+      `Temps total · ${discoverInstallFormatElapsed(
+        discoverInstallTotalElapsed(session)
+      )}`;
+  }
+
+  const terminal=[
+    "completed",
+    "failed",
+    "cancelled"
+  ].includes(session.status);
+
+  if(cancelButton){
+    cancelButton.hidden=terminal;
+
+    if(session.status==="cancelling"){
+      cancelButton.hidden=false;
+      cancelButton.disabled=true;
+      cancelButton.textContent="Cancel·lant…";
+    }else if(!terminal){
+      cancelButton.disabled=false;
+      cancelButton.textContent="Cancel·lar";
+    }
+  }
+
+  if(closeButton){
+    closeButton.hidden=!terminal;
+  }
+
+  if(session.status==="completed"){
+    dialog.dataset.installCompleted="1";
+    if(heading)heading.textContent="Instal·lació completada";
+    if(detail){
+      detail.textContent=
+        "L'aplicació s'ha desplegat i validat correctament.";
+    }
+    return;
+  }
+
+  if(session.status==="failed"){
+    if(heading)heading.textContent="La instal·lació ha fallat";
+    if(detail){
+      detail.textContent=
+        "La instal·lació no s'ha pogut completar. Consulta la consola per al detall tècnic.";
+    }
+    return;
+  }
+
+  if(session.status==="cancelling"){
+    if(heading)heading.textContent="Cancel·lant instal·lació";
+    if(detail){
+      detail.textContent=
+        "URIester està interrompent l'operació i executant el rollback segur.";
+    }
+    return;
+  }
+
+  if(session.status==="cancelled"){
+    dialog.dataset.installCompleted="1";
+    if(heading)heading.textContent="Instal·lació cancel·lada";
+    if(detail){
+      detail.textContent=
+        "La instal·lació s'ha cancel·lat i s'han revertit els canvis realitzats.";
+    }
+    return;
+  }
+
+  const current=(session.progress||[]).find(
+    item=>item.status==="running"
+  );
+
+  if(current){
+    if(heading)heading.textContent=current.label;
+
+    if(detail){
+      detail.textContent=
+        current.detail
+        || "URIester està executant aquesta fase.";
+    }
+  }
+}
+
+async function pollDiscoverInstallProgress(sessionId){
+  if(!sessionId)return;
+
+  try{
+    const response=await fetch(
+      `/api/install/session/${encodeURIComponent(sessionId)}`,
+      {cache:"no-store"}
+    );
+    const result=await response.json();
+
+    if(!response.ok || !result?.ok){
+      throw new Error(
+        result?.error||"No s'ha pogut consultar la instal·lació."
+      );
+    }
+
+    const session=result.session;
+    updateDiscoverInstallProgress(session);
+
+    if(session.status==="completed"){
+      window.discoverInstallValues={};
+
+      /*
+       * El backend ja ha refrescat l'inventari abans de completar
+       * la sessió. No renderitzem Installed mentre som a Discover:
+       * switchAppsView("installed") carregarà Apps quan calgui.
+       */
+      return;
+    }
+
+    if(
+      session.status==="failed"
+      || session.status==="cancelled"
+    ){
+      return;
+    }
+
+    window.setTimeout(
+      ()=>pollDiscoverInstallProgress(sessionId),
+      500
+    );
+  }catch(error){
+    const detail=document.querySelector(
+      "#discoverInstallDialog [data-install-progress-detail]"
+    );
+
+    if(detail){
+      detail.textContent=
+        `No s'ha pogut actualitzar el progrés: ${error.message}`;
+    }
+
+    window.setTimeout(
+      ()=>pollDiscoverInstallProgress(sessionId),
+      1500
+    );
+  }
+}
+
+function showDiscoverInstallProgress(session){
+  const data=window.discoverCatalogData;
+  const app=data?.apps?.find(x=>x.id===selectedDiscoverApp);
+
+  if(!app || !session)return;
+
+  closeDiscoverInstallDialog();
+
+  const overlay=document.createElement("div");
+  overlay.id="discoverInstallDialog";
+  overlay.className="discover-install-overlay";
+
+  const rows=(session.progress||[]).map(item=>`
+    <div class="discover-install-review-row"
+         data-install-progress="${esc(item.id)}">
+      <span>${esc(item.label)}</span>
+      <strong data-status="${esc(item.status||"pending")}">
+        ${esc(discoverInstallStatusLabel(item.status))}
+      </strong>
+    </div>
+  `).join("");
+
+  overlay.innerHTML=`
+    <div class="discover-install-dialog"
+         role="dialog"
+         aria-modal="true">
+
+      <div class="discover-install-header">
+        <div class="discover-install-app">
+          <img src="${esc(app.icon||"/static/icons/app.svg")}"
+               onerror="this.src='/static/icons/app.svg'"
+               alt="">
+          <div>
+            <strong>Instal·lant ${esc(app.title||app.name)}</strong>
+            <span data-install-total-time>
+              Temps total · 0:00
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div class="discover-install-body">
+        <div class="discover-install-state">
+          <strong data-install-progress-heading>
+            Preparant la instal·lació
+          </strong>
+          <span data-install-progress-detail>
+            URIester està preparant el desplegament.
+          </span>
+        </div>
+
+        <div class="discover-install-review-section">
+          ${rows}
+        </div>
+      </div>
+
+      <div class="discover-install-footer">
+        <button class="action-btn"
+                type="button"
+                onclick="openDiscoverInstallConsole()">
+          Consola
+        </button>
+
+        <button class="action-btn"
+                type="button"
+                data-install-cancel
+                onclick="cancelDiscoverInstall()">
+          Cancel·lar
+        </button>
+
+        <button class="action-btn"
+                type="button"
+                data-install-close
+                hidden
+                onclick="closeDiscoverInstallDialog()">
+          Tancar
+        </button>
+      </div>
+    </div>
+  `;
+
+  document.body.appendChild(overlay);
+
+  window.discoverInstallSessionId=
+    session.id||window.discoverInstallSessionId;
+
+  /*
+   * La consola és independent del wizard i queda disponible encara
+   * que el modal de progrés es tanqui.
+   */
+  openDiscoverInstallConsole();
+  updateDiscoverInstallProgress(session);
+
+  const sessionId=
+    session.id||window.discoverInstallSessionId;
+
+  if(
+    sessionId
+    && !["completed","failed","cancelled"].includes(session.status)
+  ){
+    pollDiscoverInstallProgress(sessionId);
+  }
+}
+
+function showDiscoverInstallDialogFromPlan(){
+  const data=window.discoverCatalogData;
+  const app=data?.apps?.find(x=>x.id===selectedDiscoverApp);
+  const plan=window.discoverInstallPlan;
+
+  if(!app || !plan)return;
+
+  showDiscoverInstallDialog(app,{plan});
+}
+
+function renderDiscoverDetail(){
+  const workspace=document.getElementById("discoverContent");
+  const data=window.discoverCatalogData;
+  if(!workspace || !data)return;
+
+  const app=data.apps.find(x=>x.id===selectedDiscoverApp);
+  if(!app)return;
+
+  const categories=app.categories||[];
+  const tags=app.tags||[];
+  const installations=app.installations||[];
+  const capabilities=app.capabilities||[];
+  const contexts=app.run_as_context||[];
+  const screenshots=app.screenshots||[];
+  const maintainers=app.maintainers||[];
+  const resources=[
+    app.home,
+    ...(app.sources||[])
+  ].filter(Boolean).filter((x,i,a)=>a.indexOf(x)===i);
+
+  workspace.innerHTML=`
+    <div class="discover-v7-detail">
+
+      <header class="discover-v7-hero discover-v8-hero">
+
+        <div class="discover-v7-identity">
+          <img class="discover-v7-icon"
+               src="${esc(app.icon||"/static/icons/app.svg")}"
+               alt=""
+               onerror="this.src='/static/icons/app.svg'">
+
+          <div>
+            <h2>${esc(app.title||app.name)}</h2>
+
+            <div class="discover-v7-meta">
+              ${categories.map(x=>esc(discoverCategoryTitle(x))).join(" · ")||"Application"}
+              ${app.train?` · ${esc(app.train)}`:""}
+            </div>
+
+            <div class="discover-v7-version">
+              ${esc(app.app_version||"—")}
+            </div>
+          </div>
+        </div>
+
+        <div class="discover-v7-description">
+          ${esc(app.description||"Sense descripció disponible.")}
+        </div>
+
+        <div class="discover-v8-head-actions">
+
+          <section class="discover-v7-card discover-v8-uriester">
+            <div class="discover-v7-card-title">URIester</div>
+
+            ${
+              installations.length
+                ? installations.map(x=>`
+                    <div class="discover-v7-installed">
+                      <span class="state-dot ok"></span>
+                      <div style="flex:1">
+                        <strong>CT${x.ct} · ${esc(x.host||"")}</strong>
+                        <span>Instal·lada</span>
+                      </div>
+                      ${
+                        getAppConfig(Number(x.ct),app.name).url
+                          ? `<button class="action-btn"
+                                     onclick="openApp(${Number(x.ct)},'${esc(app.name)}')">
+                               <span class="action-icon">↗</span>
+                               Obrir
+                             </button>`
+                          : `<button class="action-btn disabled"
+                                     title="Aquesta aplicació no té una interfície web configurada"
+                                     disabled>
+                               <span class="action-icon">↗</span>
+                               Obrir
+                             </button>`
+                      }
+                      ${
+                        window.appUpdateAssessments?.[
+                          `${Number(x.ct)}:${app.name}`
+                        ]?.update_available
+                          ? `
+                            <button class="action-btn update-action-btn"
+                                    onclick="openDiscoverAppUpdate(${Number(x.ct)},'${esc(app.name)}')">
+                              <span class="action-icon">↑</span>
+                              Actualitzar
+                            </button>
+                          `
+                          : ""
+                      }
+                      <button class="action-btn danger"
+                              onclick="openAppUninstall(${Number(x.ct)},'${esc(app.name)}')">
+                        <span class="action-icon">×</span>
+                        Desinstal·lar
+                      </button>
+                    </div>
+                  `).join("")
+                : `
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+                      <div class="discover-v7-muted">
+                        ${app.lifecycle_state==="preserved"
+                          ? "Dades conservades"
+                          : "No instal·lada"}
+                      </div>
+                      <button class="action-btn"
+                              onclick="openDiscoverInstall(event)">
+                        ${app.lifecycle_state==="preserved"
+                          ? "↻ Reinstal·lar"
+                          : "＋ Instal·lar"}
+                      </button>
+                    </div>
+                  `
+            }
+          </section>
+
+
+
+        </div>
+
+      </header>
+
+      <div class="discover-v7-layout">
+
+        <aside class="discover-v7-left">
+
+          ${
+            capabilities.length
+              ? `
+                <section class="discover-v7-card">
+                  <div class="discover-v7-card-title">
+                    Security & permissions
+                  </div>
+
+                  <div class="discover-v7-capabilities">
+                    ${capabilities.map(x=>`
+                      <div class="discover-v7-capability">
+                        <strong>${esc(x.name||"")}</strong>
+                        <span>${esc(x.description||"")}</span>
+                      </div>
+                    `).join("")}
+                  </div>
+                </section>
+              `
+              : ""
+          }
+
+          ${
+            contexts.length
+              ? `
+                <section class="discover-v7-card">
+                  <div class="discover-v7-card-title">
+                    Runtime
+                  </div>
+
+                  ${contexts.map(x=>`
+                    <div class="discover-v7-runtime">
+                      <strong>
+                        UID ${esc(x.uid??"—")} · GID ${esc(x.gid??"—")}
+                      </strong>
+                      <span>${esc(x.description||"")}</span>
+                    </div>
+                  `).join("")}
+                </section>
+              `
+              : ""
+          }
+
+        </aside>
+
+        <main class="discover-v7-center">
+
+          ${
+            screenshots.length
+              ? `
+                <section class="discover-v5-carousel discover-v7-carousel">
+
+                  <button class="discover-v5-image discover-v7-image"
+                          onclick="openDiscoverScreenshot(discoverCarouselIndex)"
+                          title="Clica per ampliar">
+
+                    <img id="discoverCarouselImage"
+                         src="${esc(screenshots[0])}"
+                         alt="">
+                  </button>
+
+                  ${
+                    screenshots.length>1
+                      ? `
+                        <div class="discover-v5-controls discover-v7-controls">
+
+                          <button onclick="moveDiscoverCarousel(-1,event)"
+                                  aria-label="Captura anterior">
+                            ‹
+                          </button>
+
+                          <span id="discoverCarouselCounter">
+                            1 / ${screenshots.length}
+                          </span>
+
+                          <button onclick="moveDiscoverCarousel(1,event)"
+                                  aria-label="Captura següent">
+                            ›
+                          </button>
+
+                        </div>
+                      `
+                      : ""
+                  }
+
+                </section>
+              `
+              : `
+                <div class="discover-v7-no-preview">
+                  Sense captures disponibles
+                </div>
+              `
+          }
+
+        </main>
+
+        <aside class="discover-v7-right">
+
+          <section class="discover-v7-card">
+            <div class="discover-v7-card-title">Application</div>
+
+            <div class="discover-v7-fact">
+              <span>Versió</span>
+              <strong>${esc(app.app_version||"—")}</strong>
+            </div>
+
+            <div class="discover-v7-fact">
+              <span>Package</span>
+              <strong>${esc(app.catalog_version||"—")}</strong>
+            </div>
+
+            <div class="discover-v7-fact">
+              <span>Train</span>
+              <strong>${esc(app.train||"—")}</strong>
+            </div>
+
+            <div class="discover-v7-fact">
+              <span>Actualitzat</span>
+              <strong>${esc(app.last_update||"—")}</strong>
+            </div>
+
+            <div class="discover-v7-fact">
+              <span>Health</span>
+              <strong class="${app.healthy===false?"warn":"ok"}">
+                ${app.healthy===false?"Review":"Healthy"}
+              </strong>
+            </div>
+          </section>
+
+          ${
+            tags.length
+              ? `
+                <section class="discover-v7-card">
+                  <div class="discover-v7-card-title">Tags</div>
+
+                  <div class="discover-v7-tags">
+                    ${tags.map(x=>`
+                      <span>${esc(x)}</span>
+                    `).join("")}
+                  </div>
+                </section>
+              `
+              : ""
+          }
+
+          ${
+            maintainers.length || resources.length
+              ? `
+                <section class="discover-v7-card">
+                  <div class="discover-v7-card-title">Catalog</div>
+
+                  ${
+                    maintainers.map(x=>`
+                      <div class="discover-v7-maintainer">
+                        <strong>${esc(x.name||"—")}</strong>
+                        ${x.email?`<span>${esc(x.email)}</span>`:""}
+                      </div>
+                    `).join("")
+                  }
+
+                  ${
+                    resources.length
+                      ? `
+                        <div class="discover-v7-resources">
+                          ${resources.map(source=>`
+                            <div title="${esc(source)}">
+                              ${esc(source)}
+                            </div>
+                          `).join("")}
+                        </div>
+                      `
+                      : ""
+                  }
+                </section>
+              `
+              : ""
+          }
+
+        </aside>
+
+      </div>
+
+      ${
+        screenshots.length
+          ? `
+            <div id="discoverScreenshotLightbox"
+                 class="discover-v3-lightbox"
+                 hidden
+                 onclick="closeDiscoverScreenshot()">
+
+              <button class="discover-v3-lightbox-close"
+                      onclick="closeDiscoverScreenshot();event.stopPropagation()"
+                      aria-label="Tancar">
+                ×
+              </button>
+
+              ${
+                screenshots.length>1
+                  ? `
+                    <button class="discover-v4-lightbox-nav previous"
+                            onclick="moveDiscoverScreenshot(-1,event)"
+                            aria-label="Anterior">
+                      ‹
+                    </button>
+
+                    <button class="discover-v4-lightbox-nav next"
+                            onclick="moveDiscoverScreenshot(1,event)"
+                            aria-label="Següent">
+                      ›
+                    </button>
+                  `
+                  : ""
+              }
+
+              <img id="discoverScreenshotLightboxImage"
+                   alt=""
+                   onclick="event.stopPropagation()">
+
+              <div id="discoverScreenshotCounter"
+                   class="discover-v4-lightbox-counter"
+                   onclick="event.stopPropagation()"></div>
+
+            </div>
+          `
+          : ""
+      }
+
+    </div>
+  `;
+
+  installations.forEach(x=>{
+    const key=`${Number(x.ct)}:${app.name}`;
+
+    if(!(key in (window.appUpdateAssessments||{}))){
+      loadDiscoverUpdateAssessment(
+        Number(x.ct),
+        app.name
+      );
+    }
+  });
+}
+
+function renderDiscoverList(){
+  const data=window.discoverCatalogData;
+  const workspace=document.getElementById("discoverContent");
+  if(!data || !workspace)return;
+
+  if(selectedDiscoverApp){
+    renderDiscoverDetail();
+    return;
+  }
+
+  const filtered=discoverFilteredApps();
+  const q=discoverSearch.trim();
+
+  const count=document.getElementById("discoverCount");
+  if(count)
+    count.textContent=`${filtered.length} ${filtered.length===1?"app":"apps"}`;
+
+  if(q || discoverCategory){
+    const title=q
+      ? `Resultats per “${esc(q)}”`
+      : esc(discoverCategory);
+
+    workspace.innerHTML=`
+      <section class="discover-v2-section discover-v2-results">
+        <div class="discover-v2-section-head">
+          <h2>${title}</h2>
+
+          <button class="discover-v2-more"
+                  onclick="clearDiscoverFilters()">
+            Veure Discover
+          </button>
+        </div>
+
+        ${
+          filtered.length
+            ? `<div class="discover-v2-grid">
+                 ${filtered.map(discoverCard).join("")}
+               </div>`
+            : `<div class="discover-empty">
+                 No s'han trobat aplicacions amb aquests filtres.
+               </div>`
+        }
+      </section>
+    `;
+    return;
+  }
+
+  const recent=discoverSortNew(data.apps).slice(0,6);
+
+  const categories=[...(data.categories||[])].sort((a,b)=>
+    discoverCategoryTitle(a).localeCompare(
+      discoverCategoryTitle(b),
+      undefined,
+      {sensitivity:"base"}
+    )
+  );
+
+  workspace.innerHTML=`
+    ${discoverSection("New & Updated",recent)}
+
+    ${categories.map(category=>{
+      const apps=discoverSortRecent(
+        data.apps.filter(app=>
+          (app.categories||[]).includes(category)
+        )
+      );
+
+      if(!apps.length)return "";
+
+      return discoverSection(
+        discoverCategoryTitle(category),
+        apps,
+        category
+      );
+    }).join("")}
+  `;
+}
+
+async function loadDiscoverApps(targetAppId=null){
+  setHead("Apps","",["Discover"]);
+  mountGlobalAppSearchInHead();
+
+  document.getElementById("content").innerHTML=`
+    <div id="appsWorkspace">
+        <div class="apps-view-tabs">
+        <button class="apps-view-tab"
+                onclick="switchAppsView('installed')">
+          Installed
+        </button>
+
+        <button class="apps-view-tab active"
+                onclick="switchAppsView('discover')">
+          Discover
+        </button>
+      </div>
+
+      <div class="discover-toolbar">
+        <div class="discover-category-picker">
+          <button id="discoverCategoryButton"
+                  class="discover-category-button"
+                  onclick="toggleDiscoverCategories()">
+            <span id="discoverCategoryLabel">
+              ${discoverCategory
+                ? esc(discoverCategoryTitle(discoverCategory))
+                : "Totes les categories"}
+            </span>
+            <span class="discover-category-chevron">⌄</span>
+          </button>
+
+          <div id="discoverCategoryMenu"
+               class="discover-category-menu"
+               hidden>
+            <div class="discover-category-search-wrap">
+              <input id="discoverCategorySearch"
+                     type="search"
+                     placeholder="Cerca categoria..."
+                     oninput="renderDiscoverCategoryOptions(this.value)">
+            </div>
+            <div id="discoverCategoryOptions"
+                 class="discover-category-options"></div>
+          </div>
+        </div>
+
+        <div id="discoverCount"
+             class="discover-count"></div>
+      </div>
+
+      <div id="discoverContent"
+           class="discover-v2-content">
+        <div class="discover-loading">
+          Carregant catàleg...
+        </div>
+      </div>
+    </div>
+  `;
+
+  try{
+    const [response]=await Promise.all([
+      fetch("/api/catalog/apps",{cache:"no-store"}),
+      fetchAppsData()
+    ]);
+
+    const data=await response.json();
+
+    if(!response.ok || !data.ok)
+      throw new Error(data.error||`HTTP ${response.status}`);
+
+    window.discoverCatalogData=data;
+    buildGlobalAppSearchIndex();
+
+    renderDiscoverCategoryOptions("");
+
+    setHead(
+      "Apps",
+      "",
+      [
+        `${data.count||0} al catàleg`,
+        `${data.installed_count||0} instal·lades`,
+        `${(data.categories||[]).length} categories`
+      ]
+    );
+
+    selectedDiscoverApp=
+      targetAppId &&
+      data.apps.some(x=>x.id===targetAppId)
+        ? targetAppId
+        : null;
+
+    renderDiscoverList();
+
+    if(selectedDiscoverApp){
+      showDiscoverDetailClose();
+
+      requestAnimationFrame(()=>{
+        renderDiscoverCarousel();
+        startDiscoverCarousel();
+      });
+    }
+
+  }catch(error){
+    console.error("Discover catalog failed:",error);
+
+    const workspace=document.getElementById("discoverContent");
+
+    if(workspace){
+      workspace.innerHTML=`
+        <div class="discover-empty">
+          No s'ha pogut carregar el catàleg: ${esc(error.message)}
+        </div>`;
+    }
+  }
+}
+
+async function fetchAppsData(){
+  const r=await fetch("/api/apps",{cache:"no-store"});
+  if(!r.ok)throw new Error("Apps API");
+
+  const raw=await r.json();
+  const data=Array.isArray(raw)
+    ? {apps:raw,hosts:{},last_refresh:null}
+    : raw;
+
+  data.apps=data.apps||[];
+  data.hosts=data.hosts||{};
+  window.currentAppsData=data;
+
+  return data;
+}
+
+
+async function loadApps(){
+  await loadIconIndex();
+  await ensureDiscoverCatalog();
+
+  const data=await fetchAppsData();
+
+  window.appUpdateAssessments=window.appUpdateAssessments||{};
+
+  const healthSummary=data.apps.reduce((acc,app)=>{
+    const status=getAppHealth(app).status;
+    acc[status]=(acc[status]||0)+1;
+    return acc;
+  },{});
+
+  const healthy=healthSummary.healthy||0;
+  const running=healthSummary.running||0;
+  const starting=healthSummary.starting||0;
+  const degraded=healthSummary.degraded||0;
+  const unhealthy=healthSummary.unhealthy||0;
+  const problems=healthSummary.problem||0;
+  const stopped=healthSummary.stopped||0;
+
+  const offline=Object.values(data.hosts).filter(h=>!h.online).length;
+
+  setHead(
+    "Apps",
+    "",
+    [
+      `${data.apps.length} apps`,
+      healthy?`${healthy} healthy`:null,
+      running?`${running} running`:null,
+      degraded?`${degraded} degraded`:null,
+      unhealthy?`${unhealthy} unhealthy`:null,
+      starting?`${starting} starting`:null,
+      problems?`${problems} problem`:null,
+      stopped?`${stopped} stopped`:null,
+      offline?`${offline} hosts offline`:"Tots els hosts online"
+    ].filter(Boolean)
+  );
+
+  mountGlobalAppSearchInHead();
+
+  const installedWorkspace=document.getElementById("hostHealth");
+
+  if(!installedWorkspace){
+    document.getElementById("content").innerHTML=`
+      <div id="appsWorkspace">
+        <div class="apps-tabs-row">
+          <div class="apps-view-tabs">
+            <button class="apps-view-tab active"
+                    onclick="switchAppsView('installed')">
+              Installed
+            </button>
+            <button class="apps-view-tab"
+                    onclick="switchAppsView('discover')">
+              Discover
+            </button>
+          </div>
+
+          <div id="hostHealth" class="host-health"></div>
+        </div>
+
+        <div class="apps-layout">
+          <div class="table-wrap">
+            <table class="app-table">
+              <thead>
+                <tr>
+                  <th style="width:22%">Application</th>
+                  <th style="width:11%">Status</th>
+                  <th style="width:13%">Version</th>
+                  <th style="width:14%">Host</th>
+                  <th style="width:8%">CPU</th>
+                  <th style="width:10%">RAM</th>
+                  <th style="width:10%">Updates</th>
+                </tr>
+              </thead>
+              <tbody id="appsBody"></tbody>
+            </table>
+          </div>
+          <aside id="appDetail" class="detail-panel"></aside>
+        </div>
+      </div>`;
+  }
+
+  document.getElementById("hostHealth").innerHTML=
+    Object.values(data.hosts)
+      .sort((a,b)=>a.ct-b.ct)
+      .map(h=>`
+        <div class="host-pill ${h.online?"":"offline"}">
+          <span class="state-dot ${h.online?"ok":""}"></span>
+          CT${h.ct} ${esc(h.name)}
+        </div>
+      `).join("");
+
+  renderAppsTable();
+
+  if(!selectedApp && data.apps.length){
+    selectedApp=`${data.apps[0].ct}:${data.apps[0].name}`;
+    renderAppsTable();
+  }
+
+  // La taula ja és visible. Detectem updates en segon pla,
+  // en paral·lel, sense bloquejar Apps.
+  loadAllAppUpdateAssessments();
+}
+
+
+let proxySearch="";
+let proxyFilter="all";
+
+function proxyDomainUrl(domain){
+  if(!domain) return "#";
+  if(/^https?:\/\//i.test(domain)) return domain;
+  return `https://${domain}`;
+}
+
+function proxyTargetUrl(proxy){
+  return `${proxy.scheme||"http"}://${proxy.host}:${proxy.port}`;
+}
+
+function proxyDuplicateDomains(hosts){
+  const count={};
+
+  hosts.forEach(p=>{
+    (p.domains||[]).forEach(d=>{
+      const key=String(d).toLowerCase();
+      count[key]=(count[key]||0)+1;
+    });
+  });
+
+  return new Set(
+    Object.entries(count)
+      .filter(([,n])=>n>1)
+      .map(([d])=>d)
+  );
+}
+
+function appEndpointMap(appData){
+  const map=new Map();
+
+  const hostIPs={
+    110:"192.168.0.215",
+    111:"192.168.0.216",
+    112:"192.168.0.217",
+    113:"192.168.0.218"
+  };
+
+  for(const app of appData.apps||[]){
+    const ip=hostIPs[app.ct];
+    if(!ip) continue;
+
+    for(const component of app.components||[]){
+      const ports=component.ports||"";
+
+      const re=/(?:0\.0\.0\.0:|\[::\]:|:::)(\d+)->/g;
+      let m;
+
+      while((m=re.exec(ports))!==null){
+        map.set(`${ip}:${m[1]}`,app);
+      }
+    }
+  }
+
+  return map;
+}
+
+
+function healthState(result,type){
+  if(!result)
+    return {cls:"unknown",symbol:"·",text:"Encara no comprovat"};
+
+  if(type==="domain" && result.status!==null && result.status!==undefined){
+    if(result.status>=400)
+      return {
+        cls:"warning",
+        symbol:"!",
+        text:`${(result.scheme||"http").toUpperCase()} · HTTP ${result.status} · ${result.ms} ms`
+      };
+
+    return {
+      cls:"healthy",
+      symbol:"●",
+      text:`${(result.scheme||"http").toUpperCase()} · HTTP ${result.status} · ${result.ms} ms`
+    };
+  }
+
+  if(result.ok)
+    return {
+      cls:"healthy",
+      symbol:"●",
+      text:`Disponible · ${result.ms} ms`
+    };
+
+  return {
+    cls:"broken",
+    symbol:"×",
+    text:`No respon${result.ms!==undefined?` · ${result.ms} ms`:""}`
+  };
+}
+
+function healthIndicator(result,type){
+  const h=healthState(result,type);
+
+  return `<span class="endpoint-health ${h.cls}"
+                title="${esc(h.text)}">${h.symbol}</span>`;
+}
+
+
+async function updateProxyHealth(){
+  try{
+    const r=await fetch("/api/proxy-health",{cache:"no-store"});
+    const data=await r.json();
+
+    if(!data.ok || currentPage!=="proxy")
+      return;
+
+    document.querySelectorAll("[data-health-domain]").forEach(el=>{
+      const key=el.dataset.healthDomain;
+      const result=data.checks?.domains?.[key];
+      const h=healthState(result,"domain");
+
+      el.className=`endpoint-health ${h.cls}`;
+      el.textContent=h.symbol;
+      el.title=h.text;
+    });
+
+    document.querySelectorAll("[data-health-target]").forEach(el=>{
+      const key=el.dataset.healthTarget;
+      const result=data.checks?.targets?.[key];
+      const h=healthState(result,"target");
+
+      el.className=`endpoint-health ${h.cls}`;
+      el.textContent=h.symbol;
+      el.title=h.text;
+    });
+
+  }catch(e){
+    console.warn("Proxy health:",e);
+  }
+}
+
+function mountProxyControlsInHead(){
+  document.getElementById("proxyHeadControls")?.remove();
+
+  const summary=document.getElementById("summary");
+  if(!summary)return;
+
+  const container=document.createElement("div");
+  container.id="proxyHeadControls";
+  container.className="proxy-head-controls";
+
+  container.innerHTML=`
+    <input id="proxySearch"
+           class="proxy-search"
+           type="search"
+           placeholder="Cerca domini, IP o aplicació..."
+           value="${esc(proxySearch)}">
+
+    <div class="proxy-filters">
+      <button class="${proxyFilter==="all"?"active":""}"
+              data-proxy-filter="all">Tots</button>
+      <button class="${proxyFilter==="active"?"active":""}"
+              data-proxy-filter="active">Actius</button>
+      <button class="${proxyFilter==="inactive"?"active":""}"
+              data-proxy-filter="inactive">Inactius</button>
+    </div>
+  `;
+
+  summary.parentNode.insertBefore(container,summary);
+}
+
+async function loadProxy(){
+  const previousProxyCard=document.querySelector(".proxy-card");
+  const previousScrollTop=previousProxyCard?.scrollTop||0;
+  const previousScrollLeft=previousProxyCard?.scrollLeft||0;
+
+  setHead(
+    "Proxy / Dominis",
+    ""
+  );
+
+  mountProxyControlsInHead();
+
+  const [proxyResponse,appsResponse]=await Promise.all([
+    fetch("/api/proxy-hosts",{cache:"no-store"}),
+    fetch("/api/apps",{cache:"no-store"})
+  ]);
+
+  const proxies=await proxyResponse.json();
+  const apps=await appsResponse.json();
+
+  if(!proxies.ok)
+    throw new Error(proxies.error||"No s'ha pogut consultar NPM");
+
+  const endpointMap=appEndpointMap(apps);
+  const duplicates=proxyDuplicateDomains(proxies.hosts);
+
+  let rows=[];
+
+  for(const proxy of proxies.hosts){
+    for(const domain of proxy.domains||[]){
+      const app=endpointMap.get(`${proxy.host}:${proxy.port}`);
+      const duplicate=duplicates.has(String(domain).toLowerCase());
+
+      rows.push({
+        ...proxy,
+        domain,
+        app,
+        duplicate
+      });
+    }
+  }
+
+  const q=proxySearch.trim().toLowerCase();
+
+  rows=rows.filter(row=>{
+    if(proxyFilter==="active" && !row.enabled) return false;
+    if(proxyFilter==="inactive" && row.enabled) return false;
+
+    if(!q) return true;
+
+    return [
+      row.domain,
+      row.host,
+      row.port,
+      row.app?.name,
+      row.app?.host
+    ].some(v=>String(v||"").toLowerCase().includes(q));
+  });
+
+  rows.sort((a,b)=>
+    String(a.domain).localeCompare(
+      String(b.domain),
+      undefined,
+      {sensitivity:"base",numeric:true}
+    )
+  );
+
+  const duplicateCount=duplicates.size;
+
+  document.getElementById("summary").innerHTML=[
+    `${proxies.count} proxies`,
+    `${proxies.active} actius`,
+    duplicateCount ? `${duplicateCount} duplicats` : "Sense duplicats"
+  ].map(x=>`<div class="badge">${esc(x)}</div>`).join("");
+
+  document.getElementById("content").innerHTML=`
+    <div class="proxy-workspace">
+    <div class="card proxy-card">
+      <table class="proxy-table">
+        <thead>
+          <tr>
+            <th>Domini</th>
+            <th>Destí</th>
+            <th>App</th>
+            <th>Estat</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows.map(row=>`
+            <tr class="${row.enabled?"":"proxy-disabled"}">
+              <td>
+                <span class="endpoint-health unknown"
+                      data-health-domain="${esc(row.domain)}"
+                      title="Comprovant...">·</span>
+                <a class="proxy-link"
+                   href="${esc(proxyDomainUrl(row.domain))}"
+                   target="_blank"
+                   rel="noopener noreferrer">
+                  ${esc(row.domain)} ↗
+                </a>
+                ${row.duplicate
+                  ? `<span class="proxy-warning">⚠ Duplicat</span>`
+                  : ""}
+              </td>
+
+              <td>
+                <span class="endpoint-health unknown"
+                      data-health-target="${esc(row.host)}:${esc(row.port)}"
+                      title="Comprovant...">·</span>
+                <a class="proxy-target"
+                   href="${esc(proxyTargetUrl(row))}"
+                   target="_blank"
+                   rel="noopener noreferrer">
+                  ${esc(row.host)}:${esc(row.port)} ↗
+                </a>
+              </td>
+
+              <td>
+                ${row.app
+                  ? `<span class="proxy-app">${esc(row.app.name)}</span>
+                     <span class="proxy-app-host">CT${row.app.ct}</span>`
+                  : `<span class="muted">—</span>`}
+              </td>
+
+              <td>
+                <span class="proxy-state ${row.enabled?"ok":"off"}">
+                  <span class="state-dot ${row.enabled?"ok":""}"></span>
+                  ${row.enabled?"Actiu":"Inactiu"}
+                </span>
+              </td>
+            </tr>
+          `).join("") ||
+          `<tr><td colspan="4" class="muted">Sense resultats.</td></tr>`}
+        </tbody>
+      </table>
+    </div>
+    </div>
+  `;
+
+  const newProxyCard=document.querySelector(".proxy-card");
+  if(newProxyCard){
+    newProxyCard.scrollTop=previousScrollTop;
+    newProxyCard.scrollLeft=previousScrollLeft;
+  }
+
+  document.getElementById("proxySearch")
+    ?.addEventListener("input",e=>{
+      proxySearch=e.target.value;
+
+      clearTimeout(window.proxySearchTimer);
+      window.proxySearchTimer=setTimeout(async()=>{
+        await loadProxy();
+
+        const search=document.getElementById("proxySearch");
+        if(search){
+          search.focus();
+          search.setSelectionRange(search.value.length,search.value.length);
+        }
+      },300);
+    });
+
+  updateProxyHealth();
+
+  document.querySelectorAll("[data-proxy-filter]")
+    .forEach(button=>{
+      button.addEventListener("click",()=>{
+        proxyFilter=button.dataset.proxyFilter;
+        loadProxy();
+      });
+    });
+}
+
+function placeholder(title,text){
+  setHead(title,text);
+  document.getElementById("content").innerHTML=
+    `<div class="card empty">Aquesta vista serà la següent fase del Control Center.</div>`;
+}
+
+
+function storageBytes(value){
+  const n=Number(value||0);
+  if(!n) return "0 B";
+  const units=["B","KiB","MiB","GiB","TiB","PiB"];
+  const i=Math.min(Math.floor(Math.log(n)/Math.log(1024)),units.length-1);
+  return `${(n/Math.pow(1024,i)).toFixed(i>=3?2:1)} ${units[i]}`;
+}
+
+function storageEsc(value){
+  return String(value ?? "")
+    .replaceAll("&","&amp;")
+    .replaceAll("<","&lt;")
+    .replaceAll(">","&gt;")
+    .replaceAll('"',"&quot;");
+}
+
+let storageView="hardware";
+let storageRaidExpanded=false;
+
+async function loadDisks(){
+  setHead("Discos","Hardware físic i emmagatzematge");
+
+  const r=await fetch("/api/storage");
+  if(!r.ok) throw new Error(`Storage API: ${r.status}`);
+  const data=await r.json();
+
+  const nvmes=[...(data.disks||[])]
+    .filter(d=>String(d.type||"").toLowerCase()==="nvme")
+    .sort((a,b)=>String(a.devpath||"").localeCompare(
+      String(b.devpath||""),undefined,{numeric:true}
+    ));
+
+  const tnPools=data.truenas_pools||[];
+  const pools=data.pools||[];
+  const storages=data.storages||[];
+
+  const good=v=>["PASSED","ONLINE","OK"].includes(String(v||"").toUpperCase());
+
+  const pvePoolByName=Object.fromEntries((pools||[]).map(p=>[p.name,p]));
+  const storageByName=Object.fromEntries((storages||[]).map(st=>[st.name,st]));
+
+  function diskUsage(d){
+    const dev=String(d.devpath||"");
+
+    if(d.used==="ZFS" && pvePoolByName.nvme_2){
+      const p=pvePoolByName.nvme_2;
+      return {
+        pct:Number(p.usage||0),
+        used:Number(p.alloc||0),
+        total:Number(p.size||0),
+        label:"nvme_2"
+      };
+    }
+
+    if(dev==="/dev/nvme2n1"){
+      const local=storageByName.local;
+      const lvm=storageByName["local-lvm"];
+      const used=Number(local?.used||0)+Number(lvm?.used||0);
+      const total=Number(d.size||0);
+
+      return {
+        pct:total ? used/total*100 : 0,
+        used,
+        total,
+        label:"Proxmox system"
+      };
+    }
+
+    return {
+      pct:null,
+      used:null,
+      total:Number(d.size||0),
+      label:"Sense storage actiu"
+    };
+  }
+
+  function gauge(pct,mainText,subText){
+    const valid=pct!=null && Number.isFinite(Number(pct));
+    const value=valid ? Math.max(0,Math.min(100,Number(pct))) : 0;
+    const angle=value*2.7;
+
+    return `<div style="
+      display:flex;align-items:center;gap:18px;
+      margin:16px 0 14px">
+
+      <div style="
+        width:112px;height:76px;position:relative;
+        flex:0 0 112px;overflow:hidden">
+
+        <div style="
+          position:absolute;left:8px;top:0;
+          width:96px;height:96px;border-radius:50%;
+          background:conic-gradient(
+            from 225deg,
+            ${valid?"rgb(35,190,215)":"rgba(130,150,180,.20)"} 0deg,
+            ${valid?"rgb(35,190,215)":"rgba(130,150,180,.20)"} ${angle}deg,
+            rgba(130,150,180,.15) ${angle}deg,
+            rgba(130,150,180,.15) 270deg,
+            transparent 270deg
+          )"></div>
+
+        <div style="
+          position:absolute;left:21px;top:13px;
+          width:70px;height:70px;border-radius:50%;
+          background:#0b1524"></div>
+
+        <div style="
+          position:absolute;left:0;right:0;top:31px;
+          text-align:center;font-size:20px;font-weight:800">
+          ${valid ? value.toFixed(1)+"%" : "—"}
+        </div>
+      </div>
+
+      <div style="min-width:0">
+        <div style="
+          font-size:12px;opacity:.78;
+          text-transform:uppercase;letter-spacing:.04em">
+          ${storageEsc(subText)}
+        </div>
+        <div style="
+          font-size:16px;font-weight:700;margin-top:5px;
+          white-space:nowrap">
+          ${mainText}
+        </div>
+      </div>
+    </div>`;
+  }
+
+  const nvmeIcon=`<svg viewBox="0 0 72 48" width="40" height="27" fill="none"
+    stroke="currentColor" stroke-width="2">
+    <rect x="4" y="8" width="62" height="30" rx="4"/>
+    <rect x="14" y="15" width="18" height="16" rx="2"/>
+    <rect x="38" y="15" width="18" height="16" rx="2"/>
+    <circle cx="61" cy="23" r="2"/><path d="M66 18h4M66 28h4"/>
+  </svg>`;
+
+  const hddIcon=`<svg viewBox="0 0 64 64" width="31" height="31" fill="none"
+    stroke="currentColor" stroke-width="2">
+    <rect x="11" y="6" width="42" height="52" rx="6"/>
+    <circle cx="32" cy="29" r="14"/><circle cx="32" cy="29" r="4"/>
+    <circle cx="45" cy="49" r="2" fill="currentColor"/><path d="M18 49h18"/>
+  </svg>`;
+
+  function diskCard(d,type){
+    const nvme=type==="nvme";
+    const healthy=good(d.health) &&
+      Number(d.read_errors||0)===0 &&
+      Number(d.write_errors||0)===0 &&
+      Number(d.checksum_errors||0)===0;
+
+    const accent=healthy?"rgb(35,210,130)":"rgb(255,80,90)";
+    const name=nvme?String(d.devpath||"").replace("/dev/",""):d.name;
+    const usage=nvme?diskUsage(d):null;
+
+    return `<div class="card" style="
+      position:relative;overflow:hidden;padding:13px 14px 11px 17px;
+      border:1px solid rgba(130,150,180,.18);min-width:0">
+
+      <div style="
+        position:absolute;left:0;top:0;bottom:0;width:4px;
+        background:${accent}"></div>
+
+      <div style="display:flex;align-items:center;gap:10px">
+        <div style="opacity:.62;flex:0 0 40px">
+          ${nvme?nvmeIcon:hddIcon}
+        </div>
+        <div style="min-width:0">
+          <div style="font-size:17px;font-weight:750">${storageEsc(name)}</div>
+          <div style="
+            font-size:10px;opacity:.585;white-space:nowrap;
+            overflow:hidden;text-overflow:ellipsis">
+            ${storageEsc(d.model||"-")}
+          </div>
+        </div>
+      </div>
+
+      ${nvme?gauge(
+        usage.pct,
+        usage.used!=null
+          ? storageBytes(usage.used)+" / "+storageBytes(usage.total)
+          : "Capacitat "+storageBytes(usage.total),
+        usage.label
+      ):""}
+
+      <div style="
+        display:grid;grid-template-columns:1fr 1fr;
+        gap:12px 18px;margin-top:${nvme?"4px":"15px"}">
+
+        <div>
+          <div style="font-size:12px;opacity:.78">CAPACITAT</div>
+          <strong style="font-size:16px;font-weight:650">${storageBytes(d.size)}</strong>
+        </div>
+
+        <div>
+          <div style="font-size:12px;opacity:.78">TEMPERATURA</div>
+          <strong style="font-size:16px;font-weight:650">${d.temperature!=null?storageEsc(d.temperature)+" °C":"—"}</strong>
+        </div>
+
+        ${nvme?`
+          <div>
+            <div style="font-size:12px;opacity:.78">VIDA SSD</div>
+            <strong style="font-size:16px;font-weight:650">${d.wearout!=null?storageEsc(d.wearout)+"%":"—"}</strong>
+          </div>
+          <div>
+            <div style="font-size:12px;opacity:.78">SMART</div>
+            <strong style="color:${accent}">${storageEsc(d.health||"-")}</strong>
+          </div>
+        `:`
+          <div>
+            <div style="font-size:12px;opacity:.78">ZFS</div>
+            <strong style="color:${accent}">${storageEsc(d.health||"-")}</strong>
+          </div>
+          <div>
+            <div style="font-size:12px;opacity:.78">ERRORS R / W / C</div>
+            <strong>${d.read_errors||0} / ${d.write_errors||0} / ${d.checksum_errors||0}</strong>
+          </div>
+        `}
+      </div>
+
+      <div style="
+        margin-top:10px;padding-top:7px;
+        border-top:1px solid rgba(130,150,180,.09);
+        font-size:9px;opacity:.52;white-space:nowrap;
+        overflow:hidden;text-overflow:ellipsis">
+        S/N ${storageEsc(d.serial||"-")}
+      </div>
+    </div>`;
+  }
+
+  function poolCard(p,source,subtitle){
+    const healthy=good(p.health);
+    const accent=healthy?"rgb(35,210,130)":"rgb(255,80,90)";
+    const pct=Math.max(0,Math.min(100,Number(p.usage||0)));
+
+    return `<div class="card" style="
+      padding:16px 17px;border:1px solid rgba(130,150,180,.18)">
+
+      <div style="display:flex;justify-content:space-between;gap:15px">
+        <div>
+          <div style="font-size:17px;font-weight:700">${storageEsc(p.name)}</div>
+          <div style="font-size:10px;opacity:.62;margin-top:2px">
+            ${storageEsc(source)}${subtitle?" · "+storageEsc(subtitle):""}
+          </div>
+        </div>
+
+        <div style="
+          display:flex;align-items:center;gap:6px;color:${accent};
+          font-size:10px;font-weight:700">
+          <span style="
+            width:7px;height:7px;border-radius:50%;
+            background:currentColor;box-shadow:0 0 7px currentColor"></span>
+          ${storageEsc(p.health||"-")}
+        </div>
+      </div>
+
+      <div style="margin-top:17px">
+        <div style="
+          display:flex;justify-content:space-between;
+          align-items:end;margin-bottom:6px">
+          <div>
+            <span style="font-size:18px;font-weight:700">${storageBytes(p.alloc)}</span>
+            <span style="font-size:10px;opacity:.42"> / ${storageBytes(p.size)}</span>
+          </div>
+          <strong style="font-size:12px">${pct}%</strong>
+        </div>
+
+        <div style="
+          height:7px;background:rgba(130,150,180,.12);
+          border-radius:5px;overflow:hidden">
+          <div style="
+            width:${pct}%;height:100%;background:${accent};
+            border-radius:5px"></div>
+        </div>
+      </div>
+
+      <div style="
+        display:flex;gap:24px;margin-top:12px;
+        font-size:10px;opacity:.68">
+        <span>Lliure <strong>${storageBytes(p.free)}</strong></span>
+        ${p.frag!=null?`<span>Fragmentació <strong>${p.frag}%</strong></span>`:""}
+        ${p.dedup!=null?`<span>Dedup <strong>${Number(p.dedup).toFixed(2)}x</strong></span>`:""}
+      </div>
+    </div>`;
+  }
+
+  function raidSummaryCard(p){
+    const members=[...(p.members||[])].sort((a,b)=>
+      String(a.name||"").localeCompare(String(b.name||""),undefined,{numeric:true})
+    );
+    const healthy=good(p.health) && members.every(d=>
+      good(d.health) &&
+      Number(d.read_errors||0)===0 &&
+      Number(d.write_errors||0)===0 &&
+      Number(d.checksum_errors||0)===0
+    );
+    const accent=healthy?"rgb(35,210,130)":"rgb(255,80,90)";
+
+    const temperatures=members
+      .map(d=>Number(d.temperature))
+      .filter(t=>Number.isFinite(t));
+
+    const avgTemperature=temperatures.length
+      ? temperatures.reduce((a,b)=>a+b,0)/temperatures.length
+      : null;
+
+    function memberColor(d){
+      const zfsOk=good(d.health) &&
+        Number(d.read_errors||0)===0 &&
+        Number(d.write_errors||0)===0 &&
+        Number(d.checksum_errors||0)===0;
+
+      if(!zfsOk) return "rgb(255,80,90)";
+
+      const t=Number(d.temperature);
+      if(!Number.isFinite(t)) return "rgb(130,150,180)";
+      if(t>=55) return "rgb(255,80,90)";
+      if(t>=45) return "rgb(245,180,55)";
+      return "rgb(35,210,130)";
+    }
+
+    const memberStatus=members.map(d=>{
+      const color=memberColor(d);
+      const temp=Number(d.temperature);
+      const tempText=Number.isFinite(temp)?`${temp} °C`:"sense temperatura";
+
+      return `<span
+        title="${storageEsc(d.name||"-")} · ${storageEsc(tempText)} · ${storageEsc(d.health||"-")} · errors ${d.read_errors||0}/${d.write_errors||0}/${d.checksum_errors||0}"
+        style="
+          display:inline-flex;align-items:center;gap:4px;
+          font-size:11px;font-weight:650;white-space:nowrap">
+        <span style="
+          width:7px;height:7px;border-radius:50%;
+          background:${color};
+          box-shadow:0 0 6px ${color}"></span>
+        ${storageEsc(d.name||"-")}
+      </span>`;
+    }).join("");
+
+    return `<div id="raid-summary-${storageEsc(p.name)}"
+      class="card" style="
+      position:relative;overflow:hidden;padding:13px 14px 11px 17px;
+      border:1px solid ${storageRaidExpanded
+        ?"rgba(80,180,220,.60)"
+        :"rgba(130,150,180,.18)"};
+      min-width:0;cursor:pointer">
+
+      <div style="
+        position:absolute;left:0;top:0;bottom:0;width:4px;
+        background:${accent}"></div>
+
+      <div style="display:flex;align-items:center;gap:10px">
+        <div style="
+          width:40px;height:31px;display:flex;align-items:center;
+          justify-content:center;opacity:.68;flex:0 0 40px">
+          <svg viewBox="0 0 64 54" width="38" height="32"
+            fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="7" y="5" width="50" height="13" rx="3"/>
+            <rect x="7" y="21" width="50" height="13" rx="3"/>
+            <rect x="7" y="37" width="50" height="13" rx="3"/>
+            <circle cx="49" cy="11.5" r="2" fill="currentColor"/>
+            <circle cx="49" cy="27.5" r="2" fill="currentColor"/>
+            <circle cx="49" cy="43.5" r="2" fill="currentColor"/>
+          </svg>
+        </div>
+
+        <div style="min-width:0;flex:1">
+          <div style="font-size:17px;font-weight:750">
+            ${storageEsc(p.name)}
+          </div>
+          <div style="
+            font-size:10px;opacity:.65;white-space:nowrap;
+            overflow:hidden;text-overflow:ellipsis">
+            POOL ZFS · ${storageEsc(p.raid||"ZFS")} · ${members.length} HDD
+          </div>
+        </div>
+
+        <div style="
+          font-size:18px;opacity:.55;line-height:1;
+          transform:rotate(${storageRaidExpanded?"180":"0"}deg);
+          transition:transform .15s">⌄</div>
+      </div>
+
+      ${gauge(
+        Number(p.usage||0),
+        storageBytes(p.alloc)+" / "+storageBytes(p.size),
+        "Ús global · RAW"
+      )}
+
+      <div style="
+        display:grid;grid-template-columns:1fr 1fr;
+        gap:12px 18px;margin-top:4px">
+
+        <div>
+          <div style="font-size:12px;opacity:.78">CAPACITAT RAW</div>
+          <strong style="font-size:16px;font-weight:650">
+            ${storageBytes(p.size)}
+          </strong>
+        </div>
+
+        <div style="display:flex;gap:34px;align-items:flex-start">
+          <div>
+            <div style="font-size:12px;opacity:.78">TEMP. MITJANA</div>
+            <strong style="font-size:15px;font-weight:650">
+              ${avgTemperature!=null?avgTemperature.toFixed(1)+" °C":"—"}
+            </strong>
+          </div>
+
+          <div>
+            <div style="font-size:12px;opacity:.78">ESTAT RAID</div>
+            <strong style="font-size:15px;color:${accent}">
+              ${storageEsc(p.health||"-")}
+            </strong>
+          </div>
+        </div>
+      </div>
+
+      <div style="
+        margin-top:12px;padding-top:9px;
+        border-top:1px solid rgba(130,150,180,.10)">
+
+        <div style="
+          font-size:10px;opacity:.62;margin-bottom:6px;
+          text-transform:uppercase">
+          ${members.length}/${members.length} membres
+        </div>
+
+        <div style="
+          display:flex;flex-wrap:wrap;gap:6px 11px">
+          ${memberStatus}
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function raidDetails(p){
+    const members=[...(p.members||[])].sort((a,b)=>
+      String(a.name||"").localeCompare(String(b.name||""),undefined,{numeric:true})
+    );
+
+    return `<section id="raid-details" style="
+      display:${storageRaidExpanded?"":"none"};
+      margin-top:14px">
+
+      <div class="card" style="
+        padding:14px 15px 15px;
+        border:1px solid rgba(130,150,180,.18)">
+
+        <div style="
+          display:flex;justify-content:space-between;
+          align-items:center;gap:15px;margin-bottom:12px">
+
+          <div>
+            <div style="font-size:16px;font-weight:700">
+              Discos de ${storageEsc(p.name)}
+            </div>
+            <div style="font-size:11px;opacity:.62;margin-top:2px">
+              ${storageEsc(p.raid||"ZFS")} · ${members.length} HDD
+            </div>
+          </div>
+
+          <div style="font-size:11px;opacity:.60">
+            Detall físic dels membres
+          </div>
+        </div>
+
+        <div style="
+          display:grid;
+          grid-template-columns:repeat(auto-fit,minmax(210px,1fr));
+          gap:10px">
+          ${members.map(d=>diskCard(d,"hdd")).join("")}
+        </div>
+      </div>
+    </section>`;
+  }
+
+  const primaryRaid=tnPools[0]||null;
+  const raidHardware=primaryRaid?raidSummaryCard(primaryRaid):"";
+  const raidHardwareDetails=primaryRaid?raidDetails(primaryRaid):"";
+
+  const tnLogical=tnPools.map(p=>
+    poolCard(p,"TrueNAS",`${p.raid} · ${p.members.length} HDD · RAW`)
+  ).join("");
+
+  const pveLogical=pools.map(p=>poolCard(p,"Proxmox","ZFS")).join("");
+
+  const storageRows=storages
+    .sort((a,b)=>String(a.name).localeCompare(String(b.name)))
+    .map(st=>{
+      const pct=Math.max(0,Math.min(100,Number(st.usage||0)));
+      return `<div style="
+        display:grid;grid-template-columns:180px 100px 1fr 150px 55px;
+        gap:15px;align-items:center;padding:11px 13px;
+        border-bottom:1px solid rgba(130,150,180,.09)">
+
+        <div>
+          <strong>${storageEsc(st.name)}</strong>
+          <div style="font-size:10px;opacity:.60">${storageEsc(st.type||"-")}</div>
+        </div>
+
+        <div style="font-size:10px;opacity:.68">
+          ${st.active
+            ?'<span style="color:rgb(35,210,130)">● ACTIU</span>'
+            :'<span style="color:rgb(255,80,90)">● INACTIU</span>'}
+        </div>
+
+        <div style="
+          height:6px;background:rgba(130,150,180,.12);
+          border-radius:5px;overflow:hidden">
+          <div style="
+            height:100%;width:${pct}%;
+            background:rgba(150,180,220,.75);border-radius:5px"></div>
+        </div>
+
+        <div style="font-size:11px;text-align:right">
+          ${storageBytes(st.used)} / ${storageBytes(st.total)}
+        </div>
+
+        <strong style="font-size:12px;text-align:right">${pct}%</strong>
+      </div>`;
+    }).join("");
+
+  document.getElementById("content").innerHTML=`
+    <div style="
+      display:inline-flex;padding:3px;
+      border:1px solid rgba(130,150,180,.16);
+      background:rgba(130,150,180,.05);
+      border-radius:8px;margin-bottom:19px">
+
+      <button id="disk-view-hardware" style="
+        border:0;border-radius:6px;padding:6px 12px;
+        cursor:pointer;background:${storageView==="hardware"?"rgba(130,170,220,.16)":"transparent"};
+        color:inherit;opacity:${storageView==="hardware"?"1":".72"}">Hardware físic</button>
+
+      <button id="disk-view-pools" style="
+        border:0;border-radius:6px;padding:6px 12px;
+        cursor:pointer;background:${storageView==="pools"?"rgba(130,170,220,.16)":"transparent"};
+        color:inherit;opacity:${storageView==="pools"?"1":".72"}">Pools i storage</button>
+    </div>
+
+    <div id="disk-hardware" style="display:${storageView==="hardware"?"":"none"}">
+      <section>
+        <div style="
+          font-size:10px;opacity:.58;text-transform:uppercase;
+          letter-spacing:.1em;margin-bottom:7px">HARDWARE FÍSIC</div>
+
+        <div style="
+          display:grid;
+          grid-template-columns:repeat(4,minmax(250px,1fr));
+          gap:10px;align-items:stretch">
+          ${nvmes.map(d=>`
+            <div style="
+              min-width:0;
+              transition:filter .22s ease,opacity .22s ease,transform .22s ease;
+              ${storageRaidExpanded
+                ?"filter:blur(1.5px);opacity:.35;transform:scale(.992);"
+                :"filter:none;opacity:1;transform:none;"}
+            ">
+              ${diskCard(d,"nvme")}
+            </div>
+          `).join("")}
+          ${raidHardware}
+        </div>
+
+        ${raidHardwareDetails}
+      </section>
+    </div>
+
+    <div id="disk-pools" style="display:${storageView==="pools"?"":"none"}">
+      <div style="
+        font-size:10px;opacity:.58;text-transform:uppercase;
+        letter-spacing:.1em;margin-bottom:7px">POOLS ZFS</div>
+
+      <div style="
+        display:grid;grid-template-columns:repeat(2,minmax(320px,1fr));
+        gap:10px">
+        ${pveLogical}
+        ${tnLogical}
+      </div>
+
+      <div style="
+        font-size:10px;opacity:.58;text-transform:uppercase;
+        letter-spacing:.1em;margin:24px 0 7px">STORAGE PROXMOX</div>
+
+      <div class="card" style="
+        padding:0 10px;border:1px solid rgba(130,150,180,.18)">
+        ${storageRows}
+      </div>
+    </div>`;
+
+  const hw=document.getElementById("disk-hardware");
+  const pv=document.getElementById("disk-pools");
+  const bh=document.getElementById("disk-view-hardware");
+  const bp=document.getElementById("disk-view-pools");
+
+  function selectView(which){
+    storageView=which;
+    const hardware=which==="hardware";
+    hw.style.display=hardware?"":"none";
+    pv.style.display=hardware?"none":"";
+    bh.style.background=hardware?"rgba(130,170,220,.16)":"transparent";
+    bp.style.background=hardware?"transparent":"rgba(130,170,220,.16)";
+    bh.style.opacity=hardware?"1":".62";
+    bp.style.opacity=hardware?".62":"1";
+  }
+
+  bh.onclick=()=>selectView("hardware");
+  bp.onclick=()=>selectView("pools");
+
+  if(primaryRaid){
+    const raidCard=document.getElementById(
+      "raid-summary-"+primaryRaid.name
+    );
+    if(raidCard){
+      raidCard.onclick=()=>{
+        storageRaidExpanded=!storageRaidExpanded;
+        loadDisks();
+      };
+    }
+  }
+}
+
+
+let networkSelected=null;
+let networkPrevious={};
+let networkHistory={};
+
+function networkBytes(value){
+  value=Number(value||0);
+  if(value<1024)return `${value.toFixed(0)} B`;
+  if(value<1024**2)return `${(value/1024).toFixed(1)} KiB`;
+  if(value<1024**3)return `${(value/1024**2).toFixed(1)} MiB`;
+  return `${(value/1024**3).toFixed(2)} GiB`;
+}
+
+function networkRate(value){
+  value=Math.max(0,Number(value||0));
+  if(value<1000)return `${value.toFixed(0)} bps`;
+  if(value<1000000)return `${(value/1000).toFixed(1)} Kbps`;
+  if(value<1000000000)return `${(value/1000000).toFixed(1)} Mbps`;
+  return `${(value/1000000000).toFixed(2)} Gbps`;
+}
+
+function networkSpark(values){
+  if(!values?.length)return "";
+  const max=Math.max(...values,1);
+  const w=220,h=42;
+  const points=values.map((v,i)=>{
+    const x=values.length===1?w:(i/(values.length-1))*w;
+    const y=h-(v/max)*(h-4)-2;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(" ");
+  return `<svg class="network-spark" viewBox="0 0 ${w} ${h}"
+    preserveAspectRatio="none">
+    <polyline points="${points}" fill="none"
+      stroke="currentColor" stroke-width="2"/>
+  </svg>`;
+}
+
+function networkBridgeFor(name,bridges){
+  return Object.entries(bridges||{}).find(
+    ([,members])=>members.includes(name)
+  )?.[0]||null;
+}
+
+function networkPrimaryIP(iface,data){
+  const own=(iface.addresses||[]).find(a=>a.family==="inet");
+  if(own)return `${own.address}/${own.prefix}`;
+
+  const bridge=networkBridgeFor(iface.name,data.bridges);
+  if(!bridge)return "—";
+
+  const route=(data.default_routes||[]).find(r=>r.dev===bridge);
+  if(route && bridge==="vmbr0")
+    return `192.168.0.200/24 · via ${bridge}`;
+
+  return `via ${bridge}`;
+}
+
+function networkModel(iface){
+  return String(iface.hardware||"")
+    .replace(/^Ethernet controller:\s*/,"")
+    .replace(/^Network controller:\s*/,"")
+    .replace(/\s*\(rev [^)]+\)\s*$/,"");
+}
+
+function networkLink(iface){
+  if(iface.type==="wifi"){
+    const w=iface.wifi||{};
+    if(!w.connected)return "Sense connexió";
+    const width=(w.tx_bitrate||"").match(/(\d+)MHz/)?.[1];
+    return [
+      w.ssid,
+      w.frequency_mhz>=5925?"6 GHz":
+        w.frequency_mhz>=5000?"5 GHz":"2.4 GHz",
+      width?`${width} MHz`:null
+    ].filter(Boolean).join(" · ");
+  }
+
+  return iface.ethernet?.speed||
+    (iface.carrier?"Link actiu":"Sense link");
+}
+
+function networkStatus(iface){
+  return iface.admin_up?"UP":"DOWN";
+}
+
+function updateNetworkRates(data){
+  const now=Date.now();
+
+  for(const iface of data.interfaces||[]){
+    const st=iface.statistics||{};
+    const prev=networkPrevious[iface.name];
+
+    let rx=0,tx=0;
+
+    if(prev){
+      const seconds=(now-prev.time)/1000;
+      if(seconds>0){
+        rx=Math.max(0,(st.rx_bytes-prev.rx)*8/seconds);
+        tx=Math.max(0,(st.tx_bytes-prev.tx)*8/seconds);
+      }
+    }
+
+    iface.rate={rx,tx};
+
+    networkPrevious[iface.name]={
+      rx:Number(st.rx_bytes||0),
+      tx:Number(st.tx_bytes||0),
+      time:now
+    };
+
+    const hist=networkHistory[iface.name]||[];
+    hist.push(rx+tx);
+    while(hist.length>24)hist.shift();
+    networkHistory[iface.name]=hist;
+  }
+}
+
+function networkCard(iface,data){
+  const selected=networkSelected===iface.name;
+  const status=networkStatus(iface);
+  const ip=networkPrimaryIP(iface,data);
+  const history=networkHistory[iface.name]||[];
+  const lastTest=networkLastSpeedTests[iface.name]||null;
+
+  return `
+    <div class="network-card ${selected?"selected":""}"
+         data-network="${esc(iface.name)}">
+      <div class="network-card-head">
+        <div>
+          <div class="network-name">${esc(iface.name)}</div>
+          <div class="network-kind">
+            ${iface.type==="wifi"?"Wi-Fi":"Ethernet"}
+          </div>
+        </div>
+        <span class="network-state ${status==="UP"||status==="CONNECTAT"?"ok":"off"}">
+          ${status}
+        </span>
+      </div>
+
+      <div class="network-model">${esc(networkModel(iface))}</div>
+
+      <div class="network-main">
+        <div><span>IP</span><b>${esc(ip)}</b></div>
+        <div><span>Link</span><b>${esc(networkLink(iface))}</b></div>
+      </div>
+
+      <div class="network-traffic">
+        <div>
+          <span>↓</span>
+          <b>${networkRate(iface.rate?.rx)}</b>
+        </div>
+        <div>
+          <span>↑</span>
+          <b>${networkRate(iface.rate?.tx)}</b>
+        </div>
+      </div>
+
+
+
+      ${networkSpark(history)}
+    </div>`;
+}
+
+let networkSpeedTest=null;
+let networkSpeedTimer=null;
+let networkLastSpeedTests={};
+
+async function loadNetworkLastSpeedTests(interfaces){
+  const pending=interfaces.filter(
+    iface=>!(iface.name in networkLastSpeedTests)
+  );
+
+  if(!pending.length)return;
+
+  await Promise.all(
+    pending.map(async iface=>{
+      try{
+        const r=await fetch(
+          `/api/network/speedtest/last/${encodeURIComponent(iface.name)}`,
+          {cache:"no-store"}
+        );
+        const d=await r.json();
+
+        if(r.ok && d.ok)
+          networkLastSpeedTests[iface.name]=d.test||null;
+      }catch(e){
+        console.error("Last speedtest",iface.name,e);
+      }
+    })
+  );
+}
+
+function networkSpeedDate(timestamp){
+  if(!timestamp)return "";
+  return new Date(Number(timestamp)*1000).toLocaleString(undefined,{
+    day:"2-digit",
+    month:"2-digit",
+    year:"numeric",
+    hour:"2-digit",
+    minute:"2-digit"
+  });
+}
+
+function networkSpeedPanel(interfaceName){
+  const active=
+    networkSpeedTest &&
+    networkSpeedTest.interface===interfaceName
+      ? networkSpeedTest
+      : null;
+
+  const last=networkLastSpeedTests[interfaceName]||null;
+  const t=active||last;
+
+  if(!t)return "";
+
+  const historical=!active && !!last;
+
+  if(t.status==="error"){
+    return `
+      <div class="network-speed-panel">
+        <div class="network-speed-results">
+          <div class="network-speed-result">
+            <span>PING</span>
+            <strong>—</strong>
+            <small>ms</small>
+          </div>
+          <div class="network-speed-result">
+            <span>DOWNLOAD</span>
+            <strong>—</strong>
+            <small>Mbps</small>
+          </div>
+          <div class="network-speed-result">
+            <span>UPLOAD</span>
+            <strong>—</strong>
+            <small>Mbps</small>
+          </div>
+        </div>
+        <div class="network-speed-error">${esc(t.error||"Error al Speed test")}</div>
+      </div>`;
+  }
+
+  const ping=t.ping_ms!=null
+    ? Number(t.ping_ms).toFixed(1)
+    : "—";
+
+  const download=t.download_mbps!=null
+    ? Number(t.download_mbps).toFixed(1)
+    : "—";
+
+  const upload=t.upload_mbps!=null
+    ? Number(t.upload_mbps).toFixed(1)
+    : "—";
+
+  const phase=t.phase||"connecting";
+  const pct=Math.max(0,Math.min(100,Number(t.progress||0)));
+
+  const phaseLabel=
+    phase==="connecting" ? "Connectant amb el servidor…" :
+    phase==="download" ? "Download" :
+    phase==="upload" ? "Upload" :
+    phase==="finishing" ? "Finalitzant…" :
+    phase==="complete" ? "Completat" :
+    "Speed test";
+
+  const live=
+    (phase==="download"||phase==="upload") &&
+    t.current_mbps!=null
+      ? `${Number(t.current_mbps).toFixed(1)} Mbps`
+      : "";
+
+  const showProgress=
+    !!active &&
+    (
+      t.status==="starting" ||
+      t.status==="running"
+    );
+
+  return `
+    <div class="network-speed-panel">
+      <div class="network-speed-results">
+        <div class="network-speed-result ${t.ping_ms!=null?"complete":""}">
+          <span>PING</span>
+          <strong>${ping}</strong>
+          <small>ms</small>
+        </div>
+
+        <div class="network-speed-result ${t.download_mbps!=null?"complete":""}">
+          <span>DOWNLOAD</span>
+          <strong>${download}</strong>
+          <small>Mbps</small>
+        </div>
+
+        <div class="network-speed-result ${t.upload_mbps!=null?"complete":""}">
+          <span>UPLOAD</span>
+          <strong>${upload}</strong>
+          <small>Mbps</small>
+        </div>
+      </div>
+
+      ${showProgress ? `
+        <div class="network-speed-progress-head">
+          <span>${phaseLabel}</span>
+          <strong>${live}</strong>
+          <b>${phase==="download"||phase==="upload"?pct+"%":""}</b>
+        </div>
+        <div class="network-speed-track">
+          <div style="width:${phase==="download"||phase==="upload"?pct:0}%"></div>
+        </div>
+      ` : `
+        <div class="network-speed-complete">
+          ${historical
+            ? `Últim test · ${networkSpeedDate(t.finished_at)}`
+            : "✓ Speed test completat"}
+        </div>
+      `}
+
+      ${t.server?`
+        <div class="network-speed-meta">
+          ${esc(t.server)}
+          ${t.isp?` · ${esc(t.isp)}`:""}
+        </div>
+      `:""}
+    </div>`;
+}
+async function startNetworkSpeedTest(interfaceName){
+  if(networkSpeedTest &&
+     ["starting","running"].includes(networkSpeedTest.status))return;
+
+  networkSpeedTest={
+    interface:interfaceName,
+    status:"starting",
+    phase:"connecting",
+    progress:0,
+    ping_ms:null,
+    download_mbps:null,
+    upload_mbps:null,
+    current_mbps:null
+  };
+
+  if(currentPage==="network")
+    await loadNetwork();
+
+  try{
+    const r=await fetch(
+      `/api/network/${encodeURIComponent(interfaceName)}/speedtest/start`,
+      {method:"POST"}
+    );
+    const d=await r.json();
+
+    if(!r.ok||!d.ok)throw new Error(d.error||"No s'ha pogut iniciar");
+
+    networkSpeedTest.test_id=d.test_id;
+
+    if(networkSpeedTimer)clearInterval(networkSpeedTimer);
+
+    networkSpeedTimer=setInterval(async()=>{
+      try{
+        const sr=await fetch(
+          `/api/network/speedtest/${encodeURIComponent(d.test_id)}`,
+          {cache:"no-store"}
+        );
+        const sd=await sr.json();
+
+        if(!sr.ok||!sd.ok)throw new Error(sd.error||"Speed test");
+
+        networkSpeedTest=sd;
+
+        if(currentPage==="network")await loadNetwork();
+
+        if(sd.status==="complete"||sd.status==="error"){
+          clearInterval(networkSpeedTimer);
+          networkSpeedTimer=null;
+
+          if(sd.status==="complete"){
+            networkLastSpeedTests[interfaceName]={...sd};
+          }
+        }
+      }catch(e){
+        clearInterval(networkSpeedTimer);
+        networkSpeedTimer=null;
+        networkSpeedTest={
+          interface:interfaceName,
+          status:"error",
+          error:e.message
+        };
+        if(currentPage==="network")await loadNetwork();
+      }
+    },350);
+
+  }catch(e){
+    networkSpeedTest={
+      interface:interfaceName,
+      status:"error",
+      error:e.message
+    };
+    await loadNetwork();
+  }
+}
+
+function networkDetail(iface,data){
+  if(!iface)return "";
+
+  const bridge=networkBridgeFor(iface.name,data.bridges);
+  const st=iface.statistics||{};
+  const w=iface.wifi||{};
+  const e=iface.ethernet||{};
+
+  const specific=iface.type==="wifi" ? `
+    <div class="network-compact-section">
+      <h3>Connexió Wi-Fi</h3>
+      <div class="network-detail-grid">
+        <div><span>Xarxa</span><b>${esc(w.ssid||"—")}</b></div>
+        <div><span>Senyal</span><b>${w.signal_dbm!=null?`${w.signal_dbm} dBm`:"—"}</b></div>
+        <div><span>Freqüència</span><b>${w.frequency_mhz?`${w.frequency_mhz} MHz`:"—"}</b></div>
+        <div><span>BSSID</span><b>${esc(w.bssid||"—")}</b></div>
+        <div><span>↓ Link</span><b>${esc(w.rx_bitrate||"—")}</b></div>
+        <div><span>↑ Link</span><b>${esc(w.tx_bitrate||"—")}</b></div>
+      </div>
+    </div>` : `
+    <div class="network-compact-section">
+      <h3>Connexió Ethernet</h3>
+      <div class="network-detail-grid">
+        <div><span>Link</span><b>${iface.carrier?"Connectat":"Sense link"}</b></div>
+        <div><span>Velocitat</span><b>${esc(e.speed||"—")}</b></div>
+        <div><span>Dúplex</span><b>${esc(e.duplex||"—")}</b></div>
+        <div><span>Autonegociació</span><b>${esc(e.autonegotiation||"—")}</b></div>
+      </div>
+    </div>`;
+
+  let dependency="Sense dependències detectades.";
+  if(bridge){
+    const members=(data.bridges?.[bridge]||[]).filter(x=>x!==iface.name);
+    dependency=`${bridge} · ${members.length} interfícies virtuals connectades`;
+  }
+  if(iface.name==="wlp12s0")
+    dependency="Ruta Internet preferida de CT112 Media · fallback per vmbr0 / nic2";
+
+  const speedForThis=networkSpeedPanel(iface.name);
+
+  const speedRunning=
+    networkSpeedTest?.interface===iface.name &&
+    ["starting","running"].includes(networkSpeedTest.status);
+
+  const canSpeed=!!iface.carrier;
+  const canReconnect=iface.type==="wifi";
+  const protectedManagement=iface.name==="nic2";
+
+  return `
+    <div class="network-detail">
+      <div class="network-detail-title">
+        <div>
+          <h2>${esc(iface.name)}</h2>
+          <div>${esc(networkModel(iface))}</div>
+        </div>
+        <div class="network-live-rate">
+          ↓ ${networkRate(iface.rate?.rx)}
+          &nbsp;&nbsp; ↑ ${networkRate(iface.rate?.tx)}
+        </div>
+      </div>
+
+      <div class="detail-section resource-controls network-resource-controls">
+        <div class="control-buttons">
+          <button
+            class="action-btn primary"
+            onclick="startNetworkSpeedTest('${esc(iface.name)}')"
+            ${!canSpeed||speedRunning?"disabled":""}>
+            <span class="action-icon">↕</span>
+            ${speedRunning?"Test en curs…":"Speed test"}
+          </button>
+
+          ${canReconnect?`
+            <button class="action-btn" disabled>
+              <span class="action-icon">↻</span>
+              Reconnect
+            </button>
+          `:""}
+
+          <button class="action-btn" disabled>
+            <span class="action-icon">▶</span>
+            Up
+          </button>
+
+          <button
+            class="action-btn danger"
+            disabled
+            title="${protectedManagement?"Protegit: connexió de gestió del PVE":""}">
+            <span class="action-icon">■</span>
+            Down
+          </button>
+        </div>
+      </div>
+
+      ${speedForThis}
+
+      <div class="network-detail-body">
+        <div class="network-compact-section">
+          <h3>Adaptador</h3>
+          <div class="network-detail-grid">
+            <div><span>Estat</span><b>${networkStatus(iface)}</b></div>
+            <div><span>IP</span><b>${esc(networkPrimaryIP(iface,data))}</b></div>
+            <div><span>MAC</span><b>${esc(iface.mac||"—")}</b></div>
+            <div><span>Bridge</span><b>${esc(bridge||"—")}</b></div>
+            <div><span>Driver</span><b>${esc(iface.driver||"—")}</b></div>
+            <div><span>PCI</span><b>${esc(iface.bus||"—")}</b></div>
+          </div>
+        </div>
+
+        ${specific}
+
+        <div class="network-compact-section">
+          <h3>Trànsit</h3>
+          <div class="network-detail-grid">
+            <div><span>↓ Acumulat</span><b>${networkBytes(st.rx_bytes)}</b></div>
+            <div><span>↑ Acumulat</span><b>${networkBytes(st.tx_bytes)}</b></div>
+            <div><span>Errors ↓ / ↑</span><b>${st.rx_errors||0} / ${st.tx_errors||0}</b></div>
+            <div><span>Drops ↓ / ↑</span><b>${st.rx_dropped||0} / ${st.tx_dropped||0}</b></div>
+          </div>
+        </div>
+
+        <div class="network-compact-section">
+          <h3>Ús i routing</h3>
+          <div class="network-dependency">${esc(dependency)}</div>
+        </div>
+      </div>
+
+    </div>`;
+}
+
+async function loadNetwork(){
+  const r=await fetch("/api/network",{cache:"no-store"});
+  const data=await r.json();
+
+  if(!r.ok || !data.ok)
+    throw new Error(data.error||"Network API");
+
+  updateNetworkRates(data);
+  await loadNetworkLastSpeedTests(data.interfaces||[]);
+
+  if(!networkSelected && data.interfaces?.length)
+    networkSelected=data.interfaces.find(x=>x.carrier)?.name||
+      data.interfaces[0].name;
+
+  const selected=data.interfaces.find(
+    x=>x.name===networkSelected
+  )||data.interfaces[0];
+
+  setHead(
+    "Xarxa",
+    "Adaptadors físics, trànsit i connectivitat del Proxmox",
+    [`${data.interfaces.length} adaptadors físics`]
+  );
+
+  document.getElementById("content").innerHTML=`
+    <div class="network-layout">
+      <div class="network-cards">
+        ${data.interfaces.map(x=>networkCard(x,data)).join("")}
+      </div>
+      ${networkDetail(selected,data)}
+    </div>
+  `;
+
+  document.querySelectorAll("[data-network]").forEach(card=>{
+    card.onclick=()=>{
+      networkSelected=card.dataset.network;
+      loadNetwork();
+    };
+  });
+}
+
+
+async function render(){
+  try{
+    if(currentPage==="containers"){
+      await loadContainers();
+    }else if(currentPage==="apps"){
+      if(appsView==="discover"){
+        await loadDiscoverApps();
+      }else{
+        await loadApps();
+      }
+    }else if(currentPage==="network"){
+      await loadNetwork();
+    }else if(currentPage==="proxy"){
+      await loadProxy();
+    }else if(currentPage==="overview"){
+      placeholder("Overview","Estat global de URIester");
+    }else if(currentPage==="disks"){
+      await loadDisks();
+    }else if(currentPage==="projects"){
+      placeholder("Projectes","Vista funcional d'aplicacions i infraestructura");
+    }
+    document.getElementById("globalStatus").textContent="Connectat";
+  }catch(e){
+    console.error(e);
+    document.getElementById("globalStatus").textContent="Error de connexió";
+    document.getElementById("content").innerHTML=
+      `<div class="card status ko">
+        No s'han pogut carregar les dades.<br><br>
+        <strong>${esc(e?.name||"Error")}:</strong>
+        ${esc(e?.message||String(e))}
+      </div>`;
+  }
+}
+
+document.querySelectorAll("nav button").forEach(button=>{
+  button.addEventListener("click",()=>{
+    document.querySelectorAll("nav button")
+      .forEach(x=>x.classList.remove("active"));
+    button.classList.add("active");
+    currentPage=button.dataset.page;
+
+    if(currentPage==="apps"){
+      appsView="installed";
+    }
+
+    render();
+  });
+});
+
+render();
+refreshTimer=setInterval(()=>{
+  if(document.visibilityState!=="visible")return;
+
+  if(currentPage==="proxy"){
+    updateProxyHealth();
+    return;
+  }
+
+  if(currentPage==="apps" && appsView==="discover"){
+    return;
+  }
+
+  render();
+},5000);
+
+let logsContext=null;
+let logsTimer=null;
+
+function getAppConfig(ct,name){
+  const configured=
+    window.APP_CONFIG?.[`${ct}:${name}`]||{};
+
+  if(configured.url){
+    return configured;
+  }
+
+  const data=window.currentAppsData;
+  const app=data?.apps?.find(
+    item=>
+      Number(item.ct)===Number(ct)
+      && item.name===name
+  );
+
+  if(!app){
+    return configured;
+  }
+
+  const host=Array.isArray(data.hosts)
+    ? data.hosts.find(
+        item=>Number(item.ct)===Number(ct)
+      )
+    : data.hosts?.[ct];
+
+  if(!host?.ip){
+    return configured;
+  }
+
+  for(const component of (app.components||[])){
+    const ports=String(component.ports||"");
+
+    const match=ports.match(
+      /(?:^|,\s*)(?:(?:0\.0\.0\.0|\[?::\]?|:::):)?(\d+)->\d+\/tcp(?:,|$)/
+    );
+
+    if(!match){
+      continue;
+    }
+
+    return {
+      ...configured,
+      url:`http://${host.ip}:${match[1]}`,
+      auto_url:true
+    };
+  }
+
+  return configured;
+}
+
+function openApp(ct,name){
+  const cfg=getAppConfig(ct,name);
+
+  if(!cfg.url)
+    return;
+
+  window.open(cfg.url,"_blank","noopener,noreferrer");
+}
+
+function openLogs(ct,name){
+  const app=window.currentAppsData?.apps?.find(
+    a=>a.ct===ct && a.name===name
+  );
+
+  if(!app) return;
+
+  logsContext={ct,name};
+
+  document.getElementById("logsApp").textContent=name;
+  document.getElementById("logsHost").textContent=
+    `CT${ct} · ${app.host}`;
+
+  const select=document.getElementById("logsComponent");
+  select.innerHTML=(app.components||[]).map(c=>
+    `<option value="${esc(c.name)}">${esc(c.name)}</option>`
+  ).join("");
+
+  document.getElementById("logsDrawer").classList.add("open");
+  document.getElementById("logsBackdrop").classList.add("open");
+
+  refreshLogs();
+}
+
+function closeLogs(){
+  document.getElementById("logsDrawer").classList.remove("open");
+  document.getElementById("logsBackdrop").classList.remove("open");
+
+  if(logsTimer){
+    clearInterval(logsTimer);
+    logsTimer=null;
+  }
+
+  document.getElementById("logsAuto").checked=false;
+}
+
+function stripAnsi(text){
+  return String(text || "")
+    .replace(/\x1B\[[0-?]*[ -/]*[@-~]/g,"")
+    .replace(/\x1B\][^\x07]*(?:\x07|\x1B\\)/g,"");
+}
+
+async function refreshLogs(){
+  if(!logsContext) return;
+
+  const component=document.getElementById("logsComponent").value;
+  const tail=document.getElementById("logsTail").value;
+  const status=document.getElementById("logsStatus");
+  const output=document.getElementById("logsOutput");
+
+  status.textContent="Actualitzant...";
+
+  try{
+    const r=await fetch(
+      `/api/apps/${logsContext.ct}/${encodeURIComponent(logsContext.name)}`+
+      `/logs/${encodeURIComponent(component)}?tail=${tail}`,
+      {cache:"no-store"}
+    );
+
+    const data=await r.json();
+
+    if(!data.ok)
+      throw new Error(data.error||"No s'han pogut obtenir els logs");
+
+    output.textContent=stripAnsi(data.logs)||"(sense logs)";
+    status.textContent=
+      `${component} · últimes ${tail} línies · actualitzat ${new Date().toLocaleTimeString()}`;
+
+    output.scrollTop=output.scrollHeight;
+
+  }catch(e){
+    status.textContent="Error";
+    output.textContent=e.message;
+  }
+}
+
+document.getElementById("logsComponent")?.addEventListener(
+  "change",refreshLogs
+);
+
+document.getElementById("logsTail")?.addEventListener(
+  "change",refreshLogs
+);
+
+document.getElementById("logsAuto")?.addEventListener("change",e=>{
+  if(logsTimer){
+    clearInterval(logsTimer);
+    logsTimer=null;
+  }
+
+  if(e.target.checked)
+    logsTimer=setInterval(refreshLogs,5000);
+});
+
+document.getElementById("logsBackdrop")?.addEventListener(
+  "click",closeLogs
+);
+
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape" &&
+     document.getElementById("logsDrawer")?.classList.contains("open"))
+    closeLogs();
+});
+
+
+/* URIester application uninstall lifecycle */
+
+window.appUninstallSessionId=null;
+window.appUninstallContext=null;
+
+function closeAppUninstallDialog(){
+  const dialog=document.getElementById("appUninstallDialog");
+  if(dialog)dialog.remove();
+  closeDiscoverInstallConsole();
+}
+
+function setLifecycleConsoleTitle(title){
+  const panel=ensureDiscoverInstallConsole();
+  const heading=panel.querySelector(
+    ".discover-install-console-header strong"
+  );
+  if(heading)heading.textContent=title;
+}
+
+function openAppUninstall(ct,name){
+  closeAppUninstallDialog();
+
+  window.appUninstallContext={
+    ct:Number(ct),
+    name:String(name)
+  };
+
+  const overlay=document.createElement("div");
+  overlay.id="appUninstallDialog";
+  overlay.className="discover-install-overlay";
+
+  overlay.innerHTML=`
+    <div class="discover-install-dialog"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="appUninstallTitle">
+
+      <div class="discover-install-header">
+        <div class="discover-install-app">
+          <div>
+            <strong id="appUninstallTitle">
+              Desinstal·lar ${esc(name)}
+            </strong>
+            <span>CT${Number(ct)} · URIester</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="discover-install-body">
+        <div class="discover-install-review">
+          <div class="discover-install-review-row">
+            <span>Aplicació</span>
+            <strong>${esc(name)}</strong>
+          </div>
+
+          <div class="discover-install-review-row">
+            <span>Destí</span>
+            <strong>CT${Number(ct)}</strong>
+          </div>
+        </div>
+
+        <div style="margin-top:18px">
+          <strong>Dades persistents</strong>
+          <p class="muted" style="margin:6px 0 12px">
+            Per defecte URIester eliminarà els serveis i el projecte,
+            però conservarà totes les dades persistents.
+          </p>
+
+          <label style="display:flex;gap:10px;align-items:flex-start">
+            <input type="checkbox"
+                   id="appUninstallDeleteStorage"
+                   onchange="updateAppUninstallDestructiveState()">
+            <span>
+              <strong>Eliminar també les dades persistents</strong><br>
+              <span class="muted">
+                Aquesta opció elimina definitivament les dades
+                gestionades per URIester per a aquesta aplicació.
+              </span>
+            </span>
+          </label>
+
+          <div id="appUninstallDanger"
+               class="status ko"
+               style="display:none;margin-top:14px">
+            Les dades persistents s'eliminaran definitivament.
+            Aquesta acció no es pot desfer.
+          </div>
+        </div>
+      </div>
+
+      <div class="discover-install-footer">
+        <button class="action-btn"
+                type="button"
+                onclick="closeAppUninstallDialog()">
+          Cancel·lar
+        </button>
+
+        <button class="action-btn danger"
+                type="button"
+                data-uninstall-start
+                onclick="startAppUninstall()">
+          Desinstal·lar
+        </button>
+      </div>
+    </div>
+  `;
+
+  document.body.appendChild(overlay);
+}
+
+function updateAppUninstallDestructiveState(){
+  const checked=Boolean(
+    document.getElementById(
+      "appUninstallDeleteStorage"
+    )?.checked
+  );
+
+  const warning=document.getElementById(
+    "appUninstallDanger"
+  );
+
+  const button=document.querySelector(
+    "#appUninstallDialog [data-uninstall-start]"
+  );
+
+  if(warning){
+    warning.style.display=checked?"block":"none";
+  }
+
+  if(button){
+    button.textContent=checked
+      ?"Desinstal·lar i eliminar dades"
+      :"Desinstal·lar";
+  }
+}
+
+async function startAppUninstall(){
+  const context=window.appUninstallContext;
+  if(!context)return;
+
+  const deleteStorage=Boolean(
+    document.getElementById(
+      "appUninstallDeleteStorage"
+    )?.checked
+  );
+
+  if(deleteStorage){
+    const confirmed=await showConfirm({
+      title:"Eliminar aplicació i dades",
+      text:
+        "URIester eliminarà l'aplicació i totes les seves dades persistents gestionades. Aquesta acció no es pot desfer.",
+      target:`${context.name} · CT${context.ct}`,
+      icon:"×",
+      confirmText:"Eliminar app i dades"
+    });
+
+    if(!confirmed)return;
+  }
+
+  const button=document.querySelector(
+    "#appUninstallDialog [data-uninstall-start]"
+  );
+
+  if(button){
+    button.disabled=true;
+    button.textContent="Preparant…";
+  }
+
+  try{
+    const response=await fetch(
+      `/api/apps/${context.ct}/${encodeURIComponent(context.name)}/uninstall-session`,
+      {
+        method:"POST",
+        headers:{
+          "Content-Type":"application/json"
+        },
+        body:JSON.stringify({
+          delete_storage:deleteStorage
+        })
+      }
+    );
+
+    const result=await response.json();
+
+    if(!response.ok || !result?.ok){
+      throw new Error(
+        result?.error
+        || "No s'ha pogut iniciar la desinstal·lació."
+      );
+    }
+
+    window.appUninstallSessionId=result.session_id;
+
+    showAppUninstallProgress(result.session);
+  }catch(error){
+    if(button){
+      button.disabled=false;
+      button.textContent=deleteStorage
+        ?"Desinstal·lar i eliminar dades"
+        :"Desinstal·lar";
+    }
+
+    const body=document.querySelector(
+      "#appUninstallDialog .discover-install-body"
+    );
+
+    if(body){
+      let errorBox=document.getElementById(
+        "appUninstallInlineError"
+      );
+
+      if(!errorBox){
+        errorBox=document.createElement("div");
+        errorBox.id="appUninstallInlineError";
+        errorBox.className="status ko";
+        errorBox.style.marginTop="16px";
+        body.appendChild(errorBox);
+      }
+
+      errorBox.textContent=error.message;
+    }
+  }
+}
+
+function updateAppUninstallProgress(session){
+  if(!session)return;
+
+  setLifecycleConsoleTitle(
+    "Consola de desinstal·lació"
+  );
+  updateDiscoverInstallConsole(session);
+
+  const dialog=document.getElementById(
+    "appUninstallDialog"
+  );
+  if(!dialog)return;
+
+  (session.progress||[]).forEach(item=>{
+    const row=dialog.querySelector(
+      `[data-uninstall-progress="${CSS.escape(String(item.id))}"]`
+    );
+    if(!row)return;
+
+    const state=row.querySelector("strong");
+    if(state){
+      state.textContent=
+        discoverInstallStatusLabel(item.status);
+      state.dataset.status=item.status||"pending";
+    }
+  });
+
+  const heading=dialog.querySelector(
+    "[data-uninstall-heading]"
+  );
+  const detail=dialog.querySelector(
+    "[data-uninstall-detail]"
+  );
+  const timer=dialog.querySelector(
+    "[data-uninstall-total-time]"
+  );
+  const cancelButton=dialog.querySelector(
+    "[data-uninstall-cancel]"
+  );
+  const closeButton=dialog.querySelector(
+    "[data-uninstall-close]"
+  );
+
+  if(timer){
+    timer.textContent=
+      `Temps total · ${discoverInstallFormatElapsed(
+        discoverInstallTotalElapsed(session)
+      )}`;
+  }
+
+  const terminal=[
+    "completed",
+    "failed",
+    "cancelled"
+  ].includes(session.status);
+
+  if(cancelButton){
+    const cancelAllowed=
+      session.cancel_allowed!==false;
+
+    cancelButton.hidden=
+      terminal
+      || (!cancelAllowed && session.status!=="cancelling");
+
+    if(session.status==="cancelling"){
+      cancelButton.hidden=false;
+      cancelButton.disabled=true;
+      cancelButton.textContent="Cancel·lant…";
+    }else if(!terminal && cancelAllowed){
+      cancelButton.disabled=false;
+      cancelButton.textContent="Cancel·lar";
+    }
+  }
+
+  if(closeButton){
+    closeButton.hidden=!terminal;
+  }
+
+  if(session.status==="completed"){
+    if(heading){
+      heading.textContent=
+        "Desinstal·lació completada";
+    }
+
+    if(detail){
+      detail.textContent=session.delete_storage
+        ?"L'aplicació i les dades persistents s'han eliminat."
+        :"L'aplicació s'ha eliminat i les dades persistents s'han conservat.";
+    }
+
+    return;
+  }
+
+  if(session.status==="failed"){
+    if(heading){
+      heading.textContent=
+        "La desinstal·lació ha fallat";
+    }
+
+    if(detail){
+      detail.textContent=
+        "No s'ha pogut completar. Consulta la consola per al detall tècnic.";
+    }
+
+    return;
+  }
+
+  if(session.status==="cancelling"){
+    if(heading){
+      heading.textContent=
+        "Cancel·lant desinstal·lació";
+    }
+
+    if(detail){
+      detail.textContent=
+        "URIester està interrompent l'operació en un punt segur.";
+    }
+
+    return;
+  }
+
+  if(session.status==="cancelled"){
+    if(heading){
+      heading.textContent=
+        "Desinstal·lació cancel·lada";
+    }
+
+    if(detail){
+      detail.textContent=
+        "La desinstal·lació s'ha interromput. Les dades persistents s'han conservat.";
+    }
+
+    return;
+  }
+
+  const current=(session.progress||[]).find(
+    item=>item.status==="running"
+  );
+
+  if(current){
+    if(heading)heading.textContent=current.label;
+
+    if(detail){
+      detail.textContent=
+        current.detail
+        || "URIester està executant aquesta fase.";
+    }
+  }
+}
+
+function showAppUninstallProgress(session){
+  const context=window.appUninstallContext;
+  if(!context || !session)return;
+
+  closeAppUninstallDialog();
+
+  const overlay=document.createElement("div");
+  overlay.id="appUninstallDialog";
+  overlay.className="discover-install-overlay";
+
+  const rows=(session.progress||[]).map(item=>`
+    <div class="discover-install-review-row"
+         data-uninstall-progress="${esc(item.id)}">
+      <span>${esc(item.label)}</span>
+      <strong data-status="${esc(item.status||"pending")}">
+        ${esc(discoverInstallStatusLabel(item.status))}
+      </strong>
+    </div>
+  `).join("");
+
+  overlay.innerHTML=`
+    <div class="discover-install-dialog"
+         role="dialog"
+         aria-modal="true">
+
+      <div class="discover-install-header">
+        <div class="discover-install-app">
+          <div>
+            <strong data-uninstall-heading>
+              Desinstal·lant ${esc(context.name)}
+            </strong>
+            <span data-uninstall-total-time>
+              Temps total · 0:00
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div class="discover-install-body">
+        <div class="discover-install-review">
+          ${rows}
+        </div>
+
+        <div class="muted"
+             data-uninstall-detail
+             style="margin-top:16px">
+          URIester està preparant la desinstal·lació.
+        </div>
+      </div>
+
+      <div class="discover-install-footer">
+        <button class="action-btn"
+                type="button"
+                onclick="openDiscoverInstallConsole()">
+          Consola
+        </button>
+
+        <button class="action-btn danger"
+                type="button"
+                data-uninstall-cancel
+                onclick="cancelAppUninstall()">
+          Cancel·lar
+        </button>
+
+        <button class="action-btn"
+                type="button"
+                data-uninstall-close
+                hidden
+                onclick="closeAppUninstallDialog()">
+          Tancar
+        </button>
+      </div>
+    </div>
+  `;
+
+  document.body.appendChild(overlay);
+
+  setLifecycleConsoleTitle(
+    "Consola de desinstal·lació"
+  );
+  openDiscoverInstallConsole();
+  updateAppUninstallProgress(session);
+
+  pollAppUninstallProgress(session.id);
+}
+
+async function cancelAppUninstall(){
+  const sessionId=window.appUninstallSessionId;
+  if(!sessionId)return;
+
+  const button=document.querySelector(
+    "#appUninstallDialog [data-uninstall-cancel]"
+  );
+
+  if(button){
+    button.disabled=true;
+    button.textContent="Cancel·lant…";
+  }
+
+  try{
+    const response=await fetch(
+      `/api/uninstall/session/${encodeURIComponent(sessionId)}/cancel`,
+      {method:"POST"}
+    );
+
+    const result=await response.json();
+
+    if(!response.ok || !result?.ok){
+      throw new Error(
+        result?.error
+        || "No s'ha pogut cancel·lar la desinstal·lació."
+      );
+    }
+
+    updateAppUninstallProgress(result.session);
+  }catch(error){
+    if(button){
+      button.disabled=false;
+      button.textContent="Cancel·lar";
+    }
+
+    const detail=document.querySelector(
+      "#appUninstallDialog [data-uninstall-detail]"
+    );
+
+    if(detail){
+      detail.textContent=
+        `No s'ha pogut cancel·lar: ${error.message}`;
+    }
+  }
+}
+
+async function pollAppUninstallProgress(sessionId){
+  if(!sessionId)return;
+
+  try{
+    const response=await fetch(
+      `/api/uninstall/session/${encodeURIComponent(sessionId)}`,
+      {cache:"no-store"}
+    );
+
+    const result=await response.json();
+
+    if(!response.ok || !result?.ok){
+      throw new Error(
+        result?.error
+        || "No s'ha pogut consultar la desinstal·lació."
+      );
+    }
+
+    const session=result.session;
+    updateAppUninstallProgress(session);
+
+    if(session.status==="completed"){
+      if(
+        appsView==="installed"
+        && typeof loadApps==="function"
+      ){
+        await loadApps();
+      }else if(
+        appsView==="discover"
+        && typeof loadDiscoverApps==="function"
+      ){
+        await loadDiscoverApps();
+      }
+      return;
+    }
+
+    if(
+      session.status==="failed"
+      || session.status==="cancelled"
+    ){
+      return;
+    }
+
+    window.setTimeout(
+      ()=>pollAppUninstallProgress(sessionId),
+      500
+    );
+  }catch(error){
+    const detail=document.querySelector(
+      "#appUninstallDialog [data-uninstall-detail]"
+    );
+
+    if(detail){
+      detail.textContent=
+        `No s'ha pogut actualitzar el progrés: ${error.message}`;
+    }
+
+    window.setTimeout(
+      ()=>pollAppUninstallProgress(sessionId),
+      1500
+    );
+  }
+}
+
+/* Floating lifecycle console: draggable desktop panel */
+
+function makeLifecycleConsoleDraggable(){
+  const panel=ensureDiscoverInstallConsole();
+
+  if(panel.dataset.draggableReady==="1")return;
+  panel.dataset.draggableReady="1";
+
+  const header=panel.querySelector(
+    ".discover-install-console-header"
+  );
+
+  if(!header)return;
+
+  header.classList.add("is-draggable");
+
+  let dragging=false;
+  let offsetX=0;
+  let offsetY=0;
+
+  header.addEventListener("pointerdown",event=>{
+    if(event.button!==0)return;
+
+    if(event.target.closest(
+      "button,input,label,.discover-install-console-actions"
+    )){
+      return;
+    }
+
+    const rect=panel.getBoundingClientRect();
+
+    panel.style.left=`${rect.left}px`;
+    panel.style.top=`${rect.top}px`;
+    panel.style.right="auto";
+    panel.style.bottom="auto";
+
+    offsetX=event.clientX-rect.left;
+    offsetY=event.clientY-rect.top;
+    dragging=true;
+
+    header.setPointerCapture(event.pointerId);
+    panel.classList.add("is-dragging");
+    event.preventDefault();
+  });
+
+  header.addEventListener("pointermove",event=>{
+    if(!dragging)return;
+
+    const rect=panel.getBoundingClientRect();
+
+    const maxLeft=Math.max(
+      0,
+      window.innerWidth-rect.width
+    );
+    const maxTop=Math.max(
+      0,
+      window.innerHeight-header.offsetHeight
+    );
+
+    const left=Math.min(
+      maxLeft,
+      Math.max(0,event.clientX-offsetX)
+    );
+
+    const top=Math.min(
+      maxTop,
+      Math.max(0,event.clientY-offsetY)
+    );
+
+    panel.style.left=`${left}px`;
+    panel.style.top=`${top}px`;
+  });
+
+  const stopDragging=event=>{
+    if(!dragging)return;
+
+    dragging=false;
+    panel.classList.remove("is-dragging");
+
+    try{
+      header.releasePointerCapture(event.pointerId);
+    }catch(_error){}
+  };
+
+  header.addEventListener("pointerup",stopDragging);
+  header.addEventListener("pointercancel",stopDragging);
+}
+
+const _uriesterOpenLifecycleConsole=
+  openDiscoverInstallConsole;
+
+openDiscoverInstallConsole=function(){
+  _uriesterOpenLifecycleConsole();
+  makeLifecycleConsoleDraggable();
+};
+
+const _uriesterShowInstallProgress=
+  showDiscoverInstallProgress;
+
+showDiscoverInstallProgress=function(session){
+  setLifecycleConsoleTitle("Consola d'instal·lació");
+
+  _uriesterShowInstallProgress(session);
+
+  setLifecycleConsoleTitle("Consola d'instal·lació");
+  makeLifecycleConsoleDraggable();
+};

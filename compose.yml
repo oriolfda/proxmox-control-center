@@ -1,0 +1,36 @@
+services:
+  control-center:
+    build: .
+    container_name: uriester-control-center
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/app/data
+      - ./app:/app/app:ro
+      - ./static:/app/static:ro
+      - /root/.ssh/controlcenter_ed25519:/root/.ssh/controlcenter_ed25519:ro
+      - /root/.ssh/known_hosts:/root/.ssh/known_hosts:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./data/renderer-run:/run/renderer
+      - /opt/infra/npm/data/database.sqlite:/npm/database.sqlite:ro
+
+  renderer:
+    build: ./renderer
+    container_name: uriester-renderer
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 256m
+    volumes:
+      - ./data/renderer-run:/run/renderer
+    network_mode: none
+

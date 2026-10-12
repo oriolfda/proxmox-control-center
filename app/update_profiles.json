@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "applications": {
+    "prowlarr": {
+      "protection": [
+        {
+          "type": "http_api_backup",
+          "runtime": {
+            "config_container_path": "/config"
+          },
+          "authentication": {
+            "type": "xml_element",
+            "file": "/config/config.xml",
+            "element": "ApiKey",
+            "header": "X-Api-Key"
+          },
+          "api": {
+            "version": "v1",
+            "create": {
+              "method": "POST",
+              "path": "/api/{version}/command",
+              "json": {
+                "name": "Backup"
+              },
+              "result_id": "id"
+            },
+            "status": {
+              "method": "GET",
+              "path": "/api/{version}/command/{id}",
+              "state_field": "status",
+              "success_values": [
+                "completed"
+              ],
+              "failure_values": [
+                "failed",
+                "aborted"
+              ]
+            },
+            "artifacts": {
+              "method": "GET",
+              "path": "/api/{version}/system/backup",
+              "identity_field": "id",
+              "name_field": "name",
+              "path_field": "path",
+              "size_field": "size",
+              "verification": {
+                "type": "zip"
+              },
+              "path_mapping": {
+                "api_prefix": "/backup/",
+                "container_prefix": "/config/Backups/"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

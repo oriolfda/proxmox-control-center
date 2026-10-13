@@ -11,12 +11,18 @@
   <div class="brand">Proxmox Control Center</div>
   <div class="system-status">
     <b>●</b> <span id="globalStatus">Connectat</span>
+    <button id="settingsButton"
+            class="header-settings"
+            data-page="settings"
+            title="Settings">
+      ⚙
+    </button>
   </div>
 </header>
 
 <nav>
-  <button data-page="overview">Overview</button>
-  <button data-page="containers" class="active">Containers</button>
+  <button data-page="overview" class="active">Overview</button>
+  <button data-page="containers">Containers</button>
   <button data-page="apps">Apps</button>
   <button data-page="network">Xarxa</button>
   <button data-page="proxy">Proxy / Dominis</button>

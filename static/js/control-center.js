@@ -1,4 +1,4 @@
-let currentPage="containers";
+let currentPage="overview";
 let refreshTimer=null;
 let selectedApp=null;
 let appDetailMode="normal";
@@ -10,6 +10,11 @@ let onboardingActive=false;
 let onboardingValidationNonce=0;
 let onboardingValidatedNonce=null;
 let onboardingValidationResult=null;
+let featureStateCache=null;
+let overviewCache=null;
+let overviewCustomize=false;
+let overviewDrag=null;
+let overviewSettingsTab="features";
 
 function esc(value){
   const div=document.createElement("div");
@@ -6326,8 +6331,8 @@ function renderDiscoverDetail(){
 
         <div class="discover-v8-head-actions">
 
-          <section class="discover-v7-card discover-v8-uriester">
-            <div class="discover-v7-card-title">URIester</div>
+          <section class="discover-v7-card discover-v8-installation">
+            <div class="discover-v7-card-title">Installation</div>
 
             ${
               installations.length
@@ -7336,6 +7341,606 @@ function placeholder(title,text){
   setHead(title,text);
   document.getElementById("content").innerHTML=
     `<div class="card empty">Aquesta vista serà la següent fase del Control Center.</div>`;
+}
+
+async function loadFeatureState(){
+  const response=await fetch("/api/features",{cache:"no-store"});
+  if(!response.ok)throw new Error("Features API");
+  featureStateCache=await response.json();
+  applyFeatureNavigation(featureStateCache.features||{});
+  return featureStateCache;
+}
+
+function applyFeatureNavigation(features){
+  const pageToFeature={
+    overview:"overview",
+    containers:"containers",
+    apps:"apps",
+    network:"network",
+    proxy:"proxy",
+    disks:"disks",
+    projects:"projects"
+  };
+
+  document.querySelectorAll("nav button[data-page]").forEach(button=>{
+    const feature=features[pageToFeature[button.dataset.page]];
+    const visible=!feature || feature.navigation_visible;
+    button.hidden=!visible;
+    button.classList.toggle("feature-disabled",!visible);
+  });
+
+  if(
+    currentPage!=="settings" &&
+    document.querySelector(`nav button[data-page="${currentPage}"]`)?.hidden
+  ){
+    currentPage="overview";
+  }
+
+  document.querySelectorAll("nav button[data-page]")
+    .forEach(button=>button.classList.toggle(
+      "active",
+      button.dataset.page===currentPage
+    ));
+}
+
+function featureLabel(id){
+  return {
+    overview:"Overview",
+    containers:"Containers",
+    apps:"Apps",
+    network:"Xarxa",
+    proxy:"Proxy / Dominis",
+    disks:"Discos",
+    projects:"Projectes"
+  }[id]||id;
+}
+
+function overviewStatusLabel(status){
+  return {
+    available:"Operatiu",
+    partially_available:"Parcial",
+    not_configured:"Configuració pendent",
+    unavailable:"No disponible",
+    unsupported:"No suportat",
+    disabled:"Desactivat"
+  }[status]||status||"—";
+}
+
+function overviewBadge(status){
+  return `<span class="overview-badge ${esc(status||"")}">
+    ${esc(overviewStatusLabel(status))}
+  </span>`;
+}
+
+function overviewMetricValue(widget){
+  if(widget.value===null || widget.value===undefined)return "—";
+  if(widget.id==="cpu" && typeof widget.value==="number")
+    return `${(widget.value*100).toFixed(1)}%`;
+  if(widget.id==="memory" && widget.total)
+    return `${bytes(widget.value)} / ${bytes(widget.total)}`;
+  return String(widget.value);
+}
+
+function overviewZoneHtml(zone){
+  const layout=zone.layout||{x:0,y:0,w:2,h:1};
+  const feature=zone.feature||{};
+  const status=feature.enabled===false
+    ? "disabled"
+    : feature.technical_state||feature.status;
+  const widgets=zone.widgets||[];
+
+  return `
+    <article class="overview-zone ${esc(zone.size)}"
+             data-zone="${esc(zone.id)}"
+             data-feature="${esc(zone.feature_id)}"
+             style="--x:${layout.x};--y:${layout.y};--w:${layout.w};--h:${layout.h}">
+      <i class="zone-connector top" data-side="top"></i>
+      <i class="zone-connector right" data-side="right"></i>
+      <i class="zone-connector bottom" data-side="bottom"></i>
+      <i class="zone-connector left" data-side="left"></i>
+
+      <header class="overview-zone-head">
+        <div>
+          <h2>${esc(zone.label||featureLabel(zone.feature_id))}</h2>
+          <span>${esc(featureLabel(zone.feature_id))} → Zone → Widgets</span>
+        </div>
+        ${overviewBadge(status)}
+      </header>
+
+      <div class="overview-zone-body">
+        ${
+          widgets.length
+            ? widgets.map(widget=>`
+                <div class="overview-widget">
+                  <span>${esc(widget.label)}</span>
+                  <strong>${esc(overviewMetricValue(widget))}</strong>
+                </div>
+              `).join("")
+            : `<div class="overview-muted">Sense widgets disponibles.</div>`
+        }
+      </div>
+
+      ${
+        status==="not_configured"
+          ? `<button class="action-btn overview-configure" disabled>
+               Configurar ${esc(zone.label||featureLabel(zone.feature_id))}
+             </button>`
+          : ""
+      }
+
+      <div class="overview-zone-actions">
+        <button class="mini-btn" data-zone-resize="${esc(zone.id)}">Mida</button>
+        <button class="mini-btn" data-zone-disconnect="${esc(zone.id)}">Desconnectar</button>
+        <button class="mini-btn" data-zone-remove="${esc(zone.id)}">Treure</button>
+      </div>
+    </article>`;
+}
+
+function overviewConnectionPath(connection,zones){
+  const a=zones.find(zone=>zone.id===connection.zone_a);
+  const b=zones.find(zone=>zone.id===connection.zone_b);
+  if(!a || !b || !a.layout || !b.layout)return "";
+
+  const p1=overviewSidePoint(a.layout,connection.side_a);
+  const p2=overviewSidePoint(b.layout,connection.side_b);
+  const mx=(p1.x+p2.x)/2;
+
+  return `<path class="overview-connection-line"
+                d="M ${p1.x} ${p1.y} C ${mx} ${p1.y}, ${mx} ${p2.y}, ${p2.x} ${p2.y}"/>`;
+}
+
+function overviewSidePoint(layout,side){
+  const unitX=176;
+  const unitY=154;
+  const gap=18;
+  const x=48+(layout.x+4)*unitX;
+  const y=50+(layout.y+3)*unitY;
+  const w=layout.w*unitX-gap;
+  const h=layout.h*unitY-gap;
+  if(side==="top")return {x:x+w/2,y};
+  if(side==="bottom")return {x:x+w/2,y:y+h};
+  if(side==="left")return {x,y:y+h/2};
+  return {x:x+w,y:y+h/2};
+}
+
+function overviewModelFromDom(){
+  if(!overviewCache)return null;
+  return {
+    schema_version:overviewCache.schema_version,
+    renderer:overviewCache.renderer,
+    sections:overviewCache.sections,
+    zones:overviewCache.zones.map(zone=>({
+      id:zone.id,
+      type:zone.type,
+      feature_id:zone.feature_id,
+      section_id:zone.section_id,
+      size:zone.size,
+      visible:zone.visible,
+      config:zone.config||{}
+    })),
+    connections:overviewCache.connections
+  };
+}
+
+async function saveOverviewModel(model){
+  const response=await fetch("/api/overview",{
+    method:"PUT",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify(model)
+  });
+  const data=await response.json();
+  if(!response.ok || !data.ok)
+    throw new Error(data.error||"Overview API");
+  overviewCache=data;
+  return data;
+}
+
+async function loadOverview(){
+  await loadFeatureState();
+  const response=await fetch("/api/overview",{cache:"no-store"});
+  if(!response.ok)throw new Error("Overview API");
+  overviewCache=await response.json();
+  renderOverview();
+}
+
+function renderOverview(){
+  const data=overviewCache;
+  const zones=data?.zones||[];
+  const renderer=data?.renderer||"physical";
+  const visibleZones=zones.filter(zone=>zone.visible!==false);
+
+  setHead(
+    "Overview",
+    "Zones connectables amb widgets interns i integracions opcionals.",
+    [
+      renderer==="physical" ? "Physical connectors" :
+      renderer==="magnetic" ? "Magnetic connectors" :
+      "Technical dock",
+      overviewCustomize ? "Personalitzant" : "Mode normal"
+    ]
+  );
+
+  document.getElementById("content").innerHTML=`
+    <section class="connectable-overview ${esc(renderer)} ${overviewCustomize?"customizing":""}">
+      <div class="overview-controls">
+        <button class="action-btn primary" id="overviewCustomize">
+          ${overviewCustomize?"Tancar personalització":"Personalitzar Overview"}
+        </button>
+        <label>
+          Estil
+          <select id="overviewRenderer">
+            <option value="physical" ${renderer==="physical"?"selected":""}>Physical</option>
+            <option value="magnetic" ${renderer==="magnetic"?"selected":""}>Magnetic</option>
+            <option value="technical" ${renderer==="technical"?"selected":""}>Technical</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="overview-workbench">
+        <aside class="zone-library">
+          <h2>Amplia el teu Control Center</h2>
+          <p>Arrossega una Zone opcional cap al sistema. Afegir-la no configura automàticament cap provider.</p>
+          <div class="zone-library-list">
+            ${
+              (data.available_zones||[]).length
+                ? data.available_zones.map(item=>`
+                    <button class="zone-library-item"
+                            data-add-zone="${esc(item.feature_id)}"
+                            draggable="${overviewCustomize?"true":"false"}">
+                      <strong>${esc(item.label)}</strong>
+                      <span>${esc(overviewStatusLabel(item.state?.technical_state))}</span>
+                    </button>
+                  `).join("")
+                : `<div class="overview-muted">No hi ha Zones pendents d'afegir.</div>`
+            }
+          </div>
+        </aside>
+
+        <div class="overview-canvas-wrap">
+          <div id="overviewCanvas"
+               class="overview-canvas"
+               data-renderer="${esc(renderer)}">
+            <svg class="overview-connections"
+                 viewBox="0 0 1600 900"
+                 preserveAspectRatio="none"
+                 aria-hidden="true">
+              ${data.connections.map(connection=>
+                overviewConnectionPath(connection,visibleZones)
+              ).join("")}
+            </svg>
+            <div id="overviewSnap" class="overview-snap"></div>
+            <div class="overview-zones">
+              ${visibleZones.map(overviewZoneHtml).join("")}
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>`;
+
+  document.getElementById("overviewCustomize").onclick=()=>{
+    overviewCustomize=!overviewCustomize;
+    renderOverview();
+  };
+  document.getElementById("overviewRenderer").onchange=async event=>{
+    const response=await fetch("/api/overview/renderer",{
+      method:"PUT",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({renderer:event.target.value})
+    });
+    overviewCache=await response.json();
+    renderOverview();
+  };
+
+  wireOverviewInteractions();
+}
+
+function wireOverviewInteractions(){
+  document.querySelectorAll("[data-zone-resize]").forEach(button=>{
+    button.onclick=async event=>{
+      event.stopPropagation();
+      const model=overviewModelFromDom();
+      const zone=model.zones.find(item=>item.id===button.dataset.zoneResize);
+      const sizes=["compact","medium","large"];
+      zone.size=sizes[(sizes.indexOf(zone.size)+1)%sizes.length];
+      await saveOverviewModel(model);
+      renderOverview();
+    };
+  });
+
+  document.querySelectorAll("[data-zone-disconnect]").forEach(button=>{
+    button.onclick=async event=>{
+      event.stopPropagation();
+      const model=overviewModelFromDom();
+      const zoneId=button.dataset.zoneDisconnect;
+      model.connections=model.connections.filter(connection=>
+        connection.zone_a!==zoneId && connection.zone_b!==zoneId
+      );
+      await saveOverviewModel(model);
+      renderOverview();
+    };
+  });
+
+  document.querySelectorAll("[data-zone-remove]").forEach(button=>{
+    button.onclick=async event=>{
+      event.stopPropagation();
+      const zoneId=button.dataset.zoneRemove;
+      if(zoneId==="zone-containers" || zoneId==="zone-disks")return;
+      const model=overviewModelFromDom();
+      model.zones=model.zones.filter(zone=>zone.id!==zoneId);
+      model.connections=model.connections.filter(connection=>
+        connection.zone_a!==zoneId && connection.zone_b!==zoneId
+      );
+      await saveOverviewModel(model);
+      renderOverview();
+    };
+  });
+
+  if(!overviewCustomize)return;
+
+  document.querySelectorAll(".overview-zone").forEach(zone=>{
+    zone.addEventListener("pointerdown",event=>{
+      if(event.target.closest("button"))return;
+      startOverviewDrag(event,zone.dataset.zone,false);
+    });
+  });
+
+  document.querySelectorAll("[data-add-zone]").forEach(zone=>{
+    zone.addEventListener("dragstart",event=>{
+      event.dataTransfer.setData("text/plain",zone.dataset.addZone);
+    });
+    zone.addEventListener("pointerdown",event=>{
+      startOverviewDrag(event,zone.dataset.addZone,true);
+    });
+  });
+
+  const canvas=document.getElementById("overviewCanvas");
+  canvas.addEventListener("dragover",event=>event.preventDefault());
+  canvas.addEventListener("drop",async event=>{
+    event.preventDefault();
+    const featureId=event.dataTransfer.getData("text/plain");
+    await addOverviewZone(featureId);
+  });
+}
+
+async function addOverviewZone(featureId){
+  if(!featureId)return;
+  const model=overviewModelFromDom();
+  const zoneId=`zone-${featureId}`;
+  if(model.zones.some(zone=>zone.id===zoneId))return;
+
+  model.zones.push({
+    id:zoneId,
+    type:"feature",
+    feature_id:featureId,
+    section_id:"main",
+    size:"medium",
+    visible:true,
+    config:{}
+  });
+
+  const target=model.zones.find(zone=>zone.id==="zone-containers")
+    || model.zones[0];
+  if(target && target.id!==zoneId){
+    model.connections=model.connections.filter(connection=>
+      !(connection.zone_a===target.id && connection.side_a==="right")
+      && !(connection.zone_b===target.id && connection.side_b==="right")
+    );
+    model.connections.push({
+      zone_a:target.id,
+      side_a:"right",
+      zone_b:zoneId,
+      side_b:"left",
+      anchor:0
+    });
+  }
+
+  await saveOverviewModel(model);
+  renderOverview();
+}
+
+function startOverviewDrag(event,id,fromLibrary){
+  if(!overviewCustomize)return;
+  overviewDrag={id,fromLibrary,target:null};
+  document.body.classList.add("overview-dragging");
+  event.preventDefault();
+}
+
+window.addEventListener("pointermove",event=>{
+  if(!overviewDrag || !overviewCustomize)return;
+  const target=overviewClosestConnector(event.clientX,event.clientY);
+  overviewDrag.target=target;
+  document.querySelectorAll(".overview-zone")
+    .forEach(zone=>zone.classList.remove("snap-target"));
+  document.querySelectorAll(".zone-connector")
+    .forEach(connector=>connector.classList.remove("hot"));
+  if(target){
+    const el=document.querySelector(`[data-zone="${CSS.escape(target.zone)}"]`);
+    el?.classList.add("snap-target");
+    el?.querySelector(`.zone-connector.${target.side}`)?.classList.add("hot");
+  }
+});
+
+window.addEventListener("pointerup",async ()=>{
+  if(!overviewDrag)return;
+  const drag=overviewDrag;
+  overviewDrag=null;
+  document.body.classList.remove("overview-dragging");
+  if(!drag.target)return;
+
+  const model=overviewModelFromDom();
+  let zoneId=drag.id;
+  if(drag.fromLibrary){
+    zoneId=`zone-${drag.id}`;
+    if(!model.zones.some(zone=>zone.id===zoneId)){
+      model.zones.push({
+        id:zoneId,
+        type:"feature",
+        feature_id:drag.id,
+        section_id:"main",
+        size:"medium",
+        visible:true,
+        config:{}
+      });
+    }
+  }
+
+  model.connections=model.connections.filter(connection=>
+    connection.zone_a!==zoneId
+    && connection.zone_b!==zoneId
+    && !(connection.zone_a===drag.target.zone && connection.side_a===drag.target.side)
+    && !(connection.zone_b===drag.target.zone && connection.side_b===drag.target.side)
+  );
+  model.connections.push({
+    zone_a:drag.target.zone,
+    side_a:drag.target.side,
+    zone_b:zoneId,
+    side_b:oppositeOverviewSide(drag.target.side),
+    anchor:0
+  });
+
+  await saveOverviewModel(model);
+  renderOverview();
+});
+
+function overviewClosestConnector(clientX,clientY){
+  let best=null;
+  document.querySelectorAll(".overview-zone").forEach(zone=>{
+    const rect=zone.getBoundingClientRect();
+    const candidates={
+      left:[rect.left,rect.top+rect.height/2],
+      right:[rect.right,rect.top+rect.height/2],
+      top:[rect.left+rect.width/2,rect.top],
+      bottom:[rect.left+rect.width/2,rect.bottom]
+    };
+    Object.entries(candidates).forEach(([side,point])=>{
+      const distance=Math.hypot(clientX-point[0],clientY-point[1]);
+      if(distance<72 && (!best || distance<best.distance)){
+        best={zone:zone.dataset.zone,side,distance};
+      }
+    });
+  });
+  return best;
+}
+
+function oppositeOverviewSide(side){
+  return {top:"bottom",bottom:"top",left:"right",right:"left"}[side];
+}
+
+async function renderSettings(){
+  const features=(await loadFeatureState()).features||{};
+  setHead("Settings","Features, integrations i Overview configurable.");
+
+  const providers=(await fetch("/api/health",{cache:"no-store"})
+    .then(response=>response.json())).providers||{};
+
+  const overview=overviewCache || await fetch("/api/overview",{cache:"no-store"})
+    .then(response=>response.json());
+
+  document.getElementById("content").innerHTML=`
+    <section class="settings-shell">
+      <aside class="settings-tabs">
+        <button class="${overviewSettingsTab==="features"?"active":""}" data-settings-tab="features">Features</button>
+        <button class="${overviewSettingsTab==="integrations"?"active":""}" data-settings-tab="integrations">Integrations</button>
+        <button class="${overviewSettingsTab==="overview"?"active":""}" data-settings-tab="overview">Overview</button>
+      </aside>
+      <div class="settings-panel">
+        ${overviewSettingsTab==="integrations"
+          ? settingsIntegrationsHtml(providers)
+          : overviewSettingsTab==="overview"
+            ? settingsOverviewHtml(overview)
+            : settingsFeaturesHtml(features)}
+      </div>
+    </section>`;
+
+  document.querySelectorAll("[data-settings-tab]").forEach(button=>{
+    button.onclick=()=>{
+      overviewSettingsTab=button.dataset.settingsTab;
+      renderSettings();
+    };
+  });
+  document.querySelectorAll("[data-feature-toggle]").forEach(button=>{
+    button.onclick=async ()=>{
+      const featureId=button.dataset.featureToggle;
+      const enabled=button.dataset.enabled!=="true";
+      await fetch(`/api/features/${encodeURIComponent(featureId)}`,{
+        method:"PUT",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({enabled})
+      });
+      await renderSettings();
+    };
+  });
+  const rendererSelect=document.getElementById("settingsOverviewRenderer");
+  if(rendererSelect){
+    rendererSelect.onchange=async event=>{
+      const response=await fetch("/api/overview/renderer",{
+        method:"PUT",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({renderer:event.target.value})
+      });
+      overviewCache=await response.json();
+      await renderSettings();
+    };
+  }
+}
+
+function settingsFeaturesHtml(features){
+  return `
+    <h2>Features</h2>
+    <p class="overview-muted">Desactivar conserva credencials i configuració, oculta tabs/Zones i evita polling exclusiu quan sigui possible.</p>
+    <div class="settings-list">
+      ${Object.values(features).filter(feature=>feature.id!=="overview").map(feature=>`
+        <div class="settings-row">
+          <div>
+            <strong>${esc(feature.label)}</strong>
+            <span>${esc(overviewStatusLabel(feature.technical_state))}</span>
+          </div>
+          <button class="toggle-btn ${feature.enabled?"on":""}"
+                  data-feature-toggle="${esc(feature.id)}"
+                  data-enabled="${feature.enabled}"
+                  ${feature.optional?"":"disabled"}>
+            ${feature.enabled?"Activada":"Desactivada"}
+          </button>
+        </div>
+      `).join("")}
+    </div>`;
+}
+
+function settingsIntegrationsHtml(providers){
+  return `
+    <h2>Integrations</h2>
+    <p class="overview-muted">Estat tècnic dels providers; no es simula cap configuració encara no implementada.</p>
+    <div class="settings-list">
+      ${Object.entries(providers).map(([id,status])=>`
+        <div class="settings-row">
+          <div>
+            <strong>${esc(id)}</strong>
+            <span>${esc(status.reason||status.error||"")}</span>
+          </div>
+          ${overviewBadge(status.status)}
+        </div>
+      `).join("")}
+    </div>`;
+}
+
+function settingsOverviewHtml(overview){
+  return `
+    <h2>Overview</h2>
+    <p class="overview-muted">El renderer canvia només la representació. Zones, connexions i layout continuen sent el mateix model.</p>
+    <div class="settings-list">
+      <div class="settings-row">
+        <div><strong>Estil de connexió</strong><span>${esc(overview.renderer)}</span></div>
+        <select id="settingsOverviewRenderer">
+          <option value="physical" ${overview.renderer==="physical"?"selected":""}>Physical</option>
+          <option value="magnetic" ${overview.renderer==="magnetic"?"selected":""}>Magnetic</option>
+          <option value="technical" ${overview.renderer==="technical"?"selected":""}>Technical</option>
+        </select>
+      </div>
+      <div class="settings-row">
+        <div><strong>Zones visibles</strong><span>${overview.zones.filter(zone=>zone.visible!==false).length}</span></div>
+        <span>${overview.connections.length} connexions</span>
+      </div>
+    </div>`;
 }
 
 function featureState(title,message,detail=""){
@@ -8904,6 +9509,7 @@ async function render(){
 
     onboardingActive=false;
     document.body.classList.remove("setup-active");
+    await loadFeatureState();
 
     if(currentPage==="containers"){
       await loadContainers();
@@ -8918,11 +9524,13 @@ async function render(){
     }else if(currentPage==="proxy"){
       await loadProxy();
     }else if(currentPage==="overview"){
-      placeholder("Overview","Estat global de la infraestructura");
+      await loadOverview();
     }else if(currentPage==="disks"){
       await loadDisks();
     }else if(currentPage==="projects"){
       placeholder("Projectes","Vista funcional d'aplicacions i infraestructura");
+    }else if(currentPage==="settings"){
+      await renderSettings();
     }
     document.getElementById("globalStatus").textContent="Connectat";
   }catch(e){
@@ -8950,6 +9558,13 @@ document.querySelectorAll("nav button").forEach(button=>{
 
     render();
   });
+});
+
+document.getElementById("settingsButton")?.addEventListener("click",()=>{
+  currentPage="settings";
+  document.querySelectorAll("nav button")
+    .forEach(x=>x.classList.remove("active"));
+  render();
 });
 
 render();

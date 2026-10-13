@@ -11,10 +11,21 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from dotenv import load_dotenv
 import app.site_config as site_config_store
+import app.feature_config as feature_config_store
+import app.overview_config as overview_config_store
 from app.credential_store import (
     delete_credential,
     restore_credential_snapshot,
     snapshot_credential,
+)
+from app.feature_config import (
+    FEATURE_DEFINITIONS,
+    merge_feature_states,
+)
+from app.overview_config import (
+    OverviewConfig,
+    VALID_RENDERERS,
+    layout_overview,
 )
 from app.proxmox_provider import (
     PROXMOX_CREDENTIAL_REF,
@@ -224,7 +235,7 @@ def provider_statuses():
     }
 
 
-def feature_statuses():
+def technical_feature_statuses():
     providers = provider_statuses()
     proxmox = providers["proxmox"]
     docker = providers["docker"]
@@ -239,6 +250,12 @@ def feature_statuses():
             available=proxmox["available"],
             status=proxmox["status"],
             provider="proxmox",
+        ),
+        "apps": provider_state(
+            configured=docker["configured"],
+            available=docker["available"],
+            status=docker["status"],
+            provider="docker",
         ),
         "installed_apps": provider_state(
             configured=docker["configured"],
@@ -259,6 +276,19 @@ def feature_statuses():
             status=npm["status"],
             provider="npm",
         ),
+        "disks": {
+            "status": (
+                "available" if proxmox["available"] or truenas["available"]
+                else "unavailable" if proxmox["configured"] or truenas["configured"]
+                else "not_configured"
+            ),
+            "available": proxmox["available"] or truenas["available"],
+            "configured": proxmox["configured"] or truenas["configured"],
+            "providers": {
+                "proxmox": proxmox,
+                "truenas": truenas,
+            },
+        },
         "storage": {
             "status": (
                 "available" if proxmox["available"] or truenas["available"]
@@ -280,6 +310,173 @@ def feature_statuses():
         ),
         "projects": provider_state(configured=True, available=False, status="unsupported"),
     }
+
+
+def feature_statuses():
+    technical = technical_feature_statuses()
+    merged = merge_feature_states(
+        technical,
+        feature_config_store.FEATURE_CONFIG,
+    )
+    for compatibility_key in (
+        "installed_apps",
+        "discover",
+        "install_placement",
+        "storage",
+    ):
+        if compatibility_key in technical:
+            merged[compatibility_key] = technical[compatibility_key]
+    return merged
+
+
+def overview_metrics():
+    resources = state.get("resources") or []
+    running = [
+        item for item in resources
+        if item.get("status") == "running"
+    ]
+    cpu_values = [
+        float(item.get("cpu") or 0)
+        for item in resources
+        if item.get("cpu") is not None
+    ]
+    memory_used = sum(int(item.get("mem") or 0) for item in resources)
+    memory_total = sum(int(item.get("maxmem") or 0) for item in resources)
+
+    apps = state.get("apps") or []
+    hosts = list((state.get("hosts") or {}).values())
+
+    return {
+        "containers": {
+            "resources": len(resources),
+            "running": len(running),
+            "vms": sum(1 for item in resources if item.get("type") == "qemu"),
+            "lxcs": sum(1 for item in resources if item.get("type") == "lxc"),
+            "cpu": sum(cpu_values) / len(cpu_values) if cpu_values else None,
+            "memory_used": memory_used,
+            "memory_total": memory_total,
+        },
+        "apps": {
+            "installed": len(apps),
+            "running": sum(1 for item in apps if item.get("status") == "running"),
+            "hosts": len(hosts),
+            "online_hosts": sum(1 for host in hosts if host.get("online")),
+        },
+        "disks": {
+            "source": "proxmox",
+            "note": "Storage enrichment depends on optional providers.",
+        },
+    }
+
+
+def overview_payload():
+    config = overview_config_store.OVERVIEW_CONFIG
+    features = feature_statuses()
+    try:
+        layout = layout_overview(config)
+        layout_status = "valid"
+        layout_error = None
+    except Exception as exc:
+        fallback = overview_config_store.default_overview_config()
+        layout = layout_overview(fallback)
+        config = fallback
+        layout_status = "fallback"
+        layout_error = str(exc)
+
+    zones = []
+    for zone in config.zones:
+        feature = features.get(zone.feature_id) or {}
+        zones.append({
+            **zone.to_dict(),
+            "label": FEATURE_DEFINITIONS[zone.feature_id]["label"],
+            "feature": feature,
+            "layout": layout["grid"].get(zone.id),
+            "widgets": overview_zone_widgets(zone.feature_id, feature),
+        })
+
+    visible_feature_ids = {
+        zone.feature_id
+        for zone in config.zones
+        if zone.visible
+    }
+
+    library = [
+        {
+            "feature_id": feature_id,
+            "label": definition["label"],
+            "state": features[feature_id],
+            "default_zone": {
+                "id": f"zone-{feature_id}",
+                "type": "feature",
+                "feature_id": feature_id,
+                "section_id": "main",
+                "size": "medium",
+                "visible": True,
+                "config": {},
+            },
+        }
+        for feature_id, definition in FEATURE_DEFINITIONS.items()
+        if feature_id not in {"overview", "containers", "disks", "projects"}
+        and feature_id not in visible_feature_ids
+        and features[feature_id]["enabled"]
+    ]
+
+    return {
+        "ok": True,
+        "schema_version": config.schema_version,
+        "status": overview_config_store.OVERVIEW_CONFIG_LOAD_RESULT.status,
+        "error": overview_config_store.OVERVIEW_CONFIG_LOAD_RESULT.error,
+        "renderer": config.renderer,
+        "sections": [section.to_dict() for section in config.sections],
+        "zones": zones,
+        "connections": [
+            connection.to_dict()
+            for connection in config.connections
+        ],
+        "layout": layout,
+        "layout_status": layout_status,
+        "layout_error": layout_error,
+        "feature_states": features,
+        "available_zones": library,
+        "metrics": overview_metrics(),
+    }
+
+
+def overview_zone_widgets(feature_id, feature):
+    status = feature.get("technical_state") or feature.get("status")
+    metrics = overview_metrics()
+
+    if feature_id == "containers":
+        data = metrics["containers"]
+        return [
+            {"id": "resources", "label": "Recursos", "value": data["resources"]},
+            {"id": "running", "label": "Running", "value": data["running"]},
+            {"id": "cpu", "label": "CPU", "value": data["cpu"]},
+            {
+                "id": "memory",
+                "label": "RAM",
+                "value": data["memory_used"],
+                "total": data["memory_total"],
+            },
+        ]
+
+    if feature_id == "disks":
+        return [
+            {"id": "state", "label": "Estat", "value": status},
+            {"id": "source", "label": "Font", "value": "Proxmox"},
+        ]
+
+    if feature_id == "apps":
+        data = metrics["apps"]
+        return [
+            {"id": "installed", "label": "Apps", "value": data["installed"]},
+            {"id": "running", "label": "Running", "value": data["running"]},
+            {"id": "hosts", "label": "Hosts", "value": data["hosts"]},
+        ]
+
+    return [
+        {"id": "state", "label": "Estat", "value": status},
+    ]
 
 
 def unavailable_response(feature, status, message, **extra):
@@ -965,6 +1162,17 @@ async def health():
             "error": site_config_store.SITE_CONFIG_LOAD_RESULT.error,
             "hosts": len(site_config_store.SITE_CONFIG.hosts),
         },
+        "feature_config": {
+            "status": feature_config_store.FEATURE_CONFIG_LOAD_RESULT.status,
+            "path": feature_config_store.FEATURE_CONFIG_LOAD_RESULT.path,
+            "error": feature_config_store.FEATURE_CONFIG_LOAD_RESULT.error,
+        },
+        "overview_config": {
+            "status": overview_config_store.OVERVIEW_CONFIG_LOAD_RESULT.status,
+            "path": overview_config_store.OVERVIEW_CONFIG_LOAD_RESULT.path,
+            "error": overview_config_store.OVERVIEW_CONFIG_LOAD_RESULT.error,
+            "renderer": overview_config_store.OVERVIEW_CONFIG.renderer,
+        },
         "pve": {
             "configured": proxmox_configured(),
             "online": proxmox_status()["available"],
@@ -973,6 +1181,90 @@ async def health():
             "status": proxmox_status()["status"],
         }
     }
+
+
+@app.get("/api/features")
+async def features():
+    return {
+        "ok": True,
+        "schema_version": feature_config_store.FEATURE_CONFIG.schema_version,
+        "status": feature_config_store.FEATURE_CONFIG_LOAD_RESULT.status,
+        "features": feature_statuses(),
+    }
+
+
+@app.put("/api/features/{feature_id}")
+async def set_feature_enabled(feature_id: str, request: Request):
+    body = await request.json()
+    try:
+        updated = feature_config_store.FEATURE_CONFIG.with_enabled(
+            feature_id,
+            bool(body.get("enabled")),
+        )
+        path = feature_config_store.save_feature_config(updated)
+        feature_config_store.activate_feature_config(updated, path=path)
+    except Exception as exc:
+        return {
+            "ok": False,
+            "error": str(exc),
+        }
+
+    return {
+        "ok": True,
+        "feature": feature_statuses().get(feature_id),
+        "features": feature_statuses(),
+    }
+
+
+@app.get("/api/overview")
+async def overview():
+    return overview_payload()
+
+
+def _overview_config_from_payload(body):
+    payload = {
+        "schema_version": body.get("schema_version", 1),
+        "renderer": body.get("renderer")
+            or overview_config_store.OVERVIEW_CONFIG.renderer,
+        "sections": body.get("sections")
+            or [
+                section.to_dict()
+                for section in overview_config_store.OVERVIEW_CONFIG.sections
+            ],
+        "zones": body.get("zones") or [],
+        "connections": body.get("connections") or [],
+    }
+    return OverviewConfig.from_dict(payload)
+
+
+@app.put("/api/overview")
+async def save_overview(request: Request):
+    body = await request.json()
+    try:
+        config = _overview_config_from_payload(body)
+        layout_overview(config)
+        path = overview_config_store.save_overview_config(config)
+        overview_config_store.activate_overview_config(config, path=path)
+    except Exception as exc:
+        return {
+            "ok": False,
+            "error": str(exc),
+        }
+
+    return overview_payload()
+
+
+@app.put("/api/overview/renderer")
+async def save_overview_renderer(request: Request):
+    body = await request.json()
+    renderer = str(body.get("renderer") or "").strip()
+    if renderer not in VALID_RENDERERS:
+        return {"ok": False, "error": "Invalid overview renderer."}
+
+    config = overview_config_store.OVERVIEW_CONFIG.with_renderer(renderer)
+    path = overview_config_store.save_overview_config(config)
+    overview_config_store.activate_overview_config(config, path=path)
+    return overview_payload()
 
 
 @app.get("/api/setup/status")

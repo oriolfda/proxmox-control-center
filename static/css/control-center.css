@@ -4475,15 +4475,21 @@ body:has(nav button[data-page="network"].active) .network-controls{
 }
 
 .overview-zone.drag-source{
-  opacity:.38;
+  visibility:hidden;
 }
 
-.overview-drag-ghost{
+.overview-drag-group{
   position:fixed;
   z-index:10000;
   left:0;
   top:0;
   pointer-events:none;
+}
+
+.overview-drag-ghost{
+  position:absolute;
+  left:0;
+  top:0;
   opacity:.92;
   transform:rotate(.2deg);
   box-shadow:0 26px 58px rgba(0,0,0,.42),0 0 0 1px rgba(96,165,250,.32);

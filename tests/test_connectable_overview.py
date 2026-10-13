@@ -516,9 +516,14 @@ print(json.dumps({{
         self.assertIn('data-page="overview" class="active"', html)
         self.assertIn("function overviewVisibleLayout", js)
         self.assertIn("function overviewCandidateRect", js)
+        self.assertIn("function overviewConnectedComponent", js)
+        self.assertIn("function overviewEdgeProximity", js)
+        self.assertIn("function overviewCandidateGroupRects", js)
         self.assertIn("function cancelOverviewDrag", js)
+        self.assertIn("overview-drag-group", css)
         self.assertIn("overview-drag-ghost", css)
         self.assertIn("overview-snap.visible", css)
+        self.assertIn("visibility:hidden", css)
         self.assertIn("--px:", js)
         self.assertIn("left:var(--px)", css)
         self.assertNotIn("(var(--x) + 4)", css)
@@ -608,9 +613,74 @@ process.stdout.write(JSON.stringify(zones.map(zone => {{
 
         self.assertIn("overviewShowSnapPreview", pointermove)
         self.assertIn("overviewMoveGhost", pointermove)
+        self.assertIn("overviewEvaluateSnap", pointermove)
         self.assertNotIn("saveOverviewModel", pointermove)
         self.assertIn("persistOverviewDrop", pointerup)
         self.assertIn("Escape", js)
+
+    def test_drag_uses_component_and_preserves_state_until_valid_drop(self):
+        js = (ROOT / "static" / "js" / "control-center.js").read_text(
+            encoding="utf-8"
+        )
+        persist = re.search(
+            r"async function persistOverviewDrop\(drag\)\{.*?\n\}",
+            js,
+            re.S,
+        ).group(0)
+        cancel = re.search(
+            r"function cancelOverviewDrag\(\)\{.*?\n\}",
+            js,
+            re.S,
+        ).group(0)
+
+        self.assertIn("componentIds", persist)
+        self.assertIn("component.has(connection.zone_a)===component.has(connection.zone_b)", js)
+        self.assertIn("overviewConnectedComponent", js)
+        self.assertIn("overviewCandidateGroupRects", js)
+        self.assertIn("overviewGroupCollides", js)
+        self.assertIn("overviewInternalPortUsed", js)
+        self.assertIn("classList.remove(\"drag-source\")", cancel)
+        self.assertNotIn("saveOverviewModel", cancel)
+
+    def test_edge_proximity_activates_and_clears_outside_threshold(self):
+        js = (ROOT / "static" / "js" / "control-center.js").read_text(
+            encoding="utf-8"
+        )
+        rect_gap = re.search(
+            r"function overviewRectGap\(a1,a2,b1,b2\)\{.*?\n\}",
+            js,
+            re.S,
+        ).group(0)
+        edge_proximity = re.search(
+            r"function overviewEdgeProximity\(dragRect,targetRect,side\)\{.*?\n\}",
+            js,
+            re.S,
+        ).group(0)
+        script = f"""
+{rect_gap}
+{edge_proximity}
+const target = {{x:300,y:100,w:200,h:120}};
+const near = {{x:506,y:112,w:180,h:110}};
+const far = {{x:760,y:112,w:180,h:110}};
+const above = {{x:310,y:-54,w:180,h:110}};
+process.stdout.write(JSON.stringify({{
+  rightNear: overviewEdgeProximity(near,target,"right") !== null,
+  rightFar: overviewEdgeProximity(far,target,"right") === null,
+  topNear: overviewEdgeProximity(above,target,"top") !== null
+}}));
+"""
+        result = subprocess.run(
+            ["node", "-e", script],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        self.assertTrue(data["rightNear"])
+        self.assertTrue(data["rightFar"])
+        self.assertTrue(data["topNear"])
 
 
 if __name__ == "__main__":

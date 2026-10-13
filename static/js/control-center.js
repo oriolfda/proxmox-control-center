@@ -7773,12 +7773,13 @@ function overviewCandidateRect(targetZone,targetSide,draggedSize){
   return {x:target.x+offsetX,y:target.y-size.h,w:size.w,h:size.h};
 }
 
-function overviewConnectionPorts(connections,ignoredZoneId){
+function overviewConnectionPorts(connections,ignoredZoneIds=[]){
+  const ignored=new Set(Array.isArray(ignoredZoneIds)?ignoredZoneIds:[ignoredZoneIds]);
   const ports=new Set();
   (connections||[]).forEach(connection=>{
     if(
-      ignoredZoneId
-      && (connection.zone_a===ignoredZoneId || connection.zone_b===ignoredZoneId)
+      ignored.size
+      && (ignored.has(connection.zone_a) || ignored.has(connection.zone_b))
     )return;
     ports.add(`${connection.zone_a}:${connection.side_a}`);
     ports.add(`${connection.zone_b}:${connection.side_b}`);
@@ -7786,9 +7787,10 @@ function overviewConnectionPorts(connections,ignoredZoneId){
   return ports;
 }
 
-function overviewCanPlaceRect(rect,zoneId){
+function overviewCanPlaceRect(rect,zoneIds=[]){
+  const ignored=new Set(Array.isArray(zoneIds)?zoneIds:[zoneIds]);
   return !(overviewCache?.zones||[]).some(zone=>{
-    if(zone.visible===false || zone.id===zoneId || !zone.layout)return false;
+    if(zone.visible===false || ignored.has(zone.id) || !zone.layout)return false;
     return overviewRectsOverlap(rect,overviewLogicalRect(zone));
   });
 }
@@ -7830,17 +7832,146 @@ function overviewZoneDraft(id,fromLibrary){
   };
 }
 
+function overviewConnectedComponent(zoneId){
+  const seen=new Set([zoneId]);
+  const stack=[zoneId];
+  while(stack.length){
+    const current=stack.pop();
+    (overviewCache?.connections||[]).forEach(connection=>{
+      const next = connection.zone_a===current
+        ? connection.zone_b
+        : connection.zone_b===current
+          ? connection.zone_a
+          : null;
+      if(next && !seen.has(next)){
+        seen.add(next);
+        stack.push(next);
+      }
+    });
+  }
+  return [...seen];
+}
+
+function overviewBounds(rects){
+  const left=Math.min(...rects.map(rect=>rect.x));
+  const top=Math.min(...rects.map(rect=>rect.y));
+  const right=Math.max(...rects.map(rect=>rect.x+rect.w));
+  const bottom=Math.max(...rects.map(rect=>rect.y+rect.h));
+  return {x:left,y:top,w:right-left,h:bottom-top};
+}
+
+function overviewRectGap(a1,a2,b1,b2){
+  if(a2 < b1)return b1-a2;
+  if(b2 < a1)return a1-b2;
+  return 0;
+}
+
+function overviewShiftRect(rect,dx,dy){
+  return {x:rect.x+dx,y:rect.y+dy,w:rect.w,h:rect.h};
+}
+
+function overviewClientRect(rect){
+  return {x:rect.left,y:rect.top,w:rect.width,h:rect.height};
+}
+
+function overviewDragClientRects(){
+  if(!overviewDrag)return [];
+  const dx=(overviewDrag.currentX ?? overviewDrag.startX)-overviewDrag.startX;
+  const dy=(overviewDrag.currentY ?? overviewDrag.startY)-overviewDrag.startY;
+  return overviewDrag.items.map(item=>({
+    ...item,
+    clientRect:overviewShiftRect(item.clientRect,dx,dy),
+    logicalRect:overviewShiftRect(item.logicalRect,0,0)
+  }));
+}
+
+function overviewCandidateGroupRects(drag,target){
+  const targetZone=overviewCache?.zones?.find(zone=>zone.id===target.zone);
+  const sourceItem=drag.items.find(item=>item.id===drag.id);
+  if(!targetZone || !sourceItem)return null;
+  const sourceSize={w:sourceItem.logicalRect.w,h:sourceItem.logicalRect.h};
+  const sourceCandidate=overviewCandidateRect(
+    targetZone,
+    target.side,
+    sourceSize,
+  );
+  const dx=sourceCandidate.x-sourceItem.logicalRect.x;
+  const dy=sourceCandidate.y-sourceItem.logicalRect.y;
+  return drag.items.map(item=>({
+    ...item,
+    candidate:overviewShiftRect(item.logicalRect,dx,dy)
+  }));
+}
+
+function overviewGroupCollides(candidateItems,componentIds){
+  return candidateItems.some(item=>
+    !overviewCanPlaceRect(item.candidate,componentIds)
+  );
+}
+
+function overviewInternalPortUsed(zoneId,side,componentIds){
+  const component=new Set(componentIds);
+  return (overviewCache?.connections||[]).some(connection=>{
+    const internal=component.has(connection.zone_a)
+      && component.has(connection.zone_b);
+    if(!internal)return false;
+    return (connection.zone_a===zoneId && connection.side_a===side)
+      || (connection.zone_b===zoneId && connection.side_b===side);
+  });
+}
+
 function overviewCreateGhost(event,drag){
   const source=event.currentTarget;
-  const rect=source.getBoundingClientRect();
   const draft=overviewZoneDraft(drag.id,drag.fromLibrary);
-  const size=overviewSizeUnits(draft?.size);
-  const ghost=document.createElement("div");
-  ghost.className=`overview-zone overview-drag-ghost ${esc(draft?.size||"medium")}`;
-  ghost.dataset.dragGhost="true";
+  if(!draft)return;
 
-  if(drag.fromLibrary){
-    ghost.innerHTML=`
+  const componentIds=drag.fromLibrary
+    ? [draft.id]
+    : overviewConnectedComponent(draft.id);
+  drag.componentIds=componentIds;
+  drag.items=componentIds.map(id=>{
+    const zone=drag.fromLibrary ? draft : overviewCache.zones.find(item=>item.id===id);
+    const sourceEl=drag.fromLibrary
+      ? source
+      : document.querySelector(`[data-zone="${CSS.escape(id)}"]`);
+    const clientRect=overviewClientRect(sourceEl.getBoundingClientRect());
+    const logicalRect=drag.fromLibrary
+      ? {x:0,y:0,...overviewSizeUnits(zone.size)}
+      : overviewLogicalRect(zone);
+    return {id,zone,sourceEl,clientRect,logicalRect};
+  });
+
+  const sourceItem=drag.items.find(item=>item.id===draft.id) || drag.items[0];
+  drag.startX=event.clientX;
+  drag.startY=event.clientY;
+  drag.currentX=event.clientX;
+  drag.currentY=event.clientY;
+  drag.offsetX=event.clientX-sourceItem.clientRect.x;
+  drag.offsetY=event.clientY-sourceItem.clientRect.y;
+
+  const groupBounds=overviewBounds(drag.items.map(item=>item.clientRect));
+  drag.groupOrigin=groupBounds;
+  drag.selectedOrigin=sourceItem.clientRect;
+
+  const group=document.createElement("div");
+  group.className="overview-drag-group";
+  group.dataset.dragGhost="true";
+  group.style.left=`${groupBounds.x}px`;
+  group.style.top=`${groupBounds.y}px`;
+  group.style.width=`${groupBounds.w}px`;
+  group.style.height=`${groupBounds.h}px`;
+
+  drag.items.forEach(item=>{
+    const zone=item.zone;
+    const child=document.createElement("article");
+    child.className=`overview-zone overview-drag-ghost ${esc(zone.size||"medium")}`;
+    child.dataset.dragGhost="true";
+    child.dataset.ghostZone=item.id;
+    child.style.left=`${item.clientRect.x-groupBounds.x}px`;
+    child.style.top=`${item.clientRect.y-groupBounds.y}px`;
+    child.style.width=`${item.clientRect.w}px`;
+    child.style.minHeight=`${item.clientRect.h}px`;
+    child.innerHTML=drag.fromLibrary ? `
       <i class="zone-connector top" data-side="top"></i>
       <i class="zone-connector right" data-side="right"></i>
       <i class="zone-connector bottom" data-side="bottom"></i>
@@ -7854,34 +7985,32 @@ function overviewCreateGhost(event,drag){
       </header>
       <div class="overview-zone-body">
         <div class="overview-muted">Configuració pendent.</div>
-      </div>`;
-    ghost.style.width=`${size.w*OVERVIEW_VIEWPORT.unitX-OVERVIEW_VIEWPORT.gap}px`;
-    ghost.style.minHeight=`${size.h*OVERVIEW_VIEWPORT.unitY-OVERVIEW_VIEWPORT.gap}px`;
-    drag.offsetX=24;
-    drag.offsetY=24;
-  }else{
-    ghost.innerHTML=source.innerHTML;
-    ghost.style.width=`${rect.width}px`;
-    ghost.style.minHeight=`${rect.height}px`;
-    drag.offsetX=event.clientX-rect.left;
-    drag.offsetY=event.clientY-rect.top;
-    source.classList.add("drag-source");
-  }
+      </div>`
+      : item.sourceEl.innerHTML;
+    group.appendChild(child);
+    item.sourceEl?.classList.add("drag-source");
+  });
 
-  document.body.appendChild(ghost);
-  drag.ghost=ghost;
+  document.body.appendChild(group);
+  drag.ghost=group;
   overviewMoveGhost(event.clientX,event.clientY);
 }
 
 function overviewMoveGhost(clientX,clientY){
   if(!overviewDrag?.ghost)return;
-  overviewDrag.ghost.style.left=`${clientX-overviewDrag.offsetX}px`;
-  overviewDrag.ghost.style.top=`${clientY-overviewDrag.offsetY}px`;
+  overviewDrag.currentX=clientX;
+  overviewDrag.currentY=clientY;
+  const left=clientX-overviewDrag.offsetX
+    -(overviewDrag.selectedOrigin.x-overviewDrag.groupOrigin.x);
+  const top=clientY-overviewDrag.offsetY
+    -(overviewDrag.selectedOrigin.y-overviewDrag.groupOrigin.y);
+  overviewDrag.ghost.style.left=`${left}px`;
+  overviewDrag.ghost.style.top=`${top}px`;
 }
 
 function overviewClearDragVisuals(){
   document.querySelectorAll(".overview-zone")
-    .forEach(zone=>zone.classList.remove("snap-target","drag-source"));
+    .forEach(zone=>zone.classList.remove("snap-target"));
   document.querySelectorAll(".zone-connector")
     .forEach(connector=>connector.classList.remove("hot","source-hot"));
   const snap=document.getElementById("overviewSnap");
@@ -7892,10 +8021,11 @@ function overviewClearDragVisuals(){
   }
 }
 
-function overviewShowSnapPreview(target,rect,valid){
+function overviewShowSnapPreview(target,candidateItems,valid){
   const snap=document.getElementById("overviewSnap");
   if(!snap)return;
-  const viewport=overviewViewportForRect(rect);
+  const bounds=overviewBounds(candidateItems.map(item=>item.candidate));
+  const viewport=overviewViewportForRect(bounds);
   snap.className=`overview-snap visible ${valid?"":"invalid"}`;
   snap.style.left=`${viewport.px}px`;
   snap.style.top=`${viewport.py}px`;
@@ -7907,42 +8037,85 @@ function overviewShowSnapPreview(target,rect,valid){
   el?.classList.add("snap-target");
   el?.querySelector(`.zone-connector.${target.side}`)?.classList.add("hot");
   overviewDrag?.ghost
-    ?.querySelector(`.zone-connector.${oppositeOverviewSide(target.side)}`)
+    ?.querySelector(`[data-ghost-zone="${CSS.escape(overviewDrag.id)}"] .zone-connector.${target.sourceSide}`)
     ?.classList.add("source-hot");
 }
 
-function overviewEvaluateSnap(clientX,clientY){
-  const draft=overviewZoneDraft(overviewDrag.id,overviewDrag.fromLibrary);
-  if(!draft)return null;
-
-  const target=overviewClosestConnector(
-    clientX,
-    clientY,
-    overviewDrag.fromLibrary ? null : draft.id,
+function overviewEdgeProximity(dragRect,targetRect,side){
+  const threshold=Math.max(
+    132,
+    Math.min(220,Math.max(dragRect.w,dragRect.h,targetRect.w,targetRect.h)*0.7),
   );
-  if(!target)return null;
+  let edgeDistance=0;
+  let orthogonalGap=0;
+  if(side==="right"){
+    edgeDistance=Math.abs(dragRect.x-(targetRect.x+targetRect.w));
+    orthogonalGap=overviewRectGap(
+      dragRect.y,dragRect.y+dragRect.h,targetRect.y,targetRect.y+targetRect.h,
+    );
+  }else if(side==="left"){
+    edgeDistance=Math.abs((dragRect.x+dragRect.w)-targetRect.x);
+    orthogonalGap=overviewRectGap(
+      dragRect.y,dragRect.y+dragRect.h,targetRect.y,targetRect.y+targetRect.h,
+    );
+  }else if(side==="bottom"){
+    edgeDistance=Math.abs(dragRect.y-(targetRect.y+targetRect.h));
+    orthogonalGap=overviewRectGap(
+      dragRect.x,dragRect.x+dragRect.w,targetRect.x,targetRect.x+targetRect.w,
+    );
+  }else{
+    edgeDistance=Math.abs((dragRect.y+dragRect.h)-targetRect.y);
+    orthogonalGap=overviewRectGap(
+      dragRect.x,dragRect.x+dragRect.w,targetRect.x,targetRect.x+targetRect.w,
+    );
+  }
+  const score=edgeDistance+orthogonalGap*0.45;
+  return score<=threshold ? score : null;
+}
 
-  const targetZone=overviewCache?.zones?.find(zone=>zone.id===target.zone);
-  if(!targetZone)return null;
+function overviewEvaluateSnap(){
+  if(!overviewDrag?.items?.length)return null;
+  const componentIds=overviewDrag.componentIds||[];
+  const component=new Set(componentIds);
+  const dragged=overviewDragClientRects();
+  let best=null;
 
-  const zoneId=draft.id;
-  const ports=overviewConnectionPorts(
-    overviewCache?.connections,
-    overviewDrag.fromLibrary ? null : zoneId,
-  );
-  if(ports.has(`${target.zone}:${target.side}`))return null;
+  (overviewCache?.zones||[]).forEach(targetZone=>{
+    if(targetZone.visible===false || component.has(targetZone.id) || !targetZone.layout)return;
+    const targetEl=document.querySelector(`[data-zone="${CSS.escape(targetZone.id)}"]`);
+    if(!targetEl)return;
+    const targetRect=overviewClientRect(targetEl.getBoundingClientRect());
+    dragged.forEach(item=>{
+      ["right","left","bottom","top"].forEach(side=>{
+        const score=overviewEdgeProximity(item.clientRect,targetRect,side);
+        if(score===null)return;
+        if(!best || score<best.distance){
+          best={
+            zone:targetZone.id,
+            side,
+            sourceZone:item.id,
+            sourceSide:oppositeOverviewSide(side),
+            distance:score
+          };
+        }
+      });
+    });
+  });
 
-  const rect=overviewCandidateRect(
-    targetZone,
-    target.side,
-    overviewSizeUnits(draft.size),
-  );
-  const valid=overviewCanPlaceRect(rect,zoneId);
+  if(!best)return null;
+
+  const ports=overviewConnectionPorts(overviewCache?.connections,componentIds);
+  if(ports.has(`${best.zone}:${best.side}`))return null;
+  if(overviewInternalPortUsed(best.sourceZone,best.sourceSide,componentIds))
+    return null;
+
+  const candidateItems=overviewCandidateGroupRects(overviewDrag,best);
+  if(!candidateItems)return null;
+  const valid=!overviewGroupCollides(candidateItems,componentIds);
 
   return {
-    ...target,
-    sourceSide:oppositeOverviewSide(target.side),
-    candidate:rect,
+    ...best,
+    candidateItems,
     valid
   };
 }
@@ -7975,6 +8148,8 @@ async function persistOverviewDrop(drag){
   if(!drag?.target?.valid)return;
   const model=overviewModelFromDom();
   let zoneId=drag.id;
+  const componentIds=drag.componentIds||[zoneId];
+  const component=new Set(componentIds);
 
   if(drag.fromLibrary){
     zoneId=`zone-${drag.id}`;
@@ -7992,13 +8167,12 @@ async function persistOverviewDrop(drag){
   }
 
   model.connections=model.connections.filter(connection=>
-    connection.zone_a!==zoneId
-    && connection.zone_b!==zoneId
+    component.has(connection.zone_a)===component.has(connection.zone_b)
   );
   model.connections.push({
     zone_a:drag.target.zone,
     side_a:drag.target.side,
-    zone_b:zoneId,
+    zone_b:drag.target.sourceZone||zoneId,
     side_b:drag.target.sourceSide,
     anchor:0
   });
@@ -8027,16 +8201,18 @@ window.addEventListener("pointermove",event=>{
   if(!overviewDrag || !overviewCustomize)return;
   overviewMoveGhost(event.clientX,event.clientY);
   overviewClearDragVisuals();
-  const target=overviewEvaluateSnap(event.clientX,event.clientY);
+  const target=overviewEvaluateSnap();
   overviewDrag.target=target;
   if(target){
-    overviewShowSnapPreview(target,target.candidate,target.valid);
+    overviewShowSnapPreview(target,target.candidateItems,target.valid);
   }
 });
 
 function cancelOverviewDrag(){
   if(!overviewDrag)return;
   overviewDrag.ghost?.remove();
+  document.querySelectorAll(".overview-zone")
+    .forEach(zone=>zone.classList.remove("drag-source"));
   overviewDrag=null;
   document.body.classList.remove("overview-dragging");
   overviewClearDragVisuals();

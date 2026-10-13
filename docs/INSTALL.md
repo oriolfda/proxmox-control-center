@@ -1,0 +1,152 @@
+# Proxmox Control Center installation
+
+This guide installs Proxmox Control Center itself. It does not install apps from
+Discover and it does not prepare Docker app hosts.
+
+## Prerequisites
+
+- Linux host.
+- Docker Engine installed and usable by the current user.
+- Docker Compose v2 (`docker compose ...`).
+- At least 2 GiB of free disk space for the initial build and runtime.
+- One available TCP port for the web UI.
+- Supported CPU architecture: `amd64`/`x86_64` or `arm64`/`aarch64`.
+
+The installer does not install Docker automatically and does not ask for Proxmox,
+TrueNAS, Nginx Proxy Manager, Docker host, CT ID, storage, SSH key or API token
+values. Those belong to the web onboarding and later provider setup flows.
+
+## Install
+
+From a fresh clone:
+
+```bash
+./install.sh
+```
+
+The installer runs preflight checks, creates local persistent directories,
+builds the two Docker images, starts the services with Docker Compose and waits
+until `/api/health` responds.
+
+The renderer sidecar keeps its locked-down runtime: read-only filesystem,
+`network_mode: none`, `cap_drop: ALL`, `no-new-privileges`, memory and PID
+limits, and only the shared Unix socket directory mounted from `data/renderer-run`.
+
+By default it uses port `8080` if available. To choose a port explicitly:
+
+```bash
+./install.sh --port 8090
+```
+
+For automation without prompts:
+
+```bash
+./install.sh --non-interactive
+```
+
+To run only preflight checks:
+
+```bash
+./install.sh --preflight-only
+```
+
+After a successful install, open the printed URL:
+
+```text
+http://<host>:<port>/
+```
+
+The next step is the initial Proxmox onboarding in the browser.
+
+## Port Persistence
+
+The selected port is written to `.env` as `PCC_PORT`. Docker Compose reads that
+file automatically:
+
+```text
+PCC_PORT=8080
+COMPOSE_PROJECT_NAME=proxmox-control-center
+```
+
+Re-running the installer preserves an existing `.env`.
+
+## Persistent Data
+
+Runtime data is stored under `./data`, separate from the source code:
+
+- `data/site/` for Site Configuration.
+- `data/secrets/` for provider credential store metadata/secrets.
+- `data/app-secrets/`, `data/app-config/`, `data/app-lifecycle/`,
+  `data/app-icons/` for application metadata managed by PCC.
+- `data/install-sessions/` and `data/update-sessions/`.
+- `data/network-speedtests.json` when network tests are used.
+- `data/renderer-run/` for the renderer Unix socket runtime directory.
+
+`docker compose down` and `docker compose up` do not remove this data. Code
+updates should not delete `./data`.
+
+## Start And Stop
+
+Stop containers while preserving data:
+
+```bash
+docker compose down
+```
+
+Start again:
+
+```bash
+docker compose up -d
+```
+
+Rebuild after updating code:
+
+```bash
+docker compose build
+docker compose up -d
+```
+
+Check health:
+
+```bash
+curl -fsS http://localhost:${PCC_PORT:-8080}/api/health
+```
+
+## Uninstall
+
+Remove containers but preserve data:
+
+```bash
+docker compose down
+```
+
+Remove containers and local images while preserving data:
+
+```bash
+docker compose down --rmi local
+```
+
+Completely remove the installation data only when you are certain you no longer
+need the SiteConfig or credential store:
+
+```bash
+docker compose down
+rm -rf data .env
+```
+
+That last command is destructive.
+
+## Troubleshooting
+
+- If Docker is not usable, add the current user to the Docker group or run from
+  an account that can use Docker.
+- If the selected port is occupied, re-run with `--port <free-port>`.
+- If health does not become OK, inspect logs:
+
+```bash
+docker compose logs --tail=200 control-center
+docker compose logs --tail=200 renderer
+```
+
+- If onboarding cannot connect to Proxmox, fix that in the browser setup flow;
+  do not place Proxmox secrets in `.env` or Compose.

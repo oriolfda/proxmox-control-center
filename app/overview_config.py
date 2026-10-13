@@ -452,24 +452,60 @@ def activate_overview_config(config, *, status="valid", path=None, error=None):
     return OVERVIEW_CONFIG_LOAD_RESULT
 
 
-def _adjacent_position(x, y, side):
-    if side == "right":
-        return x + 1, y
-    if side == "left":
-        return x - 1, y
-    if side == "bottom":
-        return x, y + 1
-    return x, y - 1
+def _zone_size(zone):
+    return SIZE_UNITS[zone.size]
+
+
+def _zone_rect(zone, position):
+    x, y = position
+    w, h = _zone_size(zone)
+    return {"x": x, "y": y, "w": w, "h": h}
+
+
+def _rects_overlap(left, right):
+    return (
+        left["x"] < right["x"] + right["w"]
+        and left["x"] + left["w"] > right["x"]
+        and left["y"] < right["y"] + right["h"]
+        and left["y"] + left["h"] > right["y"]
+    )
+
+
+def _centered_offset(anchor_size, placed_size):
+    return (anchor_size - placed_size) // 2
+
+
+def _adjacent_position(anchor_position, anchor_zone, anchor_side, placed_zone):
+    anchor_x, anchor_y = anchor_position
+    anchor_w, anchor_h = _zone_size(anchor_zone)
+    placed_w, placed_h = _zone_size(placed_zone)
+
+    if anchor_side == "right":
+        x = anchor_x + anchor_w
+        y = anchor_y + _centered_offset(anchor_h, placed_h)
+    elif anchor_side == "left":
+        x = anchor_x - placed_w
+        y = anchor_y + _centered_offset(anchor_h, placed_h)
+    elif anchor_side == "bottom":
+        x = anchor_x + _centered_offset(anchor_w, placed_w)
+        y = anchor_y + anchor_h
+    else:
+        x = anchor_x + _centered_offset(anchor_w, placed_w)
+        y = anchor_y - placed_h
+
+    return x, y
 
 
 def layout_overview(config):
     zones = {zone.id: zone for zone in config.zones if zone.visible}
     positions = {}
+    next_cluster_x = 0
 
     for zone in zones.values():
         if zone.id in positions:
             continue
-        positions[zone.id] = (0, 0)
+        before_cluster = set(positions)
+        positions[zone.id] = (next_cluster_x, 0)
         changed = True
         while changed:
             changed = False
@@ -478,24 +514,43 @@ def layout_overview(config):
                     continue
                 if connection.zone_a in positions and connection.zone_b not in positions:
                     positions[connection.zone_b] = _adjacent_position(
-                        *positions[connection.zone_a],
+                        positions[connection.zone_a],
+                        zones[connection.zone_a],
                         connection.side_a,
+                        zones[connection.zone_b],
                     )
                     changed = True
                 elif connection.zone_b in positions and connection.zone_a not in positions:
                     positions[connection.zone_a] = _adjacent_position(
-                        *positions[connection.zone_b],
+                        positions[connection.zone_b],
+                        zones[connection.zone_b],
                         connection.side_b,
+                        zones[connection.zone_a],
                     )
                     changed = True
 
-    seen = {}
-    for zone_id, pos in list(positions.items()):
-        if pos in seen:
-            raise ValueError(
-                f"Overview layout collision: {zone_id} and {seen[pos]}"
+        cluster_ids = set(positions) - before_cluster
+        if cluster_ids:
+            cluster_rects = [
+                _zone_rect(zones[zone_id], positions[zone_id])
+                for zone_id in cluster_ids
+            ]
+            next_cluster_x = max(
+                next_cluster_x,
+                max(rect["x"] + rect["w"] for rect in cluster_rects) + 1,
             )
-        seen[pos] = zone_id
+
+    rects = {
+        zone_id: _zone_rect(zones[zone_id], position)
+        for zone_id, position in positions.items()
+    }
+    zone_ids = list(rects)
+    for index, zone_id in enumerate(zone_ids):
+        for other_id in zone_ids[index + 1:]:
+            if _rects_overlap(rects[zone_id], rects[other_id]):
+                raise ValueError(
+                    f"Overview layout collision: {zone_id} and {other_id}"
+                )
 
     cluster_id_by_zone = {}
     cluster_index = 0

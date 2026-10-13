@@ -7,12 +7,218 @@ import tempfile
 import unittest
 from pathlib import Path
 
+_IMPORT_CONFIG_DIR = tempfile.mkdtemp(prefix="pcc-overview-import-")
+os.environ.setdefault("PCC_SITE_CONFIG_DIR", _IMPORT_CONFIG_DIR)
+os.environ.setdefault("PCC_FEATURE_CONFIG_DIR", _IMPORT_CONFIG_DIR)
+os.environ.setdefault("PCC_OVERVIEW_CONFIG_DIR", _IMPORT_CONFIG_DIR)
+os.environ.setdefault("PCC_CREDENTIAL_STORE_DIR", _IMPORT_CONFIG_DIR)
+
+from app.overview_config import (
+    OverviewConfig,
+    OverviewConnection,
+    OverviewSection,
+    OverviewZone,
+    layout_overview,
+)
+
 
 ROOT = Path(__file__).resolve().parents[1]
 SECRET = "DO_NOT_LEAK_CONNECTABLE_OVERVIEW_SECRET"
 
 
 class ConnectableOverviewTests(unittest.TestCase):
+    def _layout_for_connection(
+        self,
+        side_a,
+        side_b,
+        *,
+        target_size="medium",
+        placed_size="medium",
+    ):
+        config = OverviewConfig(
+            renderer="physical",
+            sections=(OverviewSection("main", "Overview", 0),),
+            zones=(
+                OverviewZone(
+                    id="zone-target",
+                    type="feature",
+                    feature_id="containers",
+                    section_id="main",
+                    size=target_size,
+                ),
+                OverviewZone(
+                    id="zone-placed",
+                    type="feature",
+                    feature_id="apps",
+                    section_id="main",
+                    size=placed_size,
+                ),
+            ),
+            connections=(
+                OverviewConnection(
+                    zone_a="zone-target",
+                    side_a=side_a,
+                    zone_b="zone-placed",
+                    side_b=side_b,
+                ),
+            ),
+        )
+        return layout_overview(config)["grid"]
+
+    def _rects_overlap(self, left, right):
+        return (
+            left["x"] < right["x"] + right["w"]
+            and left["x"] + left["w"] > right["x"]
+            and left["y"] < right["y"] + right["h"]
+            and left["y"] + left["h"] > right["y"]
+        )
+
+    def test_layout_places_right_snap_adjacent_to_target(self):
+        grid = self._layout_for_connection("right", "left")
+        self.assertEqual(grid["zone-target"]["x"], 0)
+        self.assertEqual(grid["zone-target"]["w"], 2)
+        self.assertEqual(grid["zone-placed"]["x"], 2)
+        self.assertEqual(grid["zone-placed"]["y"], 0)
+        self.assertFalse(
+            self._rects_overlap(grid["zone-target"], grid["zone-placed"])
+        )
+
+    def test_layout_places_left_top_and_bottom_snaps_adjacent_to_target(self):
+        left = self._layout_for_connection("left", "right")
+        self.assertEqual(left["zone-placed"]["x"], -2)
+        self.assertEqual(left["zone-placed"]["y"], 0)
+
+        top = self._layout_for_connection("top", "bottom")
+        self.assertEqual(top["zone-placed"]["x"], 0)
+        self.assertEqual(top["zone-placed"]["y"], -1)
+
+        bottom = self._layout_for_connection(
+            "bottom",
+            "top",
+            target_size="large",
+            placed_size="medium",
+        )
+        self.assertEqual(bottom["zone-target"]["h"], 2)
+        self.assertEqual(bottom["zone-placed"]["x"], 0)
+        self.assertEqual(bottom["zone-placed"]["y"], 2)
+        self.assertFalse(
+            self._rects_overlap(bottom["zone-target"], bottom["zone-placed"])
+        )
+
+    def test_layout_accounts_for_different_zone_sizes(self):
+        grid = self._layout_for_connection(
+            "right",
+            "left",
+            target_size="large",
+            placed_size="compact",
+        )
+        self.assertEqual(grid["zone-target"]["w"], 2)
+        self.assertEqual(grid["zone-target"]["h"], 2)
+        self.assertEqual(grid["zone-placed"]["x"], 2)
+        self.assertEqual(grid["zone-placed"]["y"], 0)
+        self.assertFalse(
+            self._rects_overlap(grid["zone-target"], grid["zone-placed"])
+        )
+
+    def test_layout_rejects_area_collisions(self):
+        config = OverviewConfig(
+            renderer="physical",
+            sections=(OverviewSection("main", "Overview", 0),),
+            zones=(
+                OverviewZone(
+                    id="zone-a",
+                    type="feature",
+                    feature_id="containers",
+                    section_id="main",
+                    size="large",
+                ),
+                OverviewZone(
+                    id="zone-b",
+                    type="feature",
+                    feature_id="apps",
+                    section_id="main",
+                    size="medium",
+                ),
+                OverviewZone(
+                    id="zone-c",
+                    type="feature",
+                    feature_id="disks",
+                    section_id="main",
+                    size="medium",
+                ),
+                OverviewZone(
+                    id="zone-d",
+                    type="feature",
+                    feature_id="disks",
+                    section_id="main",
+                    size="large",
+                ),
+            ),
+            connections=(
+                OverviewConnection(
+                    zone_a="zone-a",
+                    side_a="right",
+                    zone_b="zone-b",
+                    side_b="left",
+                ),
+                OverviewConnection(
+                    zone_a="zone-b",
+                    side_a="bottom",
+                    zone_b="zone-c",
+                    side_b="top",
+                ),
+                OverviewConnection(
+                    zone_a="zone-c",
+                    side_a="left",
+                    zone_b="zone-d",
+                    side_b="right",
+                ),
+            ),
+        )
+        with self.assertRaisesRegex(ValueError, "Overview layout collision"):
+            layout_overview(config)
+
+    def test_invalid_collision_is_not_persisted(self):
+        script = """
+import json
+from fastapi.testclient import TestClient
+import app.main as main
+
+payload = {
+    "schema_version": 1,
+    "renderer": "physical",
+    "sections": [{"id": "main", "title": "Overview", "position": 0}],
+    "zones": [
+        {"id": "zone-a", "type": "feature", "feature_id": "containers", "section_id": "main", "size": "large", "visible": True, "config": {}},
+        {"id": "zone-b", "type": "feature", "feature_id": "apps", "section_id": "main", "size": "medium", "visible": True, "config": {}},
+        {"id": "zone-c", "type": "feature", "feature_id": "disks", "section_id": "main", "size": "medium", "visible": True, "config": {}},
+        {"id": "zone-d", "type": "feature", "feature_id": "disks", "section_id": "main", "size": "large", "visible": True, "config": {}}
+    ],
+    "connections": [
+        {"zone_a": "zone-a", "side_a": "right", "zone_b": "zone-b", "side_b": "left"},
+        {"zone_a": "zone-b", "side_a": "bottom", "zone_b": "zone-c", "side_b": "top"},
+        {"zone_a": "zone-c", "side_a": "left", "zone_b": "zone-d", "side_b": "right"}
+    ],
+}
+
+with TestClient(main.app) as client:
+    before = client.get("/api/overview").json()
+    failed = client.put("/api/overview", json=payload).json()
+    after = client.get("/api/overview").json()
+
+print(json.dumps({
+    "failed": failed,
+    "before": [zone["id"] for zone in before["zones"]],
+    "after": [zone["id"] for zone in after["zones"]],
+}, sort_keys=True))
+"""
+        result = self._run_script(script)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        self.assertFalse(data["failed"]["ok"])
+        self.assertIn("layout collision", data["failed"]["error"])
+        self.assertEqual(data["before"], data["after"])
+
     def _run_script(self, script):
         with tempfile.TemporaryDirectory() as site_dir:
             with tempfile.TemporaryDirectory() as credential_dir:
@@ -309,6 +515,10 @@ print(json.dumps({{
         self.assertIn('let currentPage="overview"', js)
         self.assertIn('data-page="overview" class="active"', html)
         self.assertIn("function overviewVisibleLayout", js)
+        self.assertIn("function overviewCandidateRect", js)
+        self.assertIn("function cancelOverviewDrag", js)
+        self.assertIn("overview-drag-ghost", css)
+        self.assertIn("overview-snap.visible", css)
         self.assertIn("--px:", js)
         self.assertIn("left:var(--px)", css)
         self.assertNotIn("(var(--x) + 4)", css)
@@ -318,6 +528,15 @@ print(json.dumps({{
         self.assertNotIn("alert(", js)
         self.assertNotIn("confirm(", js)
         self.assertNotIn("prompt(", js)
+
+        pointermove = re.search(
+            r'window\.addEventListener\("pointermove".*?\n\}\);',
+            js,
+            re.S,
+        ).group(0)
+        self.assertIn("overviewMoveGhost", pointermove)
+        self.assertIn("overviewEvaluateSnap", pointermove)
+        self.assertNotIn("saveOverviewModel", pointermove)
 
     def test_overview_viewport_translation_keeps_origin_cluster_visible(self):
         js = (ROOT / "static" / "js" / "control-center.js").read_text(
@@ -345,7 +564,7 @@ const zones = overviewVisibleLayout([
   {{
     id: "zone-disks",
     visible: true,
-    layout: {{ x: 0, y: 1, w: 2, h: 1 }}
+    layout: {{ x: 0, y: 2, w: 2, h: 1 }}
   }}
 ]);
 process.stdout.write(JSON.stringify(zones.map(zone => {{
@@ -368,9 +587,30 @@ process.stdout.write(JSON.stringify(zones.map(zone => {{
         self.assertEqual(zones["zone-containers"]["px"], 48)
         self.assertEqual(zones["zone-containers"]["py"], 42)
         self.assertEqual(zones["zone-disks"]["px"], 48)
-        self.assertEqual(zones["zone-disks"]["py"], 196)
+        self.assertEqual(zones["zone-disks"]["py"], 350)
         self.assertGreater(zones["zone-containers"]["pw"], 0)
         self.assertGreater(zones["zone-containers"]["ph"], 0)
+
+    def test_drag_preview_does_not_persist_until_drop(self):
+        js = (ROOT / "static" / "js" / "control-center.js").read_text(
+            encoding="utf-8"
+        )
+        pointermove = re.search(
+            r'window\.addEventListener\("pointermove".*?\n\}\);',
+            js,
+            re.S,
+        ).group(0)
+        pointerup = re.search(
+            r'window\.addEventListener\("pointerup".*?\n\}\);',
+            js,
+            re.S,
+        ).group(0)
+
+        self.assertIn("overviewShowSnapPreview", pointermove)
+        self.assertIn("overviewMoveGhost", pointermove)
+        self.assertNotIn("saveOverviewModel", pointermove)
+        self.assertIn("persistOverviewDrop", pointerup)
+        self.assertIn("Escape", js)
 
 
 if __name__ == "__main__":

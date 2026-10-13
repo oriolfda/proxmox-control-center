@@ -7627,7 +7627,7 @@ function renderOverview(){
                 ? data.available_zones.map(item=>`
                     <button class="zone-library-item"
                             data-add-zone="${esc(item.feature_id)}"
-                            draggable="${overviewCustomize?"true":"false"}">
+                            draggable="false">
                       <strong>${esc(item.label)}</strong>
                       <span>${esc(overviewStatusLabel(item.state?.technical_state))}</span>
                     </button>
@@ -7726,90 +7726,256 @@ function wireOverviewInteractions(){
   });
 
   document.querySelectorAll("[data-add-zone]").forEach(zone=>{
-    zone.addEventListener("dragstart",event=>{
-      event.dataTransfer.setData("text/plain",zone.dataset.addZone);
-    });
     zone.addEventListener("pointerdown",event=>{
       startOverviewDrag(event,zone.dataset.addZone,true);
     });
   });
+}
 
-  const canvas=document.getElementById("overviewCanvas");
-  canvas.addEventListener("dragover",event=>event.preventDefault());
-  canvas.addEventListener("drop",async event=>{
-    event.preventDefault();
-    const featureId=event.dataTransfer.getData("text/plain");
-    await addOverviewZone(featureId);
+function overviewSizeUnits(size){
+  return {
+    compact:{w:1,h:1},
+    medium:{w:2,h:1},
+    large:{w:2,h:2}
+  }[size||"medium"]||{w:2,h:1};
+}
+
+function overviewLogicalRect(zone){
+  const layout=zone?.layout||{};
+  const units=overviewSizeUnits(zone?.size);
+  return {
+    x:Number(layout.x ?? 0),
+    y:Number(layout.y ?? 0),
+    w:Number(layout.w ?? units.w),
+    h:Number(layout.h ?? units.h)
+  };
+}
+
+function overviewRectsOverlap(left,right){
+  return left.x < right.x + right.w
+    && left.x + left.w > right.x
+    && left.y < right.y + right.h
+    && left.y + left.h > right.y;
+}
+
+function overviewCandidateRect(targetZone,targetSide,draggedSize){
+  const target=overviewLogicalRect(targetZone);
+  const size=draggedSize||{w:2,h:1};
+  const offsetX=Math.floor((target.w-size.w)/2);
+  const offsetY=Math.floor((target.h-size.h)/2);
+
+  if(targetSide==="right")
+    return {x:target.x+target.w,y:target.y+offsetY,w:size.w,h:size.h};
+  if(targetSide==="left")
+    return {x:target.x-size.w,y:target.y+offsetY,w:size.w,h:size.h};
+  if(targetSide==="bottom")
+    return {x:target.x+offsetX,y:target.y+target.h,w:size.w,h:size.h};
+  return {x:target.x+offsetX,y:target.y-size.h,w:size.w,h:size.h};
+}
+
+function overviewConnectionPorts(connections,ignoredZoneId){
+  const ports=new Set();
+  (connections||[]).forEach(connection=>{
+    if(
+      ignoredZoneId
+      && (connection.zone_a===ignoredZoneId || connection.zone_b===ignoredZoneId)
+    )return;
+    ports.add(`${connection.zone_a}:${connection.side_a}`);
+    ports.add(`${connection.zone_b}:${connection.side_b}`);
   });
+  return ports;
+}
+
+function overviewCanPlaceRect(rect,zoneId){
+  return !(overviewCache?.zones||[]).some(zone=>{
+    if(zone.visible===false || zone.id===zoneId || !zone.layout)return false;
+    return overviewRectsOverlap(rect,overviewLogicalRect(zone));
+  });
+}
+
+function overviewViewportForRect(rect){
+  const visible=(overviewCache?.zones||[])
+    .filter(zone=>zone.visible!==false && zone.layout);
+  const minX=visible.length
+    ? Math.min(...visible.map(zone=>Number(zone.layout.x||0)))
+    : 0;
+  const minY=visible.length
+    ? Math.min(...visible.map(zone=>Number(zone.layout.y||0)))
+    : 0;
+
+  return {
+    px:OVERVIEW_VIEWPORT.paddingX
+      +(rect.x-minX)*OVERVIEW_VIEWPORT.unitX,
+    py:OVERVIEW_VIEWPORT.paddingY
+      +(rect.y-minY)*OVERVIEW_VIEWPORT.unitY,
+    pw:rect.w*OVERVIEW_VIEWPORT.unitX-OVERVIEW_VIEWPORT.gap,
+    ph:rect.h*OVERVIEW_VIEWPORT.unitY-OVERVIEW_VIEWPORT.gap
+  };
+}
+
+function overviewZoneDraft(id,fromLibrary){
+  if(!fromLibrary)
+    return overviewCache?.zones?.find(zone=>zone.id===id)||null;
+  return {
+    id:`zone-${id}`,
+    type:"feature",
+    feature_id:id,
+    section_id:"main",
+    size:"medium",
+    visible:true,
+    config:{},
+    label:featureLabel(id),
+    feature:{technical_state:"not_configured"},
+    widgets:[]
+  };
+}
+
+function overviewCreateGhost(event,drag){
+  const source=event.currentTarget;
+  const rect=source.getBoundingClientRect();
+  const draft=overviewZoneDraft(drag.id,drag.fromLibrary);
+  const size=overviewSizeUnits(draft?.size);
+  const ghost=document.createElement("div");
+  ghost.className=`overview-zone overview-drag-ghost ${esc(draft?.size||"medium")}`;
+  ghost.dataset.dragGhost="true";
+
+  if(drag.fromLibrary){
+    ghost.innerHTML=`
+      <i class="zone-connector top" data-side="top"></i>
+      <i class="zone-connector right" data-side="right"></i>
+      <i class="zone-connector bottom" data-side="bottom"></i>
+      <i class="zone-connector left" data-side="left"></i>
+      <header class="overview-zone-head">
+        <div>
+          <h2>${esc(featureLabel(drag.id))}</h2>
+          <span>Feature → Zone → Widgets</span>
+        </div>
+        ${overviewBadge("not_configured")}
+      </header>
+      <div class="overview-zone-body">
+        <div class="overview-muted">Configuració pendent.</div>
+      </div>`;
+    ghost.style.width=`${size.w*OVERVIEW_VIEWPORT.unitX-OVERVIEW_VIEWPORT.gap}px`;
+    ghost.style.minHeight=`${size.h*OVERVIEW_VIEWPORT.unitY-OVERVIEW_VIEWPORT.gap}px`;
+    drag.offsetX=24;
+    drag.offsetY=24;
+  }else{
+    ghost.innerHTML=source.innerHTML;
+    ghost.style.width=`${rect.width}px`;
+    ghost.style.minHeight=`${rect.height}px`;
+    drag.offsetX=event.clientX-rect.left;
+    drag.offsetY=event.clientY-rect.top;
+    source.classList.add("drag-source");
+  }
+
+  document.body.appendChild(ghost);
+  drag.ghost=ghost;
+  overviewMoveGhost(event.clientX,event.clientY);
+}
+
+function overviewMoveGhost(clientX,clientY){
+  if(!overviewDrag?.ghost)return;
+  overviewDrag.ghost.style.left=`${clientX-overviewDrag.offsetX}px`;
+  overviewDrag.ghost.style.top=`${clientY-overviewDrag.offsetY}px`;
+}
+
+function overviewClearDragVisuals(){
+  document.querySelectorAll(".overview-zone")
+    .forEach(zone=>zone.classList.remove("snap-target","drag-source"));
+  document.querySelectorAll(".zone-connector")
+    .forEach(connector=>connector.classList.remove("hot","source-hot"));
+  const snap=document.getElementById("overviewSnap");
+  if(snap){
+    snap.className="overview-snap";
+    snap.removeAttribute("style");
+    snap.textContent="";
+  }
+}
+
+function overviewShowSnapPreview(target,rect,valid){
+  const snap=document.getElementById("overviewSnap");
+  if(!snap)return;
+  const viewport=overviewViewportForRect(rect);
+  snap.className=`overview-snap visible ${valid?"":"invalid"}`;
+  snap.style.left=`${viewport.px}px`;
+  snap.style.top=`${viewport.py}px`;
+  snap.style.width=`${viewport.pw}px`;
+  snap.style.height=`${viewport.ph}px`;
+  snap.textContent=valid ? "Snap" : "Ocupat";
+
+  const el=document.querySelector(`[data-zone="${CSS.escape(target.zone)}"]`);
+  el?.classList.add("snap-target");
+  el?.querySelector(`.zone-connector.${target.side}`)?.classList.add("hot");
+  overviewDrag?.ghost
+    ?.querySelector(`.zone-connector.${oppositeOverviewSide(target.side)}`)
+    ?.classList.add("source-hot");
+}
+
+function overviewEvaluateSnap(clientX,clientY){
+  const draft=overviewZoneDraft(overviewDrag.id,overviewDrag.fromLibrary);
+  if(!draft)return null;
+
+  const target=overviewClosestConnector(
+    clientX,
+    clientY,
+    overviewDrag.fromLibrary ? null : draft.id,
+  );
+  if(!target)return null;
+
+  const targetZone=overviewCache?.zones?.find(zone=>zone.id===target.zone);
+  if(!targetZone)return null;
+
+  const zoneId=draft.id;
+  const ports=overviewConnectionPorts(
+    overviewCache?.connections,
+    overviewDrag.fromLibrary ? null : zoneId,
+  );
+  if(ports.has(`${target.zone}:${target.side}`))return null;
+
+  const rect=overviewCandidateRect(
+    targetZone,
+    target.side,
+    overviewSizeUnits(draft.size),
+  );
+  const valid=overviewCanPlaceRect(rect,zoneId);
+
+  return {
+    ...target,
+    sourceSide:oppositeOverviewSide(target.side),
+    candidate:rect,
+    valid
+  };
 }
 
 async function addOverviewZone(featureId){
   if(!featureId)return;
-  const model=overviewModelFromDom();
-  const zoneId=`zone-${featureId}`;
-  if(model.zones.some(zone=>zone.id===zoneId))return;
-
-  model.zones.push({
-    id:zoneId,
-    type:"feature",
-    feature_id:featureId,
-    section_id:"main",
-    size:"medium",
-    visible:true,
-    config:{}
+  const target=(overviewCache?.zones||[]).find(zone=>zone.id==="zone-containers")
+    || (overviewCache?.zones||[])[0];
+  if(!target)return;
+  const candidate=overviewCandidateRect(
+    target,
+    "right",
+    overviewSizeUnits("medium"),
+  );
+  if(!overviewCanPlaceRect(candidate,`zone-${featureId}`))return;
+  await persistOverviewDrop({
+    id:featureId,
+    fromLibrary:true,
+    target:{
+      zone:target.id,
+      side:"right",
+      sourceSide:"left",
+      candidate,
+      valid:true
+    }
   });
-
-  const target=model.zones.find(zone=>zone.id==="zone-containers")
-    || model.zones[0];
-  if(target && target.id!==zoneId){
-    model.connections=model.connections.filter(connection=>
-      !(connection.zone_a===target.id && connection.side_a==="right")
-      && !(connection.zone_b===target.id && connection.side_b==="right")
-    );
-    model.connections.push({
-      zone_a:target.id,
-      side_a:"right",
-      zone_b:zoneId,
-      side_b:"left",
-      anchor:0
-    });
-  }
-
-  await saveOverviewModel(model);
-  renderOverview();
 }
 
-function startOverviewDrag(event,id,fromLibrary){
-  if(!overviewCustomize)return;
-  overviewDrag={id,fromLibrary,target:null};
-  document.body.classList.add("overview-dragging");
-  event.preventDefault();
-}
-
-window.addEventListener("pointermove",event=>{
-  if(!overviewDrag || !overviewCustomize)return;
-  const target=overviewClosestConnector(event.clientX,event.clientY);
-  overviewDrag.target=target;
-  document.querySelectorAll(".overview-zone")
-    .forEach(zone=>zone.classList.remove("snap-target"));
-  document.querySelectorAll(".zone-connector")
-    .forEach(connector=>connector.classList.remove("hot"));
-  if(target){
-    const el=document.querySelector(`[data-zone="${CSS.escape(target.zone)}"]`);
-    el?.classList.add("snap-target");
-    el?.querySelector(`.zone-connector.${target.side}`)?.classList.add("hot");
-  }
-});
-
-window.addEventListener("pointerup",async ()=>{
-  if(!overviewDrag)return;
-  const drag=overviewDrag;
-  overviewDrag=null;
-  document.body.classList.remove("overview-dragging");
-  if(!drag.target)return;
-
+async function persistOverviewDrop(drag){
+  if(!drag?.target?.valid)return;
   const model=overviewModelFromDom();
   let zoneId=drag.id;
+
   if(drag.fromLibrary){
     zoneId=`zone-${drag.id}`;
     if(!model.zones.some(zone=>zone.id===zoneId)){
@@ -7828,24 +7994,71 @@ window.addEventListener("pointerup",async ()=>{
   model.connections=model.connections.filter(connection=>
     connection.zone_a!==zoneId
     && connection.zone_b!==zoneId
-    && !(connection.zone_a===drag.target.zone && connection.side_a===drag.target.side)
-    && !(connection.zone_b===drag.target.zone && connection.side_b===drag.target.side)
   );
   model.connections.push({
     zone_a:drag.target.zone,
     side_a:drag.target.side,
     zone_b:zoneId,
-    side_b:oppositeOverviewSide(drag.target.side),
+    side_b:drag.target.sourceSide,
     anchor:0
   });
 
   await saveOverviewModel(model);
   renderOverview();
+}
+
+function startOverviewDrag(event,id,fromLibrary){
+  if(!overviewCustomize)return;
+  overviewDrag={
+    id,
+    fromLibrary,
+    target:null,
+    offsetX:0,
+    offsetY:0,
+    ghost:null
+  };
+  overviewCreateGhost(event,overviewDrag);
+  document.body.classList.add("overview-dragging");
+  event.currentTarget?.setPointerCapture?.(event.pointerId);
+  event.preventDefault();
+}
+
+window.addEventListener("pointermove",event=>{
+  if(!overviewDrag || !overviewCustomize)return;
+  overviewMoveGhost(event.clientX,event.clientY);
+  overviewClearDragVisuals();
+  const target=overviewEvaluateSnap(event.clientX,event.clientY);
+  overviewDrag.target=target;
+  if(target){
+    overviewShowSnapPreview(target,target.candidate,target.valid);
+  }
 });
 
-function overviewClosestConnector(clientX,clientY){
+function cancelOverviewDrag(){
+  if(!overviewDrag)return;
+  overviewDrag.ghost?.remove();
+  overviewDrag=null;
+  document.body.classList.remove("overview-dragging");
+  overviewClearDragVisuals();
+}
+
+window.addEventListener("pointerup",async ()=>{
+  if(!overviewDrag)return;
+  const drag=overviewDrag;
+  cancelOverviewDrag();
+  if(!drag.target?.valid)return;
+  await persistOverviewDrop(drag);
+});
+
+window.addEventListener("keydown",event=>{
+  if(event.key==="Escape")cancelOverviewDrag();
+});
+
+function overviewClosestConnector(clientX,clientY,ignoredZoneId=null){
   let best=null;
   document.querySelectorAll(".overview-zone").forEach(zone=>{
+    if(!zone.dataset.zone || zone.dataset.dragGhost)return;
+    if(zone.dataset.zone===ignoredZoneId)return;
     const rect=zone.getBoundingClientRect();
     const candidates={
       left:[rect.left,rect.top+rect.height/2],

@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -301,14 +302,75 @@ print(json.dumps({{
         js = (ROOT / "static" / "js" / "control-center.js").read_text(
             encoding="utf-8"
         )
+        css = (ROOT / "static" / "css" / "control-center.css").read_text(
+            encoding="utf-8"
+        )
 
         self.assertIn('let currentPage="overview"', js)
         self.assertIn('data-page="overview" class="active"', html)
+        self.assertIn("function overviewVisibleLayout", js)
+        self.assertIn("--px:", js)
+        self.assertIn("left:var(--px)", css)
+        self.assertNotIn("(var(--x) + 4)", css)
+        self.assertNotIn("(var(--y) + 3)", css)
         self.assertNotIn("discover-v8-uriester", js)
         self.assertNotIn('discover-v7-card-title">URIester', js)
         self.assertNotIn("alert(", js)
         self.assertNotIn("confirm(", js)
         self.assertNotIn("prompt(", js)
+
+    def test_overview_viewport_translation_keeps_origin_cluster_visible(self):
+        js = (ROOT / "static" / "js" / "control-center.js").read_text(
+            encoding="utf-8"
+        )
+        viewport = re.search(
+            r"const OVERVIEW_VIEWPORT = \{.*?\};",
+            js,
+            re.S,
+        ).group(0)
+        function = re.search(
+            r"function overviewVisibleLayout\(zones\)\{.*?\n\}",
+            js,
+            re.S,
+        ).group(0)
+        script = f"""
+{viewport}
+{function}
+const zones = overviewVisibleLayout([
+  {{
+    id: "zone-containers",
+    visible: true,
+    layout: {{ x: 0, y: 0, w: 2, h: 2 }}
+  }},
+  {{
+    id: "zone-disks",
+    visible: true,
+    layout: {{ x: 0, y: 1, w: 2, h: 1 }}
+  }}
+]);
+process.stdout.write(JSON.stringify(zones.map(zone => {{
+  return {{ id: zone.id, viewport: zone.viewport }};
+}})));
+"""
+        result = subprocess.run(
+            ["node", "-e", script],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        zones = {
+            item["id"]: item["viewport"]
+            for item in json.loads(result.stdout)
+        }
+
+        self.assertEqual(zones["zone-containers"]["px"], 48)
+        self.assertEqual(zones["zone-containers"]["py"], 42)
+        self.assertEqual(zones["zone-disks"]["px"], 48)
+        self.assertEqual(zones["zone-disks"]["py"], 196)
+        self.assertGreater(zones["zone-containers"]["pw"], 0)
+        self.assertGreater(zones["zone-containers"]["ph"], 0)
 
 
 if __name__ == "__main__":

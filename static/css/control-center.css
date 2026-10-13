@@ -4454,10 +4454,10 @@ body:has(nav button[data-page="network"].active) .network-controls{
 
 .overview-zone{
   position:absolute;
-  left:calc(48px + (var(--x) + 4) * 176px);
-  top:calc(50px + (var(--y) + 3) * 154px);
-  width:calc(var(--w) * 176px - 18px);
-  min-height:calc(var(--h) * 154px - 18px);
+  left:var(--px);
+  top:var(--py);
+  width:var(--pw);
+  min-height:var(--ph);
   padding:14px;
   border:1px solid var(--line2);
   border-radius:12px;

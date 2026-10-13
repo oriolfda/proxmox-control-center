@@ -7421,8 +7421,52 @@ function overviewMetricValue(widget){
   return String(widget.value);
 }
 
+const OVERVIEW_VIEWPORT = {
+  paddingX: 48,
+  paddingY: 42,
+  unitX: 176,
+  unitY: 154,
+  gap: 18
+};
+
+function overviewVisibleLayout(zones){
+  const visible = (zones||[])
+    .filter(zone=>zone.visible!==false && zone.layout)
+    .map(zone=>({...zone, layout:{...zone.layout}}));
+
+  if(!visible.length)return [];
+
+  const minX=Math.min(...visible.map(zone=>Number(zone.layout.x||0)));
+  const minY=Math.min(...visible.map(zone=>Number(zone.layout.y||0)));
+
+  return visible.map(zone=>{
+    const layout=zone.layout;
+    const px=OVERVIEW_VIEWPORT.paddingX
+      +(Number(layout.x||0)-minX)*OVERVIEW_VIEWPORT.unitX;
+    const py=OVERVIEW_VIEWPORT.paddingY
+      +(Number(layout.y||0)-minY)*OVERVIEW_VIEWPORT.unitY;
+    const pw=Number(layout.w||1)*OVERVIEW_VIEWPORT.unitX
+      -OVERVIEW_VIEWPORT.gap;
+    const ph=Number(layout.h||1)*OVERVIEW_VIEWPORT.unitY
+      -OVERVIEW_VIEWPORT.gap;
+
+    return {
+      ...zone,
+      viewport:{px,py,pw,ph}
+    };
+  });
+}
+
 function overviewZoneHtml(zone){
   const layout=zone.layout||{x:0,y:0,w:2,h:1};
+  const viewport=zone.viewport||{
+    px:OVERVIEW_VIEWPORT.paddingX,
+    py:OVERVIEW_VIEWPORT.paddingY,
+    pw:Number(layout.w||1)*OVERVIEW_VIEWPORT.unitX
+      -OVERVIEW_VIEWPORT.gap,
+    ph:Number(layout.h||1)*OVERVIEW_VIEWPORT.unitY
+      -OVERVIEW_VIEWPORT.gap
+  };
   const feature=zone.feature||{};
   const status=feature.enabled===false
     ? "disabled"
@@ -7433,7 +7477,7 @@ function overviewZoneHtml(zone){
     <article class="overview-zone ${esc(zone.size)}"
              data-zone="${esc(zone.id)}"
              data-feature="${esc(zone.feature_id)}"
-             style="--x:${layout.x};--y:${layout.y};--w:${layout.w};--h:${layout.h}">
+             style="--px:${viewport.px}px;--py:${viewport.py}px;--pw:${viewport.pw}px;--ph:${viewport.ph}px">
       <i class="zone-connector top" data-side="top"></i>
       <i class="zone-connector right" data-side="right"></i>
       <i class="zone-connector bottom" data-side="bottom"></i>
@@ -7479,10 +7523,10 @@ function overviewZoneHtml(zone){
 function overviewConnectionPath(connection,zones){
   const a=zones.find(zone=>zone.id===connection.zone_a);
   const b=zones.find(zone=>zone.id===connection.zone_b);
-  if(!a || !b || !a.layout || !b.layout)return "";
+  if(!a || !b || !a.viewport || !b.viewport)return "";
 
-  const p1=overviewSidePoint(a.layout,connection.side_a);
-  const p2=overviewSidePoint(b.layout,connection.side_b);
+  const p1=overviewSidePoint(a.viewport,connection.side_a);
+  const p2=overviewSidePoint(b.viewport,connection.side_b);
   const mx=(p1.x+p2.x)/2;
 
   return `<path class="overview-connection-line"
@@ -7490,13 +7534,10 @@ function overviewConnectionPath(connection,zones){
 }
 
 function overviewSidePoint(layout,side){
-  const unitX=176;
-  const unitY=154;
-  const gap=18;
-  const x=48+(layout.x+4)*unitX;
-  const y=50+(layout.y+3)*unitY;
-  const w=layout.w*unitX-gap;
-  const h=layout.h*unitY-gap;
+  const x=Number(layout.px||0);
+  const y=Number(layout.py||0);
+  const w=Number(layout.pw||0);
+  const h=Number(layout.ph||0);
   if(side==="top")return {x:x+w/2,y};
   if(side==="bottom")return {x:x+w/2,y:y+h};
   if(side==="left")return {x,y:y+h/2};
@@ -7547,7 +7588,7 @@ function renderOverview(){
   const data=overviewCache;
   const zones=data?.zones||[];
   const renderer=data?.renderer||"physical";
-  const visibleZones=zones.filter(zone=>zone.visible!==false);
+  const visibleZones=overviewVisibleLayout(zones);
 
   setHead(
     "Overview",

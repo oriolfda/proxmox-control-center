@@ -7520,28 +7520,91 @@ function overviewZoneHtml(zone){
     </article>`;
 }
 
-function overviewConnectionPath(connection,zones){
-  const a=zones.find(zone=>zone.id===connection.zone_a);
-  const b=zones.find(zone=>zone.id===connection.zone_b);
-  if(!a || !b || !a.viewport || !b.viewport)return "";
-
-  const p1=overviewSidePoint(a.viewport,connection.side_a);
-  const p2=overviewSidePoint(b.viewport,connection.side_b);
-  const mx=(p1.x+p2.x)/2;
-
-  return `<path class="overview-connection-line"
-                d="M ${p1.x} ${p1.y} C ${mx} ${p1.y}, ${mx} ${p2.y}, ${p2.x} ${p2.y}"/>`;
+function overviewCanvasLocalPoint(clientRect){
+  const canvas=document.getElementById("overviewCanvas");
+  if(!canvas)return {x:0,y:0};
+  const canvasRect=canvas.getBoundingClientRect();
+  return {
+    x:clientRect.left+clientRect.width/2-canvasRect.left+canvas.scrollLeft,
+    y:clientRect.top+clientRect.height/2-canvasRect.top+canvas.scrollTop
+  };
 }
 
-function overviewSidePoint(layout,side){
-  const x=Number(layout.px||0);
-  const y=Number(layout.py||0);
-  const w=Number(layout.pw||0);
-  const h=Number(layout.ph||0);
-  if(side==="top")return {x:x+w/2,y};
-  if(side==="bottom")return {x:x+w/2,y:y+h};
-  if(side==="left")return {x,y:y+h/2};
-  return {x:x+w,y:y+h/2};
+function overviewCanvasLocalRect(clientRect){
+  const canvas=document.getElementById("overviewCanvas");
+  if(!canvas)return {x:clientRect.x,y:clientRect.y,w:clientRect.w,h:clientRect.h};
+  const canvasRect=canvas.getBoundingClientRect();
+  return {
+    x:clientRect.x-canvasRect.left+canvas.scrollLeft,
+    y:clientRect.y-canvasRect.top+canvas.scrollTop,
+    w:clientRect.w,
+    h:clientRect.h
+  };
+}
+
+function overviewConnectorPoint(zoneId,side,tempRects={}){
+  if(overviewDrag?.zoneId===zoneId && overviewDrag.ghost){
+    const connector=overviewDrag.ghost.querySelector(`.zone-connector.${side}`);
+    if(connector)return overviewCanvasLocalPoint(connector.getBoundingClientRect());
+  }
+  const temp=tempRects[zoneId];
+  if(temp)return overviewSidePoint(temp,side);
+  const zone=document.querySelector(`[data-zone="${CSS.escape(zoneId)}"]`);
+  const connector=zone?.querySelector(`.zone-connector.${side}`);
+  if(connector)return overviewCanvasLocalPoint(connector.getBoundingClientRect());
+  if(zone)return overviewSidePoint(overviewClientRect(zone.getBoundingClientRect()),side,true);
+  return null;
+}
+
+function overviewConnectionPathFromPoints(p1,p2){
+  const horizontal=Math.abs(p1.x-p2.x)>=Math.abs(p1.y-p2.y);
+  if(horizontal){
+    const mx=(p1.x+p2.x)/2;
+    return `M ${p1.x} ${p1.y} C ${mx} ${p1.y}, ${mx} ${p2.y}, ${p2.x} ${p2.y}`;
+  }
+  const my=(p1.y+p2.y)/2;
+  return `M ${p1.x} ${p1.y} C ${p1.x} ${my}, ${p2.x} ${my}, ${p2.x} ${p2.y}`;
+}
+
+function overviewConnectionPath(connection,tempRects={}){
+  const p1=overviewConnectorPoint(connection.zone_a,connection.side_a,tempRects);
+  const p2=overviewConnectorPoint(connection.zone_b,connection.side_b,tempRects);
+  if(!p1 || !p2)return "";
+  return overviewConnectionPathFromPoints(p1,p2);
+}
+
+function overviewRenderConnections(preview=null){
+  const svg=document.querySelector(".overview-connections");
+  if(!svg)return;
+  const tempRects=overviewDrag?.tempRects||{};
+  const paths=(overviewCache?.connections||[]).map(connection=>{
+    const d=overviewConnectionPath(connection,tempRects);
+    return d ? `<path class="overview-connection-line" d="${d}"/>` : "";
+  });
+  if(preview){
+    const d=overviewConnectionPath(preview,tempRects);
+    if(d)paths.push(`<path class="overview-connection-line preview" d="${d}"/>`);
+  }
+  svg.innerHTML=paths.join("");
+}
+
+function overviewSidePoint(rect,side,client=false){
+  const x=Number(rect.x ?? rect.px ?? 0);
+  const y=Number(rect.y ?? rect.py ?? 0);
+  const w=Number(rect.w ?? rect.pw ?? 0);
+  const h=Number(rect.h ?? rect.ph ?? 0);
+  const point = side==="top" ? {x:x+w/2,y}
+    : side==="bottom" ? {x:x+w/2,y:y+h}
+    : side==="left" ? {x,y:y+h/2}
+    : {x:x+w,y:y+h/2};
+  if(!client)return point;
+  const canvas=document.getElementById("overviewCanvas");
+  if(!canvas)return point;
+  const canvasRect=canvas.getBoundingClientRect();
+  return {
+    x:point.x-canvasRect.left+canvas.scrollLeft,
+    y:point.y-canvasRect.top+canvas.scrollTop
+  };
 }
 
 function overviewModelFromDom(){
@@ -7644,11 +7707,7 @@ function renderOverview(){
             <svg class="overview-connections"
                  viewBox="0 0 1600 900"
                  preserveAspectRatio="none"
-                 aria-hidden="true">
-              ${data.connections.map(connection=>
-                overviewConnectionPath(connection,visibleZones)
-              ).join("")}
-            </svg>
+                 aria-hidden="true"></svg>
             <div id="overviewSnap" class="overview-snap"></div>
             <div class="overview-zones">
               ${visibleZones.map(overviewZoneHtml).join("")}
@@ -7673,6 +7732,7 @@ function renderOverview(){
   };
 
   wireOverviewInteractions();
+  overviewRenderConnections();
 }
 
 function wireOverviewInteractions(){
@@ -7832,26 +7892,6 @@ function overviewZoneDraft(id,fromLibrary){
   };
 }
 
-function overviewConnectedComponent(zoneId){
-  const seen=new Set([zoneId]);
-  const stack=[zoneId];
-  while(stack.length){
-    const current=stack.pop();
-    (overviewCache?.connections||[]).forEach(connection=>{
-      const next = connection.zone_a===current
-        ? connection.zone_b
-        : connection.zone_b===current
-          ? connection.zone_a
-          : null;
-      if(next && !seen.has(next)){
-        seen.add(next);
-        stack.push(next);
-      }
-    });
-  }
-  return [...seen];
-}
-
 function overviewBounds(rects){
   const left=Math.min(...rects.map(rect=>rect.x));
   const top=Math.min(...rects.map(rect=>rect.y));
@@ -7874,125 +7914,54 @@ function overviewClientRect(rect){
   return {x:rect.left,y:rect.top,w:rect.width,h:rect.height};
 }
 
-function overviewDragClientRects(){
-  if(!overviewDrag)return [];
-  const dx=(overviewDrag.currentX ?? overviewDrag.startX)-overviewDrag.startX;
-  const dy=(overviewDrag.currentY ?? overviewDrag.startY)-overviewDrag.startY;
-  return overviewDrag.items.map(item=>({
-    ...item,
-    clientRect:overviewShiftRect(item.clientRect,dx,dy),
-    logicalRect:overviewShiftRect(item.logicalRect,0,0)
-  }));
-}
-
-function overviewCandidateGroupRects(drag,target){
-  const targetZone=overviewCache?.zones?.find(zone=>zone.id===target.zone);
-  const sourceItem=drag.items.find(item=>item.id===drag.id);
-  if(!targetZone || !sourceItem)return null;
-  const sourceSize={w:sourceItem.logicalRect.w,h:sourceItem.logicalRect.h};
-  const sourceCandidate=overviewCandidateRect(
-    targetZone,
-    target.side,
-    sourceSize,
-  );
-  const dx=sourceCandidate.x-sourceItem.logicalRect.x;
-  const dy=sourceCandidate.y-sourceItem.logicalRect.y;
-  return drag.items.map(item=>({
-    ...item,
-    candidate:overviewShiftRect(item.logicalRect,dx,dy)
-  }));
-}
-
-function overviewGroupCollides(candidateItems,componentIds){
-  return candidateItems.some(item=>
-    !overviewCanPlaceRect(item.candidate,componentIds)
-  );
-}
-
-function overviewInternalPortUsed(zoneId,side,componentIds){
-  const component=new Set(componentIds);
-  return (overviewCache?.connections||[]).some(connection=>{
-    const internal=component.has(connection.zone_a)
-      && component.has(connection.zone_b);
-    if(!internal)return false;
-    return (connection.zone_a===zoneId && connection.side_a===side)
-      || (connection.zone_b===zoneId && connection.side_b===side);
-  });
-}
-
 function overviewCreateGhost(event,drag){
   const source=event.currentTarget;
   const draft=overviewZoneDraft(drag.id,drag.fromLibrary);
   if(!draft)return;
 
-  const componentIds=drag.fromLibrary
-    ? [draft.id]
-    : overviewConnectedComponent(draft.id);
-  drag.componentIds=componentIds;
-  drag.items=componentIds.map(id=>{
-    const zone=drag.fromLibrary ? draft : overviewCache.zones.find(item=>item.id===id);
-    const sourceEl=drag.fromLibrary
-      ? source
-      : document.querySelector(`[data-zone="${CSS.escape(id)}"]`);
-    const clientRect=overviewClientRect(sourceEl.getBoundingClientRect());
-    const logicalRect=drag.fromLibrary
-      ? {x:0,y:0,...overviewSizeUnits(zone.size)}
-      : overviewLogicalRect(zone);
-    return {id,zone,sourceEl,clientRect,logicalRect};
-  });
+  const sourceRect=overviewClientRect(source.getBoundingClientRect());
+  const logicalRect=drag.fromLibrary
+    ? {x:0,y:0,...overviewSizeUnits(draft.size)}
+    : overviewLogicalRect(draft);
 
-  const sourceItem=drag.items.find(item=>item.id===draft.id) || drag.items[0];
+  drag.zoneId=draft.id;
+  drag.zone=draft;
+  drag.sourceEl=source;
+  drag.sourceRect=sourceRect;
+  drag.logicalRect=logicalRect;
   drag.startX=event.clientX;
   drag.startY=event.clientY;
   drag.currentX=event.clientX;
   drag.currentY=event.clientY;
-  drag.offsetX=event.clientX-sourceItem.clientRect.x;
-  drag.offsetY=event.clientY-sourceItem.clientRect.y;
+  drag.offsetX=event.clientX-sourceRect.x;
+  drag.offsetY=event.clientY-sourceRect.y;
+  drag.tempRects={};
 
-  const groupBounds=overviewBounds(drag.items.map(item=>item.clientRect));
-  drag.groupOrigin=groupBounds;
-  drag.selectedOrigin=sourceItem.clientRect;
+  const ghost=document.createElement("article");
+  ghost.className=`overview-zone overview-drag-ghost ${esc(draft.size||"medium")}`;
+  ghost.dataset.dragGhost="true";
+  ghost.dataset.ghostZone=draft.id;
+  ghost.style.width=`${sourceRect.w}px`;
+  ghost.style.minHeight=`${sourceRect.h}px`;
+  ghost.innerHTML=drag.fromLibrary ? `
+    <i class="zone-connector top" data-side="top"></i>
+    <i class="zone-connector right" data-side="right"></i>
+    <i class="zone-connector bottom" data-side="bottom"></i>
+    <i class="zone-connector left" data-side="left"></i>
+    <header class="overview-zone-head">
+      <div>
+        <h2>${esc(featureLabel(drag.id))}</h2>
+        <span>Feature → Zone → Widgets</span>
+      </div>
+      ${overviewBadge("not_configured")}
+    </header>
+    <div class="overview-zone-body">
+      <div class="overview-muted">Configuració pendent.</div>
+    </div>` : source.innerHTML;
 
-  const group=document.createElement("div");
-  group.className="overview-drag-group";
-  group.dataset.dragGhost="true";
-  group.style.left=`${groupBounds.x}px`;
-  group.style.top=`${groupBounds.y}px`;
-  group.style.width=`${groupBounds.w}px`;
-  group.style.height=`${groupBounds.h}px`;
-
-  drag.items.forEach(item=>{
-    const zone=item.zone;
-    const child=document.createElement("article");
-    child.className=`overview-zone overview-drag-ghost ${esc(zone.size||"medium")}`;
-    child.dataset.dragGhost="true";
-    child.dataset.ghostZone=item.id;
-    child.style.left=`${item.clientRect.x-groupBounds.x}px`;
-    child.style.top=`${item.clientRect.y-groupBounds.y}px`;
-    child.style.width=`${item.clientRect.w}px`;
-    child.style.minHeight=`${item.clientRect.h}px`;
-    child.innerHTML=drag.fromLibrary ? `
-      <i class="zone-connector top" data-side="top"></i>
-      <i class="zone-connector right" data-side="right"></i>
-      <i class="zone-connector bottom" data-side="bottom"></i>
-      <i class="zone-connector left" data-side="left"></i>
-      <header class="overview-zone-head">
-        <div>
-          <h2>${esc(featureLabel(drag.id))}</h2>
-          <span>Feature → Zone → Widgets</span>
-        </div>
-        ${overviewBadge("not_configured")}
-      </header>
-      <div class="overview-zone-body">
-        <div class="overview-muted">Configuració pendent.</div>
-      </div>`
-      : item.sourceEl.innerHTML;
-    group.appendChild(child);
-    item.sourceEl?.classList.add("drag-source");
-  });
-
-  document.body.appendChild(group);
-  drag.ghost=group;
+  document.body.appendChild(ghost);
+  drag.ghost=ghost;
+  source.classList.add("drag-source");
   overviewMoveGhost(event.clientX,event.clientY);
 }
 
@@ -8000,12 +7969,18 @@ function overviewMoveGhost(clientX,clientY){
   if(!overviewDrag?.ghost)return;
   overviewDrag.currentX=clientX;
   overviewDrag.currentY=clientY;
-  const left=clientX-overviewDrag.offsetX
-    -(overviewDrag.selectedOrigin.x-overviewDrag.groupOrigin.x);
-  const top=clientY-overviewDrag.offsetY
-    -(overviewDrag.selectedOrigin.y-overviewDrag.groupOrigin.y);
+  const left=clientX-overviewDrag.offsetX;
+  const top=clientY-overviewDrag.offsetY;
   overviewDrag.ghost.style.left=`${left}px`;
   overviewDrag.ghost.style.top=`${top}px`;
+  overviewDrag.tempRects={
+    [overviewDrag.zoneId]:overviewCanvasLocalRect({
+      x:left,
+      y:top,
+      w:overviewDrag.sourceRect.w,
+      h:overviewDrag.sourceRect.h
+    })
+  };
 }
 
 function overviewClearDragVisuals(){
@@ -8021,11 +7996,10 @@ function overviewClearDragVisuals(){
   }
 }
 
-function overviewShowSnapPreview(target,candidateItems,valid){
+function overviewShowSnapPreview(target,rect,valid){
   const snap=document.getElementById("overviewSnap");
   if(!snap)return;
-  const bounds=overviewBounds(candidateItems.map(item=>item.candidate));
-  const viewport=overviewViewportForRect(bounds);
+  const viewport=overviewViewportForRect(rect);
   snap.className=`overview-snap visible ${valid?"":"invalid"}`;
   snap.style.left=`${viewport.px}px`;
   snap.style.top=`${viewport.py}px`;
@@ -8037,14 +8011,14 @@ function overviewShowSnapPreview(target,candidateItems,valid){
   el?.classList.add("snap-target");
   el?.querySelector(`.zone-connector.${target.side}`)?.classList.add("hot");
   overviewDrag?.ghost
-    ?.querySelector(`[data-ghost-zone="${CSS.escape(overviewDrag.id)}"] .zone-connector.${target.sourceSide}`)
+    ?.querySelector(`.zone-connector.${target.sourceSide}`)
     ?.classList.add("source-hot");
 }
 
 function overviewEdgeProximity(dragRect,targetRect,side){
   const threshold=Math.max(
     132,
-    Math.min(220,Math.max(dragRect.w,dragRect.h,targetRect.w,targetRect.h)*0.7),
+    Math.min(240,Math.max(dragRect.w,dragRect.h,targetRect.w,targetRect.h)*0.85),
   );
   let edgeDistance=0;
   let orthogonalGap=0;
@@ -8074,50 +8048,66 @@ function overviewEdgeProximity(dragRect,targetRect,side){
 }
 
 function overviewEvaluateSnap(){
-  if(!overviewDrag?.items?.length)return null;
-  const componentIds=overviewDrag.componentIds||[];
-  const component=new Set(componentIds);
-  const dragged=overviewDragClientRects();
+  if(!overviewDrag?.ghost)return null;
+  const dragRect=overviewClientRect(overviewDrag.ghost.getBoundingClientRect());
   let best=null;
 
   (overviewCache?.zones||[]).forEach(targetZone=>{
-    if(targetZone.visible===false || component.has(targetZone.id) || !targetZone.layout)return;
+    if(targetZone.visible===false || targetZone.id===overviewDrag.zoneId || !targetZone.layout)return;
     const targetEl=document.querySelector(`[data-zone="${CSS.escape(targetZone.id)}"]`);
     if(!targetEl)return;
     const targetRect=overviewClientRect(targetEl.getBoundingClientRect());
-    dragged.forEach(item=>{
-      ["right","left","bottom","top"].forEach(side=>{
-        const score=overviewEdgeProximity(item.clientRect,targetRect,side);
-        if(score===null)return;
-        if(!best || score<best.distance){
-          best={
-            zone:targetZone.id,
-            side,
-            sourceZone:item.id,
-            sourceSide:oppositeOverviewSide(side),
-            distance:score
-          };
-        }
-      });
+    ["right","left","bottom","top"].forEach(side=>{
+      const score=overviewEdgeProximity(dragRect,targetRect,side);
+      if(score===null)return;
+      if(!best || score<best.distance){
+        best={
+          zone:targetZone.id,
+          side,
+          sourceZone:overviewDrag.zoneId,
+          sourceSide:oppositeOverviewSide(side),
+          distance:score
+        };
+      }
     });
   });
 
   if(!best)return null;
-
-  const ports=overviewConnectionPorts(overviewCache?.connections,componentIds);
+  const ports=overviewConnectionPorts(overviewCache?.connections,overviewDrag.zoneId);
   if(ports.has(`${best.zone}:${best.side}`))return null;
-  if(overviewInternalPortUsed(best.sourceZone,best.sourceSide,componentIds))
-    return null;
 
-  const candidateItems=overviewCandidateGroupRects(overviewDrag,best);
-  if(!candidateItems)return null;
-  const valid=!overviewGroupCollides(candidateItems,componentIds);
+  const targetZone=overviewCache?.zones?.find(zone=>zone.id===best.zone);
+  const candidate=overviewCandidateRect(
+    targetZone,
+    best.side,
+    overviewSizeUnits(overviewDrag.zone.size),
+  );
+  const valid=overviewCanPlaceRect(candidate,overviewDrag.zoneId);
+  return {...best,candidate,valid};
+}
 
-  return {
-    ...best,
-    candidateItems,
-    valid
-  };
+function overviewCompatibleExistingConnections(drag){
+  const current=drag.target?.valid ? drag.target.candidate : null;
+  if(!current)return [];
+  return (overviewCache?.connections||[]).filter(connection=>{
+    if(connection.zone_a!==drag.zoneId && connection.zone_b!==drag.zoneId)
+      return false;
+    const otherId=connection.zone_a===drag.zoneId
+      ? connection.zone_b
+      : connection.zone_a;
+    const ownSide=connection.zone_a===drag.zoneId
+      ? connection.side_a
+      : connection.side_b;
+    const otherSide=connection.zone_a===drag.zoneId
+      ? connection.side_b
+      : connection.side_a;
+    const other=overviewCache.zones.find(zone=>zone.id===otherId);
+    if(!other)return false;
+    const expected=overviewCandidateRect(other,otherSide,overviewSizeUnits(drag.zone.size));
+    return expected.x===current.x
+      && expected.y===current.y
+      && ownSide===oppositeOverviewSide(otherSide);
+  });
 }
 
 async function addOverviewZone(featureId){
@@ -8147,9 +8137,7 @@ async function addOverviewZone(featureId){
 async function persistOverviewDrop(drag){
   if(!drag?.target?.valid)return;
   const model=overviewModelFromDom();
-  let zoneId=drag.id;
-  const componentIds=drag.componentIds||[zoneId];
-  const component=new Set(componentIds);
+  let zoneId=drag.zoneId||drag.id;
 
   if(drag.fromLibrary){
     zoneId=`zone-${drag.id}`;
@@ -8167,16 +8155,42 @@ async function persistOverviewDrop(drag){
   }
 
   model.connections=model.connections.filter(connection=>
-    component.has(connection.zone_a)===component.has(connection.zone_b)
+    connection.zone_a!==zoneId && connection.zone_b!==zoneId
   );
-  model.connections.push({
+  model.connections.push(...overviewCompatibleExistingConnections(drag));
+  const newConnection={
     zone_a:drag.target.zone,
     side_a:drag.target.side,
-    zone_b:drag.target.sourceZone||zoneId,
+    zone_b:zoneId,
     side_b:drag.target.sourceSide,
     anchor:0
-  });
+  };
+  const exists=model.connections.some(connection=>
+    (
+      connection.zone_a===newConnection.zone_a
+      && connection.side_a===newConnection.side_a
+      && connection.zone_b===newConnection.zone_b
+      && connection.side_b===newConnection.side_b
+    )
+    || (
+      connection.zone_a===newConnection.zone_b
+      && connection.side_a===newConnection.side_b
+      && connection.zone_b===newConnection.zone_a
+      && connection.side_b===newConnection.side_a
+    )
+  );
+  if(!exists)model.connections.push(newConnection);
 
+  await saveOverviewModel(model);
+  renderOverview();
+}
+
+async function persistOverviewDisconnect(drag){
+  if(drag.fromLibrary)return;
+  const model=overviewModelFromDom();
+  model.connections=model.connections.filter(connection=>
+    connection.zone_a!==drag.zoneId && connection.zone_b!==drag.zoneId
+  );
   await saveOverviewModel(model);
   renderOverview();
 }
@@ -8204,7 +8218,22 @@ window.addEventListener("pointermove",event=>{
   const target=overviewEvaluateSnap();
   overviewDrag.target=target;
   if(target){
-    overviewShowSnapPreview(target,target.candidateItems,target.valid);
+    if(target.valid){
+      overviewDrag.tempRects={
+        [overviewDrag.zoneId]:overviewCanvasLocalRect(
+          overviewClientRect(overviewDrag.ghost.getBoundingClientRect())
+        )
+      };
+    }
+    overviewShowSnapPreview(target,target.candidate,target.valid);
+    overviewRenderConnections(target.valid ? {
+      zone_a:target.zone,
+      side_a:target.side,
+      zone_b:overviewDrag.zoneId,
+      side_b:target.sourceSide
+    } : null);
+  }else{
+    overviewRenderConnections();
   }
 });
 
@@ -8216,14 +8245,15 @@ function cancelOverviewDrag(){
   overviewDrag=null;
   document.body.classList.remove("overview-dragging");
   overviewClearDragVisuals();
+  overviewRenderConnections();
 }
 
 window.addEventListener("pointerup",async ()=>{
   if(!overviewDrag)return;
   const drag=overviewDrag;
   cancelOverviewDrag();
-  if(!drag.target?.valid)return;
-  await persistOverviewDrop(drag);
+  if(drag.target?.valid)await persistOverviewDrop(drag);
+  else await persistOverviewDisconnect(drag);
 });
 
 window.addEventListener("keydown",event=>{

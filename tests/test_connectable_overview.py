@@ -516,14 +516,15 @@ print(json.dumps({{
         self.assertIn('data-page="overview" class="active"', html)
         self.assertIn("function overviewVisibleLayout", js)
         self.assertIn("function overviewCandidateRect", js)
-        self.assertIn("function overviewConnectedComponent", js)
         self.assertIn("function overviewEdgeProximity", js)
-        self.assertIn("function overviewCandidateGroupRects", js)
+        self.assertIn("function overviewConnectorPoint", js)
+        self.assertIn("function overviewRenderConnections", js)
+        self.assertIn("function persistOverviewDisconnect", js)
         self.assertIn("function cancelOverviewDrag", js)
-        self.assertIn("overview-drag-group", css)
         self.assertIn("overview-drag-ghost", css)
         self.assertIn("overview-snap.visible", css)
         self.assertIn("visibility:hidden", css)
+        self.assertNotIn("function overviewConnectedComponent", js)
         self.assertIn("--px:", js)
         self.assertIn("left:var(--px)", css)
         self.assertNotIn("(var(--x) + 4)", css)
@@ -614,11 +615,13 @@ process.stdout.write(JSON.stringify(zones.map(zone => {{
         self.assertIn("overviewShowSnapPreview", pointermove)
         self.assertIn("overviewMoveGhost", pointermove)
         self.assertIn("overviewEvaluateSnap", pointermove)
+        self.assertIn("overviewRenderConnections", pointermove)
         self.assertNotIn("saveOverviewModel", pointermove)
         self.assertIn("persistOverviewDrop", pointerup)
+        self.assertIn("persistOverviewDisconnect", pointerup)
         self.assertIn("Escape", js)
 
-    def test_drag_uses_component_and_preserves_state_until_valid_drop(self):
+    def test_drag_moves_single_zone_and_preserves_state_until_drop(self):
         js = (ROOT / "static" / "js" / "control-center.js").read_text(
             encoding="utf-8"
         )
@@ -633,13 +636,12 @@ process.stdout.write(JSON.stringify(zones.map(zone => {{
             re.S,
         ).group(0)
 
-        self.assertIn("componentIds", persist)
-        self.assertIn("component.has(connection.zone_a)===component.has(connection.zone_b)", js)
-        self.assertIn("overviewConnectedComponent", js)
-        self.assertIn("overviewCandidateGroupRects", js)
-        self.assertIn("overviewGroupCollides", js)
-        self.assertIn("overviewInternalPortUsed", js)
+        self.assertIn("connection.zone_a!==zoneId && connection.zone_b!==zoneId", persist)
+        self.assertIn("overviewCompatibleExistingConnections", persist)
+        self.assertNotIn("componentIds", persist)
+        self.assertNotIn("overviewConnectedComponent", js)
         self.assertIn("classList.remove(\"drag-source\")", cancel)
+        self.assertIn("overviewRenderConnections", cancel)
         self.assertNotIn("saveOverviewModel", cancel)
 
     def test_edge_proximity_activates_and_clears_outside_threshold(self):

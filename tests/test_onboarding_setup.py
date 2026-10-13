@@ -163,7 +163,8 @@ print(json.dumps(status, sort_keys=True))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn(SECRET, result.stdout)
         data = json.loads(result.stdout)
-        self.assertEqual(data["status"], "setup_required")
+        self.assertEqual(data["status"], "complete")
+        self.assertFalse(data["setup_required"])
         self.assertEqual(data["reason"], "proxmox_unavailable")
 
     def test_invalid_site_config_requires_recovery(self):

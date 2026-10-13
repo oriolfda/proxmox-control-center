@@ -355,6 +355,8 @@ async function loadContainers(){
 
   const items=await resourcesResponse.json();
   const appData=await appsResponse.json();
+  const containerStatus=appData.features?.containers ||
+    appData.providers?.proxmox;
 
   window.currentApps=appData.apps||[];
 
@@ -377,6 +379,17 @@ async function loadContainers(){
       `${running} actius`
     ]
   );
+
+  if(!items.length && containerStatus && !containerStatus.available){
+    selectedResource=null;
+    window.currentResources=[];
+    document.getElementById("content").innerHTML=featureState(
+      "Inventari Proxmox no disponible",
+      statusMessage(containerStatus,"Proxmox"),
+      "L'aplicació continua operativa; només aquesta vista depèn de Proxmox accessible."
+    );
+    return;
+  }
 
   if(!selectedResource && items.length)
     selectedResource=items[0].id;
@@ -3723,7 +3736,17 @@ function renderAppsTable(){
   }).join("");
 
   if(!apps.length){
-    tbody.innerHTML=`<tr><td colspan="8" class="empty">No s'han trobat aplicacions.</td></tr>`;
+    const docker=data.features?.installed_apps||data.providers?.docker;
+    const message=docker && !docker.available
+      ? statusMessage(docker,"Docker hosts")
+      : "No hi ha aplicacions instal·lades.";
+
+    tbody.innerHTML=`
+      <tr>
+        <td colspan="8" class="empty">
+          ${esc(message)}
+        </td>
+      </tr>`;
   }
 
   if(selectedApp){
@@ -3737,6 +3760,8 @@ function renderAppsTable(){
     }else{
       renderAppDetail(selected,data.hosts);
     }
+  }else if(!apps.length){
+    renderAppDetail(null,data.hosts);
   }
 }
 
@@ -6263,6 +6288,8 @@ function renderDiscoverDetail(){
   const contexts=app.run_as_context||[];
   const screenshots=app.screenshots||[];
   const maintainers=app.maintainers||[];
+  const installFeature=data.features?.install_placement;
+  const installAvailable=!installFeature || installFeature.available;
   const resources=[
     app.home,
     ...(app.sources||[])
@@ -6353,12 +6380,22 @@ function renderDiscoverDetail(){
                           : "No instal·lada"}
                       </div>
                       <button class="action-btn"
-                              onclick="openDiscoverInstall(event)">
+                              ${installAvailable
+                                ? "onclick=\"openDiscoverInstall(event)\""
+                                : "disabled"}
+                              title="${installAvailable
+                                ? ""
+                                : esc(statusMessage(installFeature,"Docker hosts"))}">
                         ${app.lifecycle_state==="preserved"
                           ? "↻ Reinstal·lar"
                           : "＋ Instal·lar"}
                       </button>
                     </div>
+                    ${installAvailable ? "" : `
+                      <div class="discover-v7-muted" style="margin-top:8px">
+                        ${esc(statusMessage(installFeature,"Docker hosts"))}
+                      </div>
+                    `}
                   `
             }
           </section>
@@ -6818,6 +6855,8 @@ async function fetchAppsData(){
 
   data.apps=data.apps||[];
   data.hosts=data.hosts||{};
+  data.providers=data.providers||{};
+  data.features=data.features||{};
   window.currentAppsData=data;
 
   return data;
@@ -6909,14 +6948,16 @@ async function loadApps(){
   }
 
   document.getElementById("hostHealth").innerHTML=
-    Object.values(data.hosts)
-      .sort((a,b)=>a.ct-b.ct)
-      .map(h=>`
-        <div class="host-pill ${h.online?"":"offline"}">
-          <span class="state-dot ${h.online?"ok":""}"></span>
-          CT${h.ct} ${esc(h.name)}
-        </div>
-      `).join("");
+    Object.values(data.hosts).length
+      ? Object.values(data.hosts)
+          .sort((a,b)=>a.ct-b.ct)
+          .map(h=>`
+            <div class="host-pill ${h.online?"":"offline"}">
+              <span class="state-dot ${h.online?"ok":""}"></span>
+              CT${h.ct} ${esc(h.name)}
+            </div>
+          `).join("")
+      : `<div class="host-pill offline">Sense hosts Docker</div>`;
 
   renderAppsTable();
 
@@ -7037,7 +7078,12 @@ async function updateProxyHealth(){
     const r=await fetch("/api/proxy-health",{cache:"no-store"});
     const data=await r.json();
 
-    if(!data.ok || currentPage!=="proxy")
+    if(
+      !data.ok ||
+      data.status==="not_configured" ||
+      data.status==="unavailable" ||
+      currentPage!=="proxy"
+    )
       return;
 
     document.querySelectorAll("[data-health-domain]").forEach(el=>{
@@ -7114,6 +7160,25 @@ async function loadProxy(){
 
   const proxies=await proxyResponse.json();
   const apps=await appsResponse.json();
+
+  if(
+    proxies.status==="not_configured" ||
+    proxies.status==="unavailable" ||
+    proxies.available===false
+  ){
+    document.getElementById("summary").innerHTML=[
+      "0 proxies",
+      statusMessage(proxies,"Nginx Proxy Manager")
+    ].map(x=>`<div class="badge">${esc(x)}</div>`).join("");
+
+    document.getElementById("content").innerHTML=featureState(
+      "Proxy / Dominis no està disponible",
+      statusMessage(proxies,"Nginx Proxy Manager"),
+      "Aquesta pantalla depèn de la base de dades SQLite de Nginx Proxy Manager. La resta de l'aplicació continua disponible."
+    );
+
+    return;
+  }
 
   if(!proxies.ok)
     throw new Error(proxies.error||"No s'ha pogut consultar NPM");
@@ -7271,6 +7336,27 @@ function placeholder(title,text){
   setHead(title,text);
   document.getElementById("content").innerHTML=
     `<div class="card empty">Aquesta vista serà la següent fase del Control Center.</div>`;
+}
+
+function featureState(title,message,detail=""){
+  return `
+    <div class="feature-state">
+      <div class="feature-state-kicker">Funcionalitat no disponible</div>
+      <h2>${esc(title)}</h2>
+      <p>${esc(message)}</p>
+      ${detail?`<div class="feature-state-detail">${esc(detail)}</div>`:""}
+    </div>`;
+}
+
+function statusMessage(status,provider){
+  const value=status?.status||"unavailable";
+  const name=provider||status?.provider||"provider";
+
+  if(value==="not_configured")
+    return `${name} no està configurat.`;
+  if(value==="unsupported" || value==="not_applicable")
+    return `${name} no és aplicable en aquesta instal·lació.`;
+  return `${name} no està disponible ara mateix.`;
 }
 
 async function loadSetupStatus(){
@@ -7605,6 +7691,9 @@ async function loadDisks(){
   const r=await fetch("/api/storage");
   if(!r.ok) throw new Error(`Storage API: ${r.status}`);
   const data=await r.json();
+  const storageFeature=data.status
+    ? {status:data.status,available:data.status==="available"}
+    : null;
 
   const nvmes=[...(data.disks||[])]
     .filter(d=>String(d.type||"").toLowerCase()==="nvme")
@@ -7615,6 +7704,22 @@ async function loadDisks(){
   const tnPools=data.truenas_pools||[];
   const pools=data.pools||[];
   const storages=data.storages||[];
+
+  if(
+    !nvmes.length &&
+    !tnPools.length &&
+    !pools.length &&
+    !storages.length &&
+    storageFeature &&
+    !storageFeature.available
+  ){
+    document.getElementById("content").innerHTML=featureState(
+      "Discos no disponible",
+      statusMessage(storageFeature,"Storage"),
+      "La vista pot utilitzar Proxmox i TrueNAS, però cap d'aquests providers aporta dades d'emmagatzematge ara mateix."
+    );
+    return;
+  }
 
   const good=v=>["PASSED","ONLINE","OK"].includes(String(v||"").toUpperCase());
 
@@ -8251,10 +8356,6 @@ function networkPrimaryIP(iface,data){
   const bridge=networkBridgeFor(iface.name,data.bridges);
   if(!bridge)return "—";
 
-  const route=(data.default_routes||[]).find(r=>r.dev===bridge);
-  if(route && bridge==="vmbr0")
-    return `192.168.0.200/24 · via ${bridge}`;
-
   return `via ${bridge}`;
 }
 
@@ -8635,8 +8736,8 @@ function networkDetail(iface,data){
     const members=(data.bridges?.[bridge]||[]).filter(x=>x!==iface.name);
     dependency=`${bridge} · ${members.length} interfícies virtuals connectades`;
   }
-  if(iface.name==="wlp12s0")
-    dependency="Ruta Internet preferida de CT112 Media · fallback per vmbr0 / nic2";
+  if(iface.type==="wifi")
+    dependency="Interfície Wi-Fi amb routing gestionat pel host.";
 
   const speedForThis=networkSpeedPanel(iface.name);
 
@@ -8735,6 +8836,24 @@ async function loadNetwork(){
 
   if(!r.ok || !data.ok)
     throw new Error(data.error||"Network API");
+
+  if(
+    data.status==="not_configured" ||
+    data.status==="unavailable" ||
+    data.available===false
+  ){
+    setHead(
+      "Xarxa",
+      "Adaptadors físics, trànsit i connectivitat del Proxmox",
+      ["No configurat"]
+    );
+    document.getElementById("content").innerHTML=featureState(
+      "Xarxa no disponible",
+      statusMessage(data,"Gestió de xarxa per SSH"),
+      "Aquesta pantalla necessita una connexió SSH explícita al host de xarxa. No és necessària per usar la resta del Control Center."
+    );
+    return;
+  }
 
   updateNetworkRates(data);
   await loadNetworkLastSpeedTests(data.interfaces||[]);

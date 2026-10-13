@@ -50,6 +50,9 @@ SSH_KEY = site_config_store.SITE_CONFIG.provider_config("docker").get(
     "ssh_key_path",
     "/root/.ssh/controlcenter_ed25519",
 )
+NPM_DB_PATH = site_config_store.SITE_CONFIG.provider_config("npm").get(
+    "sqlite_path"
+)
 REFRESH_SECONDS = 5
 
 state = {
@@ -60,6 +63,32 @@ state = {
     "pve_last_refresh": None,
     "pve_error": None
 }
+
+def provider_state(
+    *,
+    configured,
+    available=False,
+    status=None,
+    error=None,
+    reason=None,
+    **extra,
+):
+    if status is None:
+        if not configured:
+            status = "not_configured"
+        elif available:
+            status = "available"
+        else:
+            status = "unavailable"
+
+    return {
+        "configured": bool(configured),
+        "available": bool(available),
+        "status": status,
+        "error": error,
+        "reason": reason,
+        **extra,
+    }
 
 def proxmox_configured():
     return bool(
@@ -98,6 +127,170 @@ def proxmox_status():
         "status": "available",
         "last_refresh": state["pve_last_refresh"],
         "error": None,
+    }
+
+
+def docker_status():
+    if not DOCKER_HOSTS:
+        return provider_state(
+            configured=False,
+            status="not_configured",
+            hosts=0,
+            online=0,
+        )
+
+    hosts = list(state.get("hosts", {}).values())
+    online = sum(1 for host in hosts if host.get("online"))
+    errors = [
+        host.get("error")
+        for host in hosts
+        if host.get("error")
+    ]
+
+    return provider_state(
+        configured=True,
+        available=online > 0,
+        error=None if online > 0 else (errors[0] if errors else None),
+        hosts=len(DOCKER_HOSTS),
+        online=online,
+        last_refresh=state["last_refresh"],
+    )
+
+
+def truenas_status():
+    config = site_config_store.SITE_CONFIG.provider_config("truenas")
+    return provider_state(
+        configured=bool(config),
+        available=False,
+        status="unavailable" if config else "not_configured",
+        host=config.get("host"),
+    )
+
+
+def npm_status():
+    config = site_config_store.SITE_CONFIG.provider_config("npm")
+    path = config.get("sqlite_path") or NPM_DB_PATH
+    configured = bool(config)
+    exists = bool(path and os.path.exists(path))
+
+    return provider_state(
+        configured=configured,
+        available=configured and exists,
+        status=(
+            "available" if configured and exists
+            else "unavailable" if configured
+            else "not_configured"
+        ),
+        path=path if configured else None,
+        reason=None if exists else "sqlite_missing",
+    )
+
+
+def network_status():
+    proxmox_config = site_config_store.SITE_CONFIG.provider_config("proxmox")
+    network_ssh = proxmox_config.get("network_ssh") or {}
+    configured = bool(
+        network_ssh.get("host")
+        and network_ssh.get("user")
+        and network_ssh.get("credential_ref")
+    )
+
+    return provider_state(
+        configured=configured,
+        available=False,
+        status="unavailable" if configured else "not_configured",
+        host=network_ssh.get("host"),
+    )
+
+
+def renderer_status():
+    socket_path = "/run/renderer/render.sock"
+    return provider_state(
+        configured=True,
+        available=os.path.exists(socket_path),
+        status="available" if os.path.exists(socket_path) else "unavailable",
+        socket=socket_path,
+    )
+
+
+def provider_statuses():
+    return {
+        "proxmox": proxmox_status(),
+        "docker": docker_status(),
+        "truenas": truenas_status(),
+        "npm": npm_status(),
+        "network": network_status(),
+        "renderer": renderer_status(),
+    }
+
+
+def feature_statuses():
+    providers = provider_statuses()
+    proxmox = providers["proxmox"]
+    docker = providers["docker"]
+    npm = providers["npm"]
+    truenas = providers["truenas"]
+    network = providers["network"]
+
+    return {
+        "overview": provider_state(configured=True, available=True),
+        "containers": provider_state(
+            configured=proxmox["configured"],
+            available=proxmox["available"],
+            status=proxmox["status"],
+            provider="proxmox",
+        ),
+        "installed_apps": provider_state(
+            configured=docker["configured"],
+            available=docker["available"],
+            status=docker["status"],
+            provider="docker",
+        ),
+        "discover": provider_state(configured=True, available=True),
+        "install_placement": provider_state(
+            configured=docker["configured"],
+            available=docker["available"],
+            status=docker["status"],
+            provider="docker",
+        ),
+        "proxy": provider_state(
+            configured=npm["configured"],
+            available=npm["available"],
+            status=npm["status"],
+            provider="npm",
+        ),
+        "storage": {
+            "status": (
+                "available" if proxmox["available"] or truenas["available"]
+                else "unavailable" if proxmox["configured"] or truenas["configured"]
+                else "not_configured"
+            ),
+            "available": proxmox["available"] or truenas["available"],
+            "configured": proxmox["configured"] or truenas["configured"],
+            "providers": {
+                "proxmox": proxmox,
+                "truenas": truenas,
+            },
+        },
+        "network": provider_state(
+            configured=network["configured"],
+            available=network["available"],
+            status=network["status"],
+            provider="network",
+        ),
+        "projects": provider_state(configured=True, available=False, status="unsupported"),
+    }
+
+
+def unavailable_response(feature, status, message, **extra):
+    return {
+        "ok": True,
+        "feature": feature,
+        "status": status.get("status"),
+        "configured": bool(status.get("configured")),
+        "available": bool(status.get("available")),
+        "message": message,
+        **extra,
     }
 
 
@@ -144,8 +337,6 @@ def setup_status_payload():
             if load.status == "fresh"
             else "proxmox_not_configured"
         )
-    elif not proxmox.get("available"):
-        reason = "proxmox_unavailable"
     else:
         reason = None
 
@@ -163,7 +354,9 @@ def setup_status_payload():
         "ok": True,
         "status": "complete",
         "setup_required": False,
-        "reason": None,
+        "reason": "proxmox_unavailable"
+            if not proxmox.get("available")
+            else None,
         "site_config": site,
         "providers": {"proxmox": proxmox},
     }
@@ -514,7 +707,7 @@ docker stats --no-stream --format '{{json .}}'
 
     cmd = [
         "ssh",
-        "-i", SSH_KEY,
+        "-i", host.get("ssh_key_path", SSH_KEY),
         "-o", "BatchMode=yes",
         "-o", "ConnectTimeout=3",
         "-o", "StrictHostKeyChecking=yes",
@@ -763,9 +956,8 @@ async def health():
         "status": "ok",
         "last_refresh": state["last_refresh"],
         "hosts": state["hosts"],
-        "providers": {
-            "proxmox": proxmox_status()
-        },
+        "providers": provider_statuses(),
+        "features": feature_statuses(),
         "site_config": {
             "status": site_config_store.SITE_CONFIG_LOAD_RESULT.status,
             "mode": site_config_store.SITE_CONFIG_LOAD_RESULT.mode,
@@ -942,6 +1134,15 @@ async def resource_status(resource_type: str, vmid: int):
     if resource_type not in {"qemu", "lxc"}:
         return {"ok": False, "error": "Invalid resource type"}
 
+    pve = proxmox_status()
+    if not pve.get("available"):
+        return {
+            "ok": False,
+            "status": pve.get("status"),
+            "provider": "proxmox",
+            "error": "Proxmox no està disponible",
+        }
+
     try:
         resources = await pve_get("/cluster/resources?type=vm")
 
@@ -992,6 +1193,15 @@ async def resource_power(resource_type: str, vmid: int, action: str):
             "error": "Invalid power action"
         }
 
+    pve = proxmox_status()
+    if not pve.get("available"):
+        return {
+            "ok": False,
+            "status": pve.get("status"),
+            "provider": "proxmox",
+            "error": "Proxmox no està disponible",
+        }
+
     resources = state.get("resources", [])
 
     resource = next(
@@ -1017,9 +1227,17 @@ async def resource_power(resource_type: str, vmid: int, action: str):
             "error": "Resource node unavailable"
         }
 
-    upid = await pve_post(
-        f"/nodes/{node}/{resource_type}/{vmid}/status/{action}"
-    )
+    try:
+        upid = await pve_post(
+            f"/nodes/{node}/{resource_type}/{vmid}/status/{action}"
+        )
+    except Exception as exc:
+        return {
+            "ok": False,
+            "provider": "proxmox",
+            "status": "unavailable",
+            "error": str(exc),
+        }
 
     return {
         "ok": True,
@@ -1046,7 +1264,9 @@ async def apps():
     return {
         "apps": items,
         "hosts": state["hosts"],
-        "last_refresh": state["last_refresh"]
+        "last_refresh": state["last_refresh"],
+        "providers": provider_statuses(),
+        "features": feature_statuses(),
     }
 
 
@@ -1378,6 +1598,9 @@ async def _render_install_bundle(bundle, values):
 
 
 async def _catalog_install_context(train: str, catalog_name: str):
+    if not DOCKER_HOSTS:
+        raise ValueError("No hi ha cap host Docker configurat")
+
     catalog = await load_catalog()
     entries = catalog_entries(catalog)
 
@@ -2153,6 +2376,7 @@ async def catalog_install_plan(train: str, catalog_name: str):
             DOCKER_HOSTS,
             requirements=requirements,
         )
+        plan["feature_status"] = feature_statuses()["install_placement"]
 
         plan["resolved_defaults"] = resolve_install_defaults(
             requirements,
@@ -2371,6 +2595,8 @@ async def catalog_apps():
             "installed_count":sum(
                 1 for entry in entries if entry.get("installed")
             ),
+            "providers": provider_statuses(),
+            "features": feature_statuses(),
         }
 
     except Exception as exc:
@@ -2382,6 +2608,8 @@ async def catalog_apps():
             "categories":[],
             "count":0,
             "installed_count":0,
+            "providers": provider_statuses(),
+            "features": feature_statuses(),
         }
 
 
@@ -2890,17 +3118,21 @@ async def check_http_endpoint(domain):
     import time
 
     started=time.monotonic()
+    npm_config = site_config_store.SITE_CONFIG.provider_config("npm")
+    resolve_ip = npm_config.get("proxy_resolve_ip")
 
     cmd=[
         "curl",
         "-sk",
         "--connect-timeout","1",
         "--max-time","1",
-        "--resolve",f"{domain}:443:192.168.0.215",
         "-o","/dev/null",
         "-w","%{http_code}",
-        f"https://{domain}/"
     ]
+    if resolve_ip:
+        cmd += ["--resolve", f"{domain}:443:{resolve_ip}"]
+
+    cmd.append(f"https://{domain}/")
 
     try:
         proc=await asyncio.create_subprocess_exec(
@@ -2973,6 +3205,16 @@ async def proxy_health():
     import json
     import time
 
+    npm = npm_status()
+    if not npm.get("available"):
+        return unavailable_response(
+            "proxy",
+            npm,
+            "Nginx Proxy Manager no està configurat.",
+            cached=False,
+            checks={"domains": {}, "targets": {}},
+        )
+
     now=time.monotonic()
 
     if (
@@ -2986,7 +3228,7 @@ async def proxy_health():
         }
 
     con=sqlite3.connect(
-        "file:/npm/database.sqlite?mode=ro",
+        f"file:{NPM_DB_PATH}?mode=ro",
         uri=True
     )
     con.row_factory=sqlite3.Row
@@ -3052,9 +3294,20 @@ async def proxy_hosts():
     import sqlite3
     import json
 
+    npm = npm_status()
+    if not npm.get("available"):
+        return unavailable_response(
+            "proxy",
+            npm,
+            "Nginx Proxy Manager no està configurat.",
+            count=0,
+            active=0,
+            hosts=[],
+        )
+
     try:
         con = sqlite3.connect(
-            "file:/npm/database.sqlite?mode=ro",
+            f"file:{NPM_DB_PATH}?mode=ro",
             uri=True
         )
         con.row_factory = sqlite3.Row
@@ -3115,20 +3368,46 @@ app.mount(
 
 @app.get("/api/storage")
 async def get_storage():
-    node = "proxmox"
-
-    storages = await pve_get(f"/nodes/{node}/storage")
+    proxmox = proxmox_status()
+    truenas = truenas_status()
+    node = site_config_store.SITE_CONFIG.provider_config("proxmox").get(
+        "default_node",
+        "proxmox",
+    )
 
     result = {
+        "ok": True,
+        "status": feature_statuses()["storage"]["status"],
         "node": node,
         "storages": [],
         "pools": [],
         "disks": [],
-        "disk_error": None
+        "disk_error": None,
+        "providers": {
+            "proxmox": proxmox,
+            "truenas": truenas,
+        },
     }
 
+    storages = []
+    if proxmox.get("available"):
+        try:
+            storages = await pve_get(f"/nodes/{node}/storage")
+        except Exception as e:
+            result["storage_error"] = str(e)
+    else:
+        result["storage_error"] = (
+            "Proxmox no està configurat."
+            if not proxmox.get("configured")
+            else "Proxmox no està disponible."
+        )
+
     try:
-        pools = await pve_get(f"/nodes/{node}/disks/zfs")
+        pools = (
+            await pve_get(f"/nodes/{node}/disks/zfs")
+            if proxmox.get("available")
+            else []
+        )
         for pool in pools:
             size = int(pool.get("size") or 0)
             alloc = int(pool.get("alloc") or 0)
@@ -3166,7 +3445,11 @@ async def get_storage():
         })
 
     try:
-        disks = await pve_get(f"/nodes/{node}/disks/list")
+        disks = (
+            await pve_get(f"/nodes/{node}/disks/list")
+            if proxmox.get("available")
+            else []
+        )
 
         for disk in disks:
             devpath = disk.get("devpath")
@@ -3215,6 +3498,12 @@ async def get_storage():
     result["truenas_pools"] = []
     result["truenas_error"] = None
 
+    truenas_config = site_config_store.SITE_CONFIG.provider_config("truenas")
+
+    if not truenas_config:
+        result["truenas_error"] = "TrueNAS no està configurat."
+        return result
+
     try:
         import asyncio
         import json
@@ -3237,10 +3526,10 @@ async def get_storage():
             subprocess.run,
             [
                 "ssh",
-                "-i", "/root/.ssh/controlcenter_ed25519",
+                "-i", truenas_config.get("ssh_key_path", SSH_KEY),
                 "-o", "BatchMode=yes",
                 "-o", "ConnectTimeout=5",
-                "truenas_admin@192.168.0.210",
+                f"{truenas_config.get('ssh_user','truenas_admin')}@{truenas_config.get('host')}",
                 remote_cmd
             ],
             capture_output=True,
@@ -4447,6 +4736,13 @@ async def generic_update_progress(session_id: str):
     }
 
 def _pve_network_discovery():
+    network = network_status()
+    if not network.get("configured"):
+        raise RuntimeError("Proxmox network SSH no està configurat")
+
+    proxmox_config = site_config_store.SITE_CONFIG.provider_config("proxmox")
+    network_ssh = proxmox_config.get("network_ssh") or {}
+
     script = r'''python3 - <<'PYREMOTE'
 import json
 import os
@@ -4640,11 +4936,11 @@ PYREMOTE'''
 
     cmd = [
         "ssh",
-        "-i", SSH_KEY,
+        "-i", network_ssh.get("ssh_key_path", SSH_KEY),
         "-o", "BatchMode=yes",
         "-o", "ConnectTimeout=3",
         "-o", "StrictHostKeyChecking=yes",
-        "root@192.168.0.200",
+        f"{network_ssh.get('user','root')}@{network_ssh.get('host')}",
         script
     ]
 
@@ -4665,16 +4961,32 @@ PYREMOTE'''
 
 @app.get("/api/network")
 async def get_network():
+    network = network_status()
+    if not network.get("configured"):
+        return unavailable_response(
+            "network",
+            network,
+            "La gestió de xarxa per SSH no està configurada.",
+            node="proxmox",
+            interfaces=[],
+            bridges={},
+            default_routes=[],
+        )
+
     try:
         data = await asyncio.to_thread(_pve_network_discovery)
         return {
             "ok": True,
+            "status": "available",
+            "available": True,
             "node": "proxmox",
             **data
         }
     except Exception as exc:
         return {
             "ok": False,
+            "status": "unavailable",
+            "available": False,
             "node": "proxmox",
             "error": str(exc),
             "interfaces": [],
@@ -4683,13 +4995,20 @@ async def get_network():
         }
 
 def _pve_network_command(command, timeout=20):
+    network = network_status()
+    if not network.get("configured"):
+        raise RuntimeError("Proxmox network SSH no està configurat")
+
+    proxmox_config = site_config_store.SITE_CONFIG.provider_config("proxmox")
+    network_ssh = proxmox_config.get("network_ssh") or {}
+
     cmd = [
         "ssh",
-        "-i", SSH_KEY,
+        "-i", network_ssh.get("ssh_key_path", SSH_KEY),
         "-o", "BatchMode=yes",
         "-o", "ConnectTimeout=3",
         "-o", "StrictHostKeyChecking=yes",
-        "root@192.168.0.200",
+        f"{network_ssh.get('user','root')}@{network_ssh.get('host')}",
         command
     ]
     r = subprocess.run(
@@ -4828,6 +5147,9 @@ def _network_speedtest_worker(test_id, interface):
     import re
     import time
 
+    proxmox_config = site_config_store.SITE_CONFIG.provider_config("proxmox")
+    network_ssh = proxmox_config.get("network_ssh") or {}
+
     remote_cmd = (
         "script -q -c "
         f"'speedtest -I {interface} --accept-license --accept-gdpr' "
@@ -4837,11 +5159,11 @@ def _network_speedtest_worker(test_id, interface):
     ssh_cmd = [
         "ssh",
         "-tt",
-        "-i", SSH_KEY,
+        "-i", network_ssh.get("ssh_key_path", SSH_KEY),
         "-o", "BatchMode=yes",
         "-o", "ConnectTimeout=3",
         "-o", "StrictHostKeyChecking=yes",
-        "root@192.168.0.200",
+        f"{network_ssh.get('user','root')}@{network_ssh.get('host')}",
         remote_cmd
     ]
 

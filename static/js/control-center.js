@@ -14,6 +14,8 @@ let featureStateCache=null;
 let overviewCache=null;
 let overviewCustomize=false;
 let overviewDrag=null;
+let overviewDraft=null;
+let overviewDraftDirty=false;
 let overviewSettingsTab="features";
 
 function esc(value){
@@ -7421,6 +7423,74 @@ function overviewMetricValue(widget){
   return String(widget.value);
 }
 
+function cloneOverviewModel(model){
+  return JSON.parse(JSON.stringify(model||{}));
+}
+
+function overviewActiveModel(){
+  return overviewCustomize && overviewDraft ? overviewDraft : overviewCache;
+}
+
+function overviewMarkDraftDirty(){
+  if(overviewCustomize)overviewDraftDirty=true;
+}
+
+function overviewApplyDraftLayout(model){
+  if(!model)return model;
+  (model.zones||[]).forEach(zone=>{
+    const units=overviewSizeUnits(zone.size);
+    const previous=zone.layout||{};
+    zone.layout={
+      x:Number(zone.x ?? previous.x ?? 0),
+      y:Number(zone.y ?? previous.y ?? 0),
+      w:units.w,
+      h:units.h,
+      cluster_id:previous.cluster_id||null
+    };
+  });
+  return model;
+}
+
+function overviewStartDesignMode(){
+  overviewDraft=overviewApplyDraftLayout(cloneOverviewModel(overviewCache));
+  overviewDraftDirty=false;
+  overviewCustomize=true;
+  renderOverview();
+}
+
+function overviewCancelDesignMode(){
+  cancelOverviewDrag();
+  overviewDraft=null;
+  overviewDraftDirty=false;
+  overviewCustomize=false;
+  renderOverview();
+}
+
+async function overviewSaveDesignMode(){
+  if(!overviewDraft)return;
+  await saveOverviewModel(overviewDraft);
+  overviewDraft=null;
+  overviewDraftDirty=false;
+  overviewCustomize=false;
+  renderOverview();
+}
+
+async function overviewConfirmDiscardChanges(){
+  if(!overviewCustomize || !overviewDraftDirty)return true;
+  const confirmed=await showConfirm({
+    title:"Descartar canvis d'Overview?",
+    text:"Tens canvis de disseny sense desar. Pots tornar i desar-los, o descartar-los.",
+    target:"Overview",
+    icon:"↩",
+    confirmText:"Descartar"
+  });
+  if(confirmed==="confirm"){
+    overviewCancelDesignMode();
+    return true;
+  }
+  return false;
+}
+
 const OVERVIEW_VIEWPORT = {
   paddingX: 48,
   paddingY: 42,
@@ -7520,6 +7590,33 @@ function overviewZoneHtml(zone){
     </article>`;
 }
 
+function overviewAvailableZones(data){
+  const visible=new Set((data?.zones||[])
+    .filter(zone=>zone.visible!==false)
+    .map(zone=>zone.feature_id));
+  const states=data?.feature_states||overviewCache?.feature_states||{};
+  return Object.entries(states)
+    .filter(([featureId,state])=>
+      !["overview","containers","disks","projects"].includes(featureId)
+      && !visible.has(featureId)
+      && state?.enabled
+    )
+    .map(([featureId,state])=>({
+      feature_id:featureId,
+      label:featureLabel(featureId),
+      state,
+      default_zone:{
+        id:`zone-${featureId}`,
+        type:"feature",
+        feature_id:featureId,
+        section_id:"main",
+        size:"medium",
+        visible:true,
+        config:{}
+      }
+    }));
+}
+
 function overviewCanvasLocalPoint(clientRect){
   const canvas=document.getElementById("overviewCanvas");
   if(!canvas)return {x:0,y:0};
@@ -7573,11 +7670,28 @@ function overviewConnectionPath(connection,tempRects={}){
   return overviewConnectionPathFromPoints(p1,p2);
 }
 
+function overviewDraftConnections(){
+  const connections=[...(overviewActiveModel()?.connections||[])];
+  if(!overviewDrag?.zoneId)return connections;
+  return connections.filter(connection=>{
+    if(connection.zone_a!==overviewDrag.zoneId && connection.zone_b!==overviewDrag.zoneId)
+      return true;
+    if(!overviewDrag.target?.valid)return false;
+    return overviewConnectionExists([connection],{
+      zone_a:overviewDrag.target.zone,
+      side_a:overviewDrag.target.side,
+      zone_b:overviewDrag.zoneId,
+      side_b:overviewDrag.target.sourceSide
+    });
+  });
+}
+
 function overviewRenderConnections(preview=null){
   const svg=document.querySelector(".overview-connections");
   if(!svg)return;
   const tempRects=overviewDrag?.tempRects||{};
-  const paths=(overviewCache?.connections||[]).map(connection=>{
+  const draftConnections=overviewDraftConnections();
+  const paths=(draftConnections||[]).map(connection=>{
     const d=overviewConnectionPath(connection,tempRects);
     return d ? `<path class="overview-connection-line" d="${d}"/>` : "";
   });
@@ -7608,13 +7722,14 @@ function overviewSidePoint(rect,side,client=false){
 }
 
 function overviewModelFromDom(){
-  if(!overviewCache)return null;
+  const source=overviewActiveModel();
+  if(!source)return null;
   return {
-    schema_version:overviewCache.schema_version,
-    renderer:overviewCache.renderer,
-    positioning:overviewCache.positioning||"free",
-    sections:overviewCache.sections,
-    zones:overviewCache.zones.map(zone=>({
+    schema_version:source.schema_version,
+    renderer:source.renderer,
+    positioning:source.positioning||"free",
+    sections:source.sections,
+    zones:source.zones.map(zone=>({
       id:zone.id,
       type:zone.type,
       feature_id:zone.feature_id,
@@ -7625,7 +7740,7 @@ function overviewModelFromDom(){
       ...(zone.x!==undefined && zone.x!==null ? {x:zone.x} : {}),
       ...(zone.y!==undefined && zone.y!==null ? {y:zone.y} : {})
     })),
-    connections:overviewCache.connections
+    connections:source.connections
   };
 }
 
@@ -7651,7 +7766,7 @@ async function loadOverview(){
 }
 
 function renderOverview(){
-  const data=overviewCache;
+  const data=overviewActiveModel();
   const zones=data?.zones||[];
   const renderer=data?.renderer||"physical";
   const positioning=data?.positioning||"free";
@@ -7670,36 +7785,39 @@ function renderOverview(){
   );
 
   document.getElementById("content").innerHTML=`
-    <section class="connectable-overview ${esc(renderer)} ${overviewCustomize?"customizing":""}">
+    <section class="connectable-overview ${esc(renderer)} ${overviewCustomize?"customizing":"operational"}">
       <div class="overview-controls">
         <button class="action-btn primary" id="overviewCustomize">
-          ${overviewCustomize?"Tancar personalització":"Personalitzar Overview"}
+          ${overviewCustomize?"Desar":"Personalitzar Overview"}
         </button>
-        <label>
-          Estil
-          <select id="overviewRenderer">
-            <option value="physical" ${renderer==="physical"?"selected":""}>Physical</option>
-            <option value="magnetic" ${renderer==="magnetic"?"selected":""}>Magnetic</option>
-            <option value="technical" ${renderer==="technical"?"selected":""}>Technical</option>
-          </select>
-        </label>
-        <label>
-          Posicionament
-          <select id="overviewPositioning">
-            <option value="free" ${positioning==="free"?"selected":""}>Lliure</option>
-            <option value="sticky" ${positioning==="sticky"?"selected":""}>Sticky</option>
-          </select>
-        </label>
+        ${overviewCustomize ? `
+          <button class="action-btn" id="overviewCancel">Cancel·lar</button>
+          <label>
+            Estil
+            <select id="overviewRenderer">
+              <option value="physical" ${renderer==="physical"?"selected":""}>Physical</option>
+              <option value="magnetic" ${renderer==="magnetic"?"selected":""}>Magnetic</option>
+              <option value="technical" ${renderer==="technical"?"selected":""}>Technical</option>
+            </select>
+          </label>
+          <label>
+            Posicionament
+            <select id="overviewPositioning">
+              <option value="free" ${positioning==="free"?"selected":""}>Lliure</option>
+              <option value="sticky" ${positioning==="sticky"?"selected":""}>Sticky</option>
+            </select>
+          </label>
+        ` : ""}
       </div>
 
       <div class="overview-workbench">
-        <aside class="zone-library">
+        ${overviewCustomize ? `<aside class="zone-library" id="overviewZoneLibrary">
           <h2>Amplia el teu Control Center</h2>
           <p>Arrossega una Zone opcional cap al sistema. Afegir-la no configura automàticament cap provider.</p>
           <div class="zone-library-list">
             ${
-              (data.available_zones||[]).length
-                ? data.available_zones.map(item=>`
+              overviewAvailableZones(data).length
+                ? overviewAvailableZones(data).map(item=>`
                     <button class="zone-library-item"
                             data-add-zone="${esc(item.feature_id)}"
                             draggable="false">
@@ -7710,7 +7828,7 @@ function renderOverview(){
                 : `<div class="overview-muted">No hi ha Zones pendents d'afegir.</div>`
             }
           </div>
-        </aside>
+        </aside>` : ""}
 
         <div class="overview-canvas-wrap">
           <div id="overviewCanvas"
@@ -7729,28 +7847,21 @@ function renderOverview(){
       </div>
     </section>`;
 
-  document.getElementById("overviewCustomize").onclick=()=>{
-    overviewCustomize=!overviewCustomize;
-    renderOverview();
+  document.getElementById("overviewCustomize").onclick=async ()=>{
+    if(overviewCustomize)await overviewSaveDesignMode();
+    else overviewStartDesignMode();
   };
-  document.getElementById("overviewRenderer").onchange=async event=>{
-    const response=await fetch("/api/overview/renderer",{
-      method:"PUT",
-      headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({renderer:event.target.value})
-    });
-    overviewCache=await response.json();
+  document.getElementById("overviewCancel")?.addEventListener("click",overviewCancelDesignMode);
+  document.getElementById("overviewRenderer")?.addEventListener("change",event=>{
+    overviewDraft.renderer=event.target.value;
+    overviewMarkDraftDirty();
     renderOverview();
-  };
-  document.getElementById("overviewPositioning").onchange=async event=>{
-    const response=await fetch("/api/overview/positioning",{
-      method:"PUT",
-      headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({positioning:event.target.value})
-    });
-    overviewCache=await response.json();
+  });
+  document.getElementById("overviewPositioning")?.addEventListener("change",event=>{
+    overviewDraft.positioning=event.target.value;
+    overviewMarkDraftDirty();
     renderOverview();
-  };
+  });
 
   wireOverviewInteractions();
   overviewRenderConnections();
@@ -7758,32 +7869,34 @@ function renderOverview(){
 
 function wireOverviewInteractions(){
   document.querySelectorAll("[data-zone-resize]").forEach(button=>{
-    button.onclick=async event=>{
+    button.onclick=event=>{
       event.stopPropagation();
       const model=overviewModelFromDom();
       const zone=model.zones.find(item=>item.id===button.dataset.zoneResize);
       const sizes=["compact","medium","large"];
       zone.size=sizes[(sizes.indexOf(zone.size)+1)%sizes.length];
-      await saveOverviewModel(model);
+      overviewDraft=overviewApplyDraftLayout(model);
+      overviewMarkDraftDirty();
       renderOverview();
     };
   });
 
   document.querySelectorAll("[data-zone-disconnect]").forEach(button=>{
-    button.onclick=async event=>{
+    button.onclick=event=>{
       event.stopPropagation();
       const model=overviewModelFromDom();
       const zoneId=button.dataset.zoneDisconnect;
       model.connections=model.connections.filter(connection=>
         connection.zone_a!==zoneId && connection.zone_b!==zoneId
       );
-      await saveOverviewModel(model);
+      overviewDraft=overviewApplyDraftLayout(model);
+      overviewMarkDraftDirty();
       renderOverview();
     };
   });
 
   document.querySelectorAll("[data-zone-remove]").forEach(button=>{
-    button.onclick=async event=>{
+    button.onclick=event=>{
       event.stopPropagation();
       const zoneId=button.dataset.zoneRemove;
       if(zoneId==="zone-containers" || zoneId==="zone-disks")return;
@@ -7792,7 +7905,8 @@ function wireOverviewInteractions(){
       model.connections=model.connections.filter(connection=>
         connection.zone_a!==zoneId && connection.zone_b!==zoneId
       );
-      await saveOverviewModel(model);
+      overviewDraft=overviewApplyDraftLayout(model);
+      overviewMarkDraftDirty();
       renderOverview();
     };
   });
@@ -7870,14 +7984,14 @@ function overviewConnectionPorts(connections,ignoredZoneIds=[]){
 
 function overviewCanPlaceRect(rect,zoneIds=[]){
   const ignored=new Set(Array.isArray(zoneIds)?zoneIds:[zoneIds]);
-  return !(overviewCache?.zones||[]).some(zone=>{
+  return !(overviewActiveModel()?.zones||[]).some(zone=>{
     if(zone.visible===false || ignored.has(zone.id) || !zone.layout)return false;
     return overviewRectsOverlap(rect,overviewLogicalRect(zone));
   });
 }
 
 function overviewViewportForRect(rect){
-  const visible=(overviewCache?.zones||[])
+  const visible=(overviewActiveModel()?.zones||[])
     .filter(zone=>zone.visible!==false && zone.layout);
   const minX=visible.length
     ? Math.min(...visible.map(zone=>Number(zone.layout.x||0)))
@@ -7897,7 +8011,7 @@ function overviewViewportForRect(rect){
 }
 
 function overviewLayoutOrigin(){
-  const visible=(overviewCache?.zones||[])
+  const visible=(overviewActiveModel()?.zones||[])
     .filter(zone=>zone.visible!==false && zone.layout);
   return {
     x:visible.length
@@ -7948,7 +8062,7 @@ function overviewCurrentDragRect(){
 
 function overviewFinalDropRect(drag){
   if(!drag)return null;
-  if((overviewCache?.positioning||"free")==="sticky" && drag.target?.valid)
+  if((overviewActiveModel()?.positioning||"free")==="sticky" && drag.target?.valid)
     return drag.target.candidate;
   return drag.currentRect||overviewCurrentDragRect();
 }
@@ -7972,7 +8086,7 @@ function overviewConnectionExists(connections,connection){
 
 function overviewZoneDraft(id,fromLibrary){
   if(!fromLibrary)
-    return overviewCache?.zones?.find(zone=>zone.id===id)||null;
+    return overviewActiveModel()?.zones?.find(zone=>zone.id===id)||null;
   return {
     id:`zone-${id}`,
     type:"feature",
@@ -8111,6 +8225,25 @@ function overviewShowSnapPreview(target,rect,valid){
     ?.classList.add("source-hot");
 }
 
+function overviewLibraryDropActive(){
+  if(!overviewDrag?.ghost || overviewDrag.fromLibrary)return false;
+  const library=document.getElementById("overviewZoneLibrary");
+  if(!library)return false;
+  const ghost=overviewDrag.ghost.getBoundingClientRect();
+  const target=library.getBoundingClientRect();
+  const centerX=ghost.left+ghost.width/2;
+  const centerY=ghost.top+ghost.height/2;
+  return centerX>=target.left
+    && centerX<=target.right
+    && centerY>=target.top
+    && centerY<=target.bottom;
+}
+
+function overviewMarkLibraryDrop(active){
+  const library=document.getElementById("overviewZoneLibrary");
+  library?.classList.toggle("drop-target",!!active);
+}
+
 function overviewEdgeProximity(dragRect,targetRect,side){
   const threshold=Math.max(
     132,
@@ -8148,7 +8281,7 @@ function overviewEvaluateSnap(){
   const dragRect=overviewClientRect(overviewDrag.ghost.getBoundingClientRect());
   let best=null;
 
-  (overviewCache?.zones||[]).forEach(targetZone=>{
+  (overviewActiveModel()?.zones||[]).forEach(targetZone=>{
     if(targetZone.visible===false || targetZone.id===overviewDrag.zoneId || !targetZone.layout)return;
     const targetEl=document.querySelector(`[data-zone="${CSS.escape(targetZone.id)}"]`);
     if(!targetEl)return;
@@ -8169,10 +8302,11 @@ function overviewEvaluateSnap(){
   });
 
   if(!best)return null;
-  const ports=overviewConnectionPorts(overviewCache?.connections);
+  const activeConnections=overviewDraftConnections();
+  const ports=overviewConnectionPorts(activeConnections);
   const sourcePort=`${best.sourceZone}:${best.sourceSide}`;
   const targetPort=`${best.zone}:${best.side}`;
-  const duplicate=overviewConnectionExists(overviewCache?.connections,{
+  const duplicate=overviewConnectionExists(activeConnections,{
     zone_a:best.zone,
     side_a:best.side,
     zone_b:best.sourceZone,
@@ -8180,13 +8314,13 @@ function overviewEvaluateSnap(){
   });
   if(!duplicate && (ports.has(targetPort) || ports.has(sourcePort)))return null;
 
-  const targetZone=overviewCache?.zones?.find(zone=>zone.id===best.zone);
+  const targetZone=overviewActiveModel()?.zones?.find(zone=>zone.id===best.zone);
   const candidate=overviewCandidateRect(
     targetZone,
     best.side,
     overviewSizeUnits(overviewDrag.zone.size),
   );
-  const finalRect=(overviewCache?.positioning||"free")==="sticky"
+  const finalRect=(overviewActiveModel()?.positioning||"free")==="sticky"
     ? candidate
     : overviewCurrentDragRect();
   const valid=overviewCanPlaceRect(finalRect,overviewDrag.zoneId);
@@ -8245,6 +8379,21 @@ async function addOverviewZone(featureId){
 
 async function persistOverviewDrop(drag){
   if(!drag)return;
+  if(drag.dropToLibrary){
+    if(drag.fromLibrary)return;
+    const zoneId=drag.zoneId;
+    if(zoneId==="zone-containers" || zoneId==="zone-disks")return;
+    const model=overviewModelFromDom();
+    model.zones=model.zones.filter(zone=>zone.id!==zoneId);
+    model.connections=model.connections.filter(connection=>
+      connection.zone_a!==zoneId && connection.zone_b!==zoneId
+    );
+    overviewDraft=overviewApplyDraftLayout(model);
+    overviewMarkDraftDirty();
+    renderOverview();
+    return;
+  }
+
   const finalRect=overviewFinalDropRect(drag);
   if(!finalRect || !overviewCanPlaceRect(finalRect,drag.zoneId||`zone-${drag.id}`))return;
   const model=overviewModelFromDom();
@@ -8273,6 +8422,10 @@ async function persistOverviewDrop(drag){
     }
   }
 
+  model.connections=model.connections.filter(connection=>
+    connection.zone_a!==zoneId && connection.zone_b!==zoneId
+  );
+
   if(drag.target?.valid){
     const newConnection={
       zone_a:drag.target.zone,
@@ -8285,7 +8438,8 @@ async function persistOverviewDrop(drag){
       model.connections.push(newConnection);
   }
 
-  await saveOverviewModel(model);
+  overviewDraft=overviewApplyDraftLayout(model);
+  overviewMarkDraftDirty();
   renderOverview();
 }
 
@@ -8319,10 +8473,15 @@ window.addEventListener("pointermove",event=>{
   if(!overviewDrag || !overviewCustomize)return;
   overviewMoveGhost(event.clientX,event.clientY);
   overviewClearDragVisuals();
+  const dropToLibrary=overviewLibraryDropActive();
+  overviewDrag.dropToLibrary=dropToLibrary;
+  overviewMarkLibraryDrop(dropToLibrary);
   const target=overviewEvaluateSnap();
-  overviewDrag.target=target;
+  overviewDrag.target=dropToLibrary ? null : target;
   overviewDrag.currentRect=overviewCurrentDragRect();
-  if(target){
+  if(dropToLibrary){
+    overviewRenderConnections();
+  }else if(target){
     if(target.valid){
       overviewDrag.tempRects={
         [overviewDrag.zoneId]:overviewCanvasLocalRect(
@@ -8356,6 +8515,7 @@ function cancelOverviewDrag(){
   overviewDrag=null;
   document.body.classList.remove("overview-dragging");
   overviewClearDragVisuals();
+  overviewMarkLibraryDrop(false);
   overviewRenderConnections();
 }
 
@@ -10135,7 +10295,8 @@ async function render(){
 }
 
 document.querySelectorAll("nav button").forEach(button=>{
-  button.addEventListener("click",()=>{
+  button.addEventListener("click",async ()=>{
+    if(!(await overviewConfirmDiscardChanges()))return;
     document.querySelectorAll("nav button")
       .forEach(x=>x.classList.remove("active"));
     button.classList.add("active");
@@ -10150,10 +10311,13 @@ document.querySelectorAll("nav button").forEach(button=>{
 });
 
 document.getElementById("settingsButton")?.addEventListener("click",()=>{
+  overviewConfirmDiscardChanges().then(ok=>{
+    if(!ok)return;
   currentPage="settings";
   document.querySelectorAll("nav button")
     .forEach(x=>x.classList.remove("active"));
   render();
+  });
 });
 
 render();

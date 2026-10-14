@@ -4336,6 +4336,10 @@ body:has(nav button[data-page="network"].active) .network-controls{
   align-items:start;
 }
 
+.connectable-overview.operational .overview-workbench{
+  display:block;
+}
+
 .zone-library,
 .overview-canvas-wrap,
 .settings-shell{
@@ -4346,6 +4350,11 @@ body:has(nav button[data-page="network"].active) .network-controls{
 
 .zone-library{
   padding:15px;
+}
+
+.zone-library.drop-target{
+  border-color:rgba(96,165,250,.75);
+  box-shadow:0 0 0 1px rgba(96,165,250,.28),0 18px 44px rgba(96,165,250,.12);
 }
 
 .zone-library h2{
@@ -4409,6 +4418,19 @@ body:has(nav button[data-page="network"].active) .network-controls{
   background-size:32px 32px;
 }
 
+.connectable-overview.operational .overview-canvas-wrap{
+  padding:0;
+  border:0;
+  background:transparent;
+}
+
+.connectable-overview.operational .overview-canvas{
+  min-height:560px;
+  border:0;
+  background:transparent;
+  overflow:auto;
+}
+
 .overview-connections{
   position:absolute;
   inset:0;
@@ -4426,23 +4448,29 @@ body:has(nav button[data-page="network"].active) .network-controls{
   stroke-linecap:round;
 }
 
-.connectable-overview.customizing .overview-connection-line{
-  stroke:rgba(96,165,250,.6);
-  stroke-dasharray:7 7;
-}
-
 .connectable-overview.magnetic .overview-connection-line{
+  stroke:rgba(96,165,250,.6);
+  stroke-width:2.4;
+  stroke-dasharray:0;
   filter:drop-shadow(0 0 7px rgba(96,165,250,.28));
 }
 
 .connectable-overview.physical .overview-connection-line{
+  stroke:rgba(203,213,225,.54);
   stroke-width:4;
+  stroke-dasharray:0;
   stroke-linejoin:round;
 }
 
 .connectable-overview.technical .overview-connection-line{
   stroke:#7dd3fc;
   stroke-dasharray:2 8;
+}
+
+.overview-connection-line.preview{
+  stroke:#a7f3d0;
+  stroke-width:3;
+  stroke-dasharray:6 6;
 }
 
 .overview-zones{
@@ -4585,6 +4613,15 @@ body:has(nav button[data-page="network"].active) .network-controls{
 
 .connectable-overview.customizing .overview-zone-actions{
   display:flex;
+}
+
+.connectable-overview.operational .zone-connector{
+  opacity:0;
+  pointer-events:none;
+}
+
+.connectable-overview.operational .overview-zone-actions{
+  display:none;
 }
 
 .mini-btn{

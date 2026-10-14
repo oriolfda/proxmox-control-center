@@ -120,6 +120,35 @@ class ConnectableOverviewTests(unittest.TestCase):
             self._rects_overlap(grid["zone-target"], grid["zone-placed"])
         )
 
+    def test_sticky_vertical_layout_with_different_heights_is_adjacent(self):
+        bottom = self._layout_for_connection(
+            "bottom",
+            "top",
+            target_size="compact",
+            placed_size="large",
+        )
+        self.assertGreaterEqual(
+            bottom["zone-placed"]["y"],
+            bottom["zone-target"]["y"] + bottom["zone-target"]["h"],
+        )
+        self.assertFalse(
+            self._rects_overlap(bottom["zone-target"], bottom["zone-placed"])
+        )
+
+        top = self._layout_for_connection(
+            "top",
+            "bottom",
+            target_size="compact",
+            placed_size="large",
+        )
+        self.assertLessEqual(
+            top["zone-placed"]["y"] + top["zone-placed"]["h"],
+            top["zone-target"]["y"],
+        )
+        self.assertFalse(
+            self._rects_overlap(top["zone-target"], top["zone-placed"])
+        )
+
     def test_legacy_overview_without_positions_derives_safe_initial_positions(self):
         config = OverviewConfig.from_dict({
             "schema_version": 1,
@@ -826,7 +855,9 @@ process.stdout.write(JSON.stringify(zones.map(zone => {{
         self.assertIn("zone.x=finalRect.x", persist)
         self.assertIn("zone.y=finalRect.y", persist)
         self.assertIn("overviewConnectionExists", persist)
-        self.assertNotIn("connection.zone_a!==zoneId && connection.zone_b!==zoneId", persist)
+        self.assertIn("overviewDraft=overviewApplyDraftLayout(model)", persist)
+        self.assertIn("overviewMarkDraftDirty", persist)
+        self.assertNotIn("saveOverviewModel", persist)
         self.assertNotIn("overviewCompatibleExistingConnections", persist)
         self.assertNotIn("componentIds", persist)
         self.assertNotIn("overviewConnectedComponent", js)
@@ -848,11 +879,6 @@ process.stdout.write(JSON.stringify(zones.map(zone => {{
             js,
             re.S,
         ).group(0)
-        renderer_handler = re.search(
-            r'document\.getElementById\("overviewRenderer"\).*?;\n  \};',
-            js,
-            re.S,
-        ).group(0)
 
         self.assertIn('==="sticky"', final_rect)
         self.assertIn("drag.target.candidate", final_rect)
@@ -860,7 +886,42 @@ process.stdout.write(JSON.stringify(zones.map(zone => {{
         self.assertIn("finalRect.x", persist)
         self.assertIn("finalRect.y", persist)
         self.assertIn("/api/overview/positioning", js)
-        self.assertNotIn("positioning", renderer_handler)
+        self.assertIn("overviewDraft.renderer=event.target.value", js)
+        self.assertIn("overviewDraft.positioning=event.target.value", js)
+        self.assertIn("async function overviewSaveDesignMode", js)
+        self.assertIn("function overviewCancelDesignMode", js)
+        self.assertIn("overviewConfirmDiscardChanges", js)
+
+    def test_design_mode_has_transactional_draft_and_palette_drop(self):
+        js = (ROOT / "static" / "js" / "control-center.js").read_text(
+            encoding="utf-8"
+        )
+        css = (ROOT / "static" / "css" / "control-center.css").read_text(
+            encoding="utf-8"
+        )
+
+        self.assertIn("let overviewDraft=null", js)
+        self.assertIn("let overviewDraftDirty=false", js)
+        self.assertIn("function overviewStartDesignMode", js)
+        self.assertIn("function overviewCancelDesignMode", js)
+        self.assertIn("async function overviewSaveDesignMode", js)
+        self.assertIn("function overviewApplyDraftLayout", js)
+        self.assertIn("overviewZoneLibrary", js)
+        self.assertIn("drag.dropToLibrary", js)
+        self.assertIn("overviewLibraryDropActive", js)
+        self.assertIn("zone-library.drop-target", css)
+        self.assertIn("connectable-overview.operational", css)
+
+    def test_renderer_specific_connection_styles_are_distinct(self):
+        css = (ROOT / "static" / "css" / "control-center.css").read_text(
+            encoding="utf-8"
+        )
+
+        self.assertIn(".connectable-overview.physical .overview-connection-line", css)
+        self.assertIn(".connectable-overview.magnetic .overview-connection-line", css)
+        self.assertIn(".connectable-overview.technical .overview-connection-line", css)
+        self.assertIn("stroke-dasharray:0", css)
+        self.assertIn("stroke-dasharray:2 8", css)
 
     def test_edge_proximity_activates_and_clears_outside_threshold(self):
         js = (ROOT / "static" / "js" / "control-center.js").read_text(

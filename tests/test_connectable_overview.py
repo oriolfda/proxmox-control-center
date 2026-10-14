@@ -120,6 +120,109 @@ class ConnectableOverviewTests(unittest.TestCase):
             self._rects_overlap(grid["zone-target"], grid["zone-placed"])
         )
 
+    def test_legacy_overview_without_positions_derives_safe_initial_positions(self):
+        config = OverviewConfig.from_dict({
+            "schema_version": 1,
+            "renderer": "physical",
+            "sections": [{"id": "main", "title": "Overview", "position": 0}],
+            "zones": [
+                {
+                    "id": "zone-containers",
+                    "type": "feature",
+                    "feature_id": "containers",
+                    "section_id": "main",
+                    "size": "large",
+                    "visible": True,
+                    "config": {},
+                },
+                {
+                    "id": "zone-disks",
+                    "type": "feature",
+                    "feature_id": "disks",
+                    "section_id": "main",
+                    "size": "medium",
+                    "visible": True,
+                    "config": {},
+                },
+            ],
+            "connections": [
+                {
+                    "zone_a": "zone-containers",
+                    "side_a": "bottom",
+                    "zone_b": "zone-disks",
+                    "side_b": "top",
+                }
+            ],
+        })
+        self.assertEqual(config.positioning, "free")
+        grid = layout_overview(config)["grid"]
+        self.assertEqual(grid["zone-containers"]["x"], 0)
+        self.assertEqual(grid["zone-containers"]["y"], 0)
+        self.assertEqual(grid["zone-disks"]["x"], 0)
+        self.assertEqual(grid["zone-disks"]["y"], 2)
+
+    def test_free_positioning_uses_persistent_coordinates_not_connection_snap(self):
+        config = OverviewConfig(
+            renderer="physical",
+            positioning="free",
+            sections=(OverviewSection("main", "Overview", 0),),
+            zones=(
+                OverviewZone(
+                    id="zone-target",
+                    type="feature",
+                    feature_id="containers",
+                    section_id="main",
+                    size="medium",
+                    x=0,
+                    y=0,
+                ),
+                OverviewZone(
+                    id="zone-placed",
+                    type="feature",
+                    feature_id="apps",
+                    section_id="main",
+                    size="medium",
+                    x=4.5,
+                    y=1.25,
+                ),
+            ),
+            connections=(
+                OverviewConnection(
+                    zone_a="zone-target",
+                    side_a="right",
+                    zone_b="zone-placed",
+                    side_b="left",
+                ),
+            ),
+        )
+        grid = layout_overview(config)["grid"]
+        self.assertEqual(grid["zone-placed"]["x"], 4.5)
+        self.assertEqual(grid["zone-placed"]["y"], 1.25)
+
+    def test_renderer_and_positioning_preferences_preserve_geometry(self):
+        config = OverviewConfig(
+            renderer="physical",
+            positioning="free",
+            sections=(OverviewSection("main", "Overview", 0),),
+            zones=(
+                OverviewZone(
+                    id="zone-a",
+                    type="feature",
+                    feature_id="containers",
+                    section_id="main",
+                    x=3,
+                    y=4,
+                ),
+            ),
+        )
+        rendered = config.with_renderer("technical")
+        sticky = rendered.with_positioning("sticky")
+
+        self.assertEqual(rendered.positioning, "free")
+        self.assertEqual(sticky.renderer, "technical")
+        self.assertEqual(sticky.zones[0].x, 3)
+        self.assertEqual(sticky.zones[0].y, 4)
+
     def test_layout_rejects_area_collisions(self):
         config = OverviewConfig(
             renderer="physical",
@@ -323,17 +426,98 @@ print(json.dumps({
         after = data["after"]
 
         self.assertEqual(before["renderer"], "physical")
+        self.assertEqual(before["positioning"], "free")
         self.assertEqual(
             [zone["feature_id"] for zone in before["zones"]],
             ["containers", "disks"],
         )
         self.assertEqual(len(before["connections"]), 1)
         self.assertEqual(after["renderer"], "technical")
+        self.assertEqual(after["positioning"], "free")
         self.assertEqual(
             [zone["id"] for zone in before["zones"]],
             [zone["id"] for zone in after["zones"]],
         )
         self.assertEqual(before["connections"], after["connections"])
+
+    def test_positioning_preference_persists_without_rearranging_zones(self):
+        script = """
+import json
+from fastapi.testclient import TestClient
+import app.main as main
+
+with TestClient(main.app) as client:
+    before = client.get("/api/overview").json()
+    after = client.put("/api/overview/positioning", json={"positioning": "sticky"}).json()
+
+print(json.dumps({
+    "before": before,
+    "after": after,
+}, sort_keys=True))
+"""
+        result = self._run_script(script)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        before = data["before"]
+        after = data["after"]
+
+        self.assertEqual(before["positioning"], "free")
+        self.assertEqual(after["positioning"], "sticky")
+        self.assertEqual(before["connections"], after["connections"])
+        self.assertEqual(
+            [(zone["id"], zone.get("x"), zone.get("y")) for zone in before["zones"]],
+            [(zone["id"], zone.get("x"), zone.get("y")) for zone in after["zones"]],
+        )
+
+    def test_api_persists_free_coordinates_with_connection(self):
+        script = """
+import json
+from fastapi.testclient import TestClient
+import app.main as main
+
+with TestClient(main.app) as client:
+    overview = client.get("/api/overview").json()
+    payload = {
+        "schema_version": overview["schema_version"],
+        "renderer": overview["renderer"],
+        "positioning": "free",
+        "sections": overview["sections"],
+        "zones": [
+            {key: zone[key] for key in zone if key in {"id", "type", "feature_id", "section_id", "size", "visible", "config", "x", "y"}}
+            for zone in overview["zones"]
+        ],
+        "connections": overview["connections"],
+    }
+    payload["zones"].append({
+        "id": "zone-apps",
+        "type": "feature",
+        "feature_id": "apps",
+        "section_id": "main",
+        "size": "medium",
+        "visible": True,
+        "config": {},
+        "x": 5.5,
+        "y": 0.75,
+    })
+    payload["connections"].append({
+        "zone_a": "zone-containers",
+        "side_a": "right",
+        "zone_b": "zone-apps",
+        "side_b": "left",
+    })
+    saved = client.put("/api/overview", json=payload).json()
+
+print(json.dumps(saved, sort_keys=True))
+"""
+        result = self._run_script(script)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        apps = next(zone for zone in data["zones"] if zone["id"] == "zone-apps")
+        self.assertEqual(data["positioning"], "free")
+        self.assertEqual(apps["x"], 5.5)
+        self.assertEqual(apps["y"], 0.75)
+        self.assertEqual(apps["layout"]["x"], 5.5)
+        self.assertEqual(apps["layout"]["y"], 0.75)
 
     def test_connection_validation_rejects_bad_payloads(self):
         script = """
@@ -519,8 +703,11 @@ print(json.dumps({{
         self.assertIn("function overviewEdgeProximity", js)
         self.assertIn("function overviewConnectorPoint", js)
         self.assertIn("function overviewRenderConnections", js)
+        self.assertIn("function overviewFinalDropRect", js)
+        self.assertIn("function overviewLogicalRectFromCanvasRect", js)
         self.assertIn("function persistOverviewDisconnect", js)
         self.assertIn("function cancelOverviewDrag", js)
+        self.assertIn('id="overviewPositioning"', js)
         self.assertIn("overview-drag-ghost", css)
         self.assertIn("overview-snap.visible", css)
         self.assertIn("visibility:hidden", css)
@@ -618,7 +805,7 @@ process.stdout.write(JSON.stringify(zones.map(zone => {{
         self.assertIn("overviewRenderConnections", pointermove)
         self.assertNotIn("saveOverviewModel", pointermove)
         self.assertIn("persistOverviewDrop", pointerup)
-        self.assertIn("persistOverviewDisconnect", pointerup)
+        self.assertNotIn("persistOverviewDisconnect", pointerup)
         self.assertIn("Escape", js)
 
     def test_drag_moves_single_zone_and_preserves_state_until_drop(self):
@@ -636,13 +823,44 @@ process.stdout.write(JSON.stringify(zones.map(zone => {{
             re.S,
         ).group(0)
 
-        self.assertIn("connection.zone_a!==zoneId && connection.zone_b!==zoneId", persist)
-        self.assertIn("overviewCompatibleExistingConnections", persist)
+        self.assertIn("zone.x=finalRect.x", persist)
+        self.assertIn("zone.y=finalRect.y", persist)
+        self.assertIn("overviewConnectionExists", persist)
+        self.assertNotIn("connection.zone_a!==zoneId && connection.zone_b!==zoneId", persist)
+        self.assertNotIn("overviewCompatibleExistingConnections", persist)
         self.assertNotIn("componentIds", persist)
         self.assertNotIn("overviewConnectedComponent", js)
         self.assertIn("classList.remove(\"drag-source\")", cancel)
         self.assertIn("overviewRenderConnections", cancel)
         self.assertNotIn("saveOverviewModel", cancel)
+
+    def test_free_sticky_drop_logic_is_frontend_separated(self):
+        js = (ROOT / "static" / "js" / "control-center.js").read_text(
+            encoding="utf-8"
+        )
+        final_rect = re.search(
+            r"function overviewFinalDropRect\(drag\)\{.*?\n\}",
+            js,
+            re.S,
+        ).group(0)
+        persist = re.search(
+            r"async function persistOverviewDrop\(drag\)\{.*?\n\}",
+            js,
+            re.S,
+        ).group(0)
+        renderer_handler = re.search(
+            r'document\.getElementById\("overviewRenderer"\).*?;\n  \};',
+            js,
+            re.S,
+        ).group(0)
+
+        self.assertIn('==="sticky"', final_rect)
+        self.assertIn("drag.target.candidate", final_rect)
+        self.assertIn("drag.currentRect", final_rect)
+        self.assertIn("finalRect.x", persist)
+        self.assertIn("finalRect.y", persist)
+        self.assertIn("/api/overview/positioning", js)
+        self.assertNotIn("positioning", renderer_handler)
 
     def test_edge_proximity_activates_and_clears_outside_threshold(self):
         js = (ROOT / "static" / "js" / "control-center.js").read_text(

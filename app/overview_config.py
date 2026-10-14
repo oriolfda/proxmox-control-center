@@ -16,6 +16,7 @@ OVERVIEW_CONFIG_DIR_ENV = "PCC_OVERVIEW_CONFIG_DIR"
 VALID_SIDES = frozenset({"top", "right", "bottom", "left"})
 VALID_SIZES = frozenset({"compact", "medium", "large"})
 VALID_RENDERERS = frozenset({"physical", "magnetic", "technical"})
+VALID_POSITIONING = frozenset({"free", "sticky"})
 
 SIZE_UNITS = {
     "compact": (1, 1),
@@ -33,6 +34,8 @@ class OverviewZone:
     size: str = "medium"
     visible: bool = True
     config: dict[str, Any] = field(default_factory=dict)
+    x: float | None = None
+    y: float | None = None
 
     def __post_init__(self):
         zone_id = str(self.id or "").strip()
@@ -59,9 +62,11 @@ class OverviewZone:
         object.__setattr__(self, "size", size)
         object.__setattr__(self, "visible", bool(self.visible))
         object.__setattr__(self, "config", dict(self.config or {}))
+        object.__setattr__(self, "x", _optional_coordinate(self.x, "x", zone_id))
+        object.__setattr__(self, "y", _optional_coordinate(self.y, "y", zone_id))
 
     def to_dict(self):
-        return {
+        data = {
             "id": self.id,
             "type": self.type,
             "feature_id": self.feature_id,
@@ -70,6 +75,11 @@ class OverviewZone:
             "visible": self.visible,
             "config": dict(self.config),
         }
+        if self.x is not None:
+            data["x"] = self.x
+        if self.y is not None:
+            data["y"] = self.y
+        return data
 
     @classmethod
     def from_dict(cls, data):
@@ -83,6 +93,8 @@ class OverviewZone:
             size=data.get("size") or "medium",
             visible=bool(data.get("visible", True)),
             config=dict(data.get("config") or {}),
+            x=data.get("x"),
+            y=data.get("y"),
         )
 
 
@@ -187,6 +199,7 @@ class OverviewConfig:
     connections: tuple[OverviewConnection, ...] = ()
     sections: tuple[OverviewSection, ...] = ()
     renderer: str = "physical"
+    positioning: str = "free"
     schema_version: int = OVERVIEW_CONFIG_SCHEMA_VERSION
 
     def __post_init__(self):
@@ -198,6 +211,10 @@ class OverviewConfig:
         renderer = str(self.renderer or "physical").strip()
         if renderer not in VALID_RENDERERS:
             raise ValueError(f"Invalid overview renderer: {renderer}")
+
+        positioning = str(self.positioning or "free").strip()
+        if positioning not in VALID_POSITIONING:
+            raise ValueError(f"Invalid overview positioning: {positioning}")
 
         zones = tuple(self.zones or ())
         zone_ids = [zone.id for zone in zones]
@@ -243,11 +260,13 @@ class OverviewConfig:
         object.__setattr__(self, "zones", zones)
         object.__setattr__(self, "connections", tuple(self.connections or ()))
         object.__setattr__(self, "renderer", renderer)
+        object.__setattr__(self, "positioning", positioning)
 
     def to_dict(self):
         return {
             "schema_version": self.schema_version,
             "renderer": self.renderer,
+            "positioning": self.positioning,
             "sections": [section.to_dict() for section in self.sections],
             "zones": [zone.to_dict() for zone in self.zones],
             "connections": [
@@ -270,6 +289,7 @@ class OverviewConfig:
         return cls(
             schema_version=schema_version,
             renderer=data.get("renderer") or "physical",
+            positioning=data.get("positioning") or "free",
             sections=tuple(
                 OverviewSection.from_dict(item)
                 for item in data.get("sections") or ()
@@ -287,6 +307,17 @@ class OverviewConfig:
     def with_renderer(self, renderer):
         return OverviewConfig(
             renderer=renderer,
+            positioning=self.positioning,
+            sections=self.sections,
+            zones=self.zones,
+            connections=self.connections,
+            schema_version=self.schema_version,
+        )
+
+    def with_positioning(self, positioning):
+        return OverviewConfig(
+            renderer=self.renderer,
+            positioning=positioning,
             sections=self.sections,
             zones=self.zones,
             connections=self.connections,
@@ -310,9 +341,26 @@ class OverviewConfigLoadResult:
     error: str | None = None
 
 
+def _optional_coordinate(value, axis, zone_id):
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        raise ValueError(f"Invalid zone {axis} coordinate: {zone_id}")
+    try:
+        coordinate = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"Invalid zone {axis} coordinate: {zone_id}") from exc
+    if not -10000 <= coordinate <= 10000:
+        raise ValueError(f"Zone {axis} coordinate out of range: {zone_id}")
+    if coordinate.is_integer():
+        return int(coordinate)
+    return coordinate
+
+
 def default_overview_config():
     return OverviewConfig(
         renderer="physical",
+        positioning="free",
         sections=(OverviewSection("main", "Overview", 0),),
         zones=(
             OverviewZone(
@@ -321,6 +369,8 @@ def default_overview_config():
                 feature_id="containers",
                 section_id="main",
                 size="large",
+                x=0,
+                y=0,
             ),
             OverviewZone(
                 id="zone-disks",
@@ -328,6 +378,8 @@ def default_overview_config():
                 feature_id="disks",
                 section_id="main",
                 size="medium",
+                x=0,
+                y=2,
             ),
         ),
         connections=(
@@ -496,8 +548,7 @@ def _adjacent_position(anchor_position, anchor_zone, anchor_side, placed_zone):
     return x, y
 
 
-def layout_overview(config):
-    zones = {zone.id: zone for zone in config.zones if zone.visible}
+def _graph_positions(zones, connections):
     positions = {}
     next_cluster_x = 0
 
@@ -509,7 +560,7 @@ def layout_overview(config):
         changed = True
         while changed:
             changed = False
-            for connection in config.connections:
+            for connection in connections:
                 if connection.zone_a not in zones or connection.zone_b not in zones:
                     continue
                 if connection.zone_a in positions and connection.zone_b not in positions:
@@ -539,6 +590,24 @@ def layout_overview(config):
                 next_cluster_x,
                 max(rect["x"] + rect["w"] for rect in cluster_rects) + 1,
             )
+
+    return positions
+
+
+def layout_overview(config):
+    zones = {zone.id: zone for zone in config.zones if zone.visible}
+    graph_positions = _graph_positions(zones, config.connections)
+    positions = {
+        zone_id: (
+            zones[zone_id].x
+            if zones[zone_id].x is not None
+            else graph_positions.get(zone_id, (0, 0))[0],
+            zones[zone_id].y
+            if zones[zone_id].y is not None
+            else graph_positions.get(zone_id, (0, 0))[1],
+        )
+        for zone_id in zones
+    }
 
     rects = {
         zone_id: _zone_rect(zones[zone_id], position)

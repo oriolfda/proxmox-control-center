@@ -24,6 +24,7 @@ from app.feature_config import (
 )
 from app.overview_config import (
     OverviewConfig,
+    VALID_POSITIONING,
     VALID_RENDERERS,
     layout_overview,
 )
@@ -427,6 +428,7 @@ def overview_payload():
         "status": overview_config_store.OVERVIEW_CONFIG_LOAD_RESULT.status,
         "error": overview_config_store.OVERVIEW_CONFIG_LOAD_RESULT.error,
         "renderer": config.renderer,
+        "positioning": config.positioning,
         "sections": [section.to_dict() for section in config.sections],
         "zones": zones,
         "connections": [
@@ -1172,6 +1174,7 @@ async def health():
             "path": overview_config_store.OVERVIEW_CONFIG_LOAD_RESULT.path,
             "error": overview_config_store.OVERVIEW_CONFIG_LOAD_RESULT.error,
             "renderer": overview_config_store.OVERVIEW_CONFIG.renderer,
+            "positioning": overview_config_store.OVERVIEW_CONFIG.positioning,
         },
         "pve": {
             "configured": proxmox_configured(),
@@ -1226,6 +1229,8 @@ def _overview_config_from_payload(body):
         "schema_version": body.get("schema_version", 1),
         "renderer": body.get("renderer")
             or overview_config_store.OVERVIEW_CONFIG.renderer,
+        "positioning": body.get("positioning")
+            or overview_config_store.OVERVIEW_CONFIG.positioning,
         "sections": body.get("sections")
             or [
                 section.to_dict()
@@ -1262,6 +1267,19 @@ async def save_overview_renderer(request: Request):
         return {"ok": False, "error": "Invalid overview renderer."}
 
     config = overview_config_store.OVERVIEW_CONFIG.with_renderer(renderer)
+    path = overview_config_store.save_overview_config(config)
+    overview_config_store.activate_overview_config(config, path=path)
+    return overview_payload()
+
+
+@app.put("/api/overview/positioning")
+async def save_overview_positioning(request: Request):
+    body = await request.json()
+    positioning = str(body.get("positioning") or "").strip()
+    if positioning not in VALID_POSITIONING:
+        return {"ok": False, "error": "Invalid overview positioning."}
+
+    config = overview_config_store.OVERVIEW_CONFIG.with_positioning(positioning)
     path = overview_config_store.save_overview_config(config)
     overview_config_store.activate_overview_config(config, path=path)
     return overview_payload()

@@ -7612,6 +7612,7 @@ function overviewModelFromDom(){
   return {
     schema_version:overviewCache.schema_version,
     renderer:overviewCache.renderer,
+    positioning:overviewCache.positioning||"free",
     sections:overviewCache.sections,
     zones:overviewCache.zones.map(zone=>({
       id:zone.id,
@@ -7620,7 +7621,9 @@ function overviewModelFromDom(){
       section_id:zone.section_id,
       size:zone.size,
       visible:zone.visible,
-      config:zone.config||{}
+      config:zone.config||{},
+      ...(zone.x!==undefined && zone.x!==null ? {x:zone.x} : {}),
+      ...(zone.y!==undefined && zone.y!==null ? {y:zone.y} : {})
     })),
     connections:overviewCache.connections
   };
@@ -7651,6 +7654,7 @@ function renderOverview(){
   const data=overviewCache;
   const zones=data?.zones||[];
   const renderer=data?.renderer||"physical";
+  const positioning=data?.positioning||"free";
   const visibleZones=overviewVisibleLayout(zones);
 
   setHead(
@@ -7660,6 +7664,7 @@ function renderOverview(){
       renderer==="physical" ? "Physical connectors" :
       renderer==="magnetic" ? "Magnetic connectors" :
       "Technical dock",
+      positioning==="free" ? "Posicionament lliure" : "Posicionament sticky",
       overviewCustomize ? "Personalitzant" : "Mode normal"
     ]
   );
@@ -7676,6 +7681,13 @@ function renderOverview(){
             <option value="physical" ${renderer==="physical"?"selected":""}>Physical</option>
             <option value="magnetic" ${renderer==="magnetic"?"selected":""}>Magnetic</option>
             <option value="technical" ${renderer==="technical"?"selected":""}>Technical</option>
+          </select>
+        </label>
+        <label>
+          Posicionament
+          <select id="overviewPositioning">
+            <option value="free" ${positioning==="free"?"selected":""}>Lliure</option>
+            <option value="sticky" ${positioning==="sticky"?"selected":""}>Sticky</option>
           </select>
         </label>
       </div>
@@ -7726,6 +7738,15 @@ function renderOverview(){
       method:"PUT",
       headers:{"Content-Type":"application/json"},
       body:JSON.stringify({renderer:event.target.value})
+    });
+    overviewCache=await response.json();
+    renderOverview();
+  };
+  document.getElementById("overviewPositioning").onchange=async event=>{
+    const response=await fetch("/api/overview/positioning",{
+      method:"PUT",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({positioning:event.target.value})
     });
     overviewCache=await response.json();
     renderOverview();
@@ -7875,6 +7896,80 @@ function overviewViewportForRect(rect){
   };
 }
 
+function overviewLayoutOrigin(){
+  const visible=(overviewCache?.zones||[])
+    .filter(zone=>zone.visible!==false && zone.layout);
+  return {
+    x:visible.length
+      ? Math.min(...visible.map(zone=>Number(zone.layout.x||0)))
+      : 0,
+    y:visible.length
+      ? Math.min(...visible.map(zone=>Number(zone.layout.y||0)))
+      : 0
+  };
+}
+
+function overviewRoundLogical(value){
+  return Math.round(Number(value||0)*4)/4;
+}
+
+function overviewLogicalRectFromCanvasRect(rect){
+  const origin=overviewLayoutOrigin();
+  return {
+    x:overviewRoundLogical(
+      origin.x+(rect.x-OVERVIEW_VIEWPORT.paddingX)/OVERVIEW_VIEWPORT.unitX
+    ),
+    y:overviewRoundLogical(
+      origin.y+(rect.y-OVERVIEW_VIEWPORT.paddingY)/OVERVIEW_VIEWPORT.unitY
+    ),
+    w:overviewRoundLogical(
+      (rect.w+OVERVIEW_VIEWPORT.gap)/OVERVIEW_VIEWPORT.unitX
+    ),
+    h:overviewRoundLogical(
+      (rect.h+OVERVIEW_VIEWPORT.gap)/OVERVIEW_VIEWPORT.unitY
+    )
+  };
+}
+
+function overviewCurrentDragRect(){
+  if(!overviewDrag?.ghost)return null;
+  const rect=overviewCanvasLocalRect(
+    overviewClientRect(overviewDrag.ghost.getBoundingClientRect())
+  );
+  const logical=overviewLogicalRectFromCanvasRect(rect);
+  const size=overviewSizeUnits(overviewDrag.zone?.size);
+  return {
+    x:logical.x,
+    y:logical.y,
+    w:size.w,
+    h:size.h
+  };
+}
+
+function overviewFinalDropRect(drag){
+  if(!drag)return null;
+  if((overviewCache?.positioning||"free")==="sticky" && drag.target?.valid)
+    return drag.target.candidate;
+  return drag.currentRect||overviewCurrentDragRect();
+}
+
+function overviewConnectionExists(connections,connection){
+  return (connections||[]).some(item=>
+    (
+      item.zone_a===connection.zone_a
+      && item.side_a===connection.side_a
+      && item.zone_b===connection.zone_b
+      && item.side_b===connection.side_b
+    )
+    || (
+      item.zone_a===connection.zone_b
+      && item.side_a===connection.side_b
+      && item.zone_b===connection.zone_a
+      && item.side_b===connection.side_a
+    )
+  );
+}
+
 function overviewZoneDraft(id,fromLibrary){
   if(!fromLibrary)
     return overviewCache?.zones?.find(zone=>zone.id===id)||null;
@@ -7981,6 +8076,7 @@ function overviewMoveGhost(clientX,clientY){
       h:overviewDrag.sourceRect.h
     })
   };
+  overviewDrag.currentRect=overviewCurrentDragRect();
 }
 
 function overviewClearDragVisuals(){
@@ -8073,8 +8169,16 @@ function overviewEvaluateSnap(){
   });
 
   if(!best)return null;
-  const ports=overviewConnectionPorts(overviewCache?.connections,overviewDrag.zoneId);
-  if(ports.has(`${best.zone}:${best.side}`))return null;
+  const ports=overviewConnectionPorts(overviewCache?.connections);
+  const sourcePort=`${best.sourceZone}:${best.sourceSide}`;
+  const targetPort=`${best.zone}:${best.side}`;
+  const duplicate=overviewConnectionExists(overviewCache?.connections,{
+    zone_a:best.zone,
+    side_a:best.side,
+    zone_b:best.sourceZone,
+    side_b:best.sourceSide
+  });
+  if(!duplicate && (ports.has(targetPort) || ports.has(sourcePort)))return null;
 
   const targetZone=overviewCache?.zones?.find(zone=>zone.id===best.zone);
   const candidate=overviewCandidateRect(
@@ -8082,8 +8186,11 @@ function overviewEvaluateSnap(){
     best.side,
     overviewSizeUnits(overviewDrag.zone.size),
   );
-  const valid=overviewCanPlaceRect(candidate,overviewDrag.zoneId);
-  return {...best,candidate,valid};
+  const finalRect=(overviewCache?.positioning||"free")==="sticky"
+    ? candidate
+    : overviewCurrentDragRect();
+  const valid=overviewCanPlaceRect(finalRect,overviewDrag.zoneId);
+  return {...best,candidate,finalRect,valid};
 }
 
 function overviewCompatibleExistingConnections(drag){
@@ -8129,13 +8236,17 @@ async function addOverviewZone(featureId){
       side:"right",
       sourceSide:"left",
       candidate,
+      finalRect:candidate,
       valid:true
-    }
+    },
+    currentRect:candidate
   });
 }
 
 async function persistOverviewDrop(drag){
-  if(!drag?.target?.valid)return;
+  if(!drag)return;
+  const finalRect=overviewFinalDropRect(drag);
+  if(!finalRect || !overviewCanPlaceRect(finalRect,drag.zoneId||`zone-${drag.id}`))return;
   const model=overviewModelFromDom();
   let zoneId=drag.zoneId||drag.id;
 
@@ -8149,37 +8260,30 @@ async function persistOverviewDrop(drag){
         section_id:"main",
         size:"medium",
         visible:true,
-        config:{}
+        config:{},
+        x:finalRect.x,
+        y:finalRect.y
       });
+    }
+  }else{
+    const zone=model.zones.find(item=>item.id===zoneId);
+    if(zone){
+      zone.x=finalRect.x;
+      zone.y=finalRect.y;
     }
   }
 
-  model.connections=model.connections.filter(connection=>
-    connection.zone_a!==zoneId && connection.zone_b!==zoneId
-  );
-  model.connections.push(...overviewCompatibleExistingConnections(drag));
-  const newConnection={
-    zone_a:drag.target.zone,
-    side_a:drag.target.side,
-    zone_b:zoneId,
-    side_b:drag.target.sourceSide,
-    anchor:0
-  };
-  const exists=model.connections.some(connection=>
-    (
-      connection.zone_a===newConnection.zone_a
-      && connection.side_a===newConnection.side_a
-      && connection.zone_b===newConnection.zone_b
-      && connection.side_b===newConnection.side_b
-    )
-    || (
-      connection.zone_a===newConnection.zone_b
-      && connection.side_a===newConnection.side_b
-      && connection.zone_b===newConnection.zone_a
-      && connection.side_b===newConnection.side_a
-    )
-  );
-  if(!exists)model.connections.push(newConnection);
+  if(drag.target?.valid){
+    const newConnection={
+      zone_a:drag.target.zone,
+      side_a:drag.target.side,
+      zone_b:zoneId,
+      side_b:drag.target.sourceSide,
+      anchor:0
+    };
+    if(!overviewConnectionExists(model.connections,newConnection))
+      model.connections.push(newConnection);
+  }
 
   await saveOverviewModel(model);
   renderOverview();
@@ -8217,6 +8321,7 @@ window.addEventListener("pointermove",event=>{
   overviewClearDragVisuals();
   const target=overviewEvaluateSnap();
   overviewDrag.target=target;
+  overviewDrag.currentRect=overviewCurrentDragRect();
   if(target){
     if(target.valid){
       overviewDrag.tempRects={
@@ -8225,7 +8330,13 @@ window.addEventListener("pointermove",event=>{
         )
       };
     }
-    overviewShowSnapPreview(target,target.candidate,target.valid);
+    overviewShowSnapPreview(
+      target,
+      (overviewCache?.positioning||"free")==="sticky"
+        ? target.candidate
+        : (overviewDrag.currentRect||target.finalRect),
+      target.valid
+    );
     overviewRenderConnections(target.valid ? {
       zone_a:target.zone,
       side_a:target.side,
@@ -8252,8 +8363,7 @@ window.addEventListener("pointerup",async ()=>{
   if(!overviewDrag)return;
   const drag=overviewDrag;
   cancelOverviewDrag();
-  if(drag.target?.valid)await persistOverviewDrop(drag);
-  else await persistOverviewDisconnect(drag);
+  await persistOverviewDrop(drag);
 });
 
 window.addEventListener("keydown",event=>{
@@ -8342,6 +8452,18 @@ async function renderSettings(){
       await renderSettings();
     };
   }
+  const positioningSelect=document.getElementById("settingsOverviewPositioning");
+  if(positioningSelect){
+    positioningSelect.onchange=async event=>{
+      const response=await fetch("/api/overview/positioning",{
+        method:"PUT",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({positioning:event.target.value})
+      });
+      overviewCache=await response.json();
+      await renderSettings();
+    };
+  }
 }
 
 function settingsFeaturesHtml(features){
@@ -8386,7 +8508,7 @@ function settingsIntegrationsHtml(providers){
 function settingsOverviewHtml(overview){
   return `
     <h2>Overview</h2>
-    <p class="overview-muted">El renderer canvia només la representació. Zones, connexions i layout continuen sent el mateix model.</p>
+    <p class="overview-muted">El renderer canvia només la representació. El posicionament decideix com es comporten els pròxims drops.</p>
     <div class="settings-list">
       <div class="settings-row">
         <div><strong>Estil de connexió</strong><span>${esc(overview.renderer)}</span></div>
@@ -8394,6 +8516,13 @@ function settingsOverviewHtml(overview){
           <option value="physical" ${overview.renderer==="physical"?"selected":""}>Physical</option>
           <option value="magnetic" ${overview.renderer==="magnetic"?"selected":""}>Magnetic</option>
           <option value="technical" ${overview.renderer==="technical"?"selected":""}>Technical</option>
+        </select>
+      </div>
+      <div class="settings-row">
+        <div><strong>Posicionament</strong><span>${esc(overview.positioning||"free")}</span></div>
+        <select id="settingsOverviewPositioning">
+          <option value="free" ${(overview.positioning||"free")==="free"?"selected":""}>Lliure</option>
+          <option value="sticky" ${overview.positioning==="sticky"?"selected":""}>Sticky</option>
         </select>
       </div>
       <div class="settings-row">

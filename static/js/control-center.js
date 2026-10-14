@@ -16,6 +16,7 @@ let overviewCustomize=false;
 let overviewDrag=null;
 let overviewDraft=null;
 let overviewDraftDirty=false;
+let overviewResize=null;
 let overviewSettingsTab="features";
 
 function esc(value){
@@ -7438,7 +7439,7 @@ function overviewMarkDraftDirty(){
 function overviewApplyDraftLayout(model){
   if(!model)return model;
   (model.zones||[]).forEach(zone=>{
-    const units=overviewSizeUnits(zone.size);
+    const units=overviewZoneUnits(zone);
     const previous=zone.layout||{};
     zone.layout={
       x:Number(zone.x ?? previous.x ?? 0),
@@ -7460,6 +7461,7 @@ function overviewStartDesignMode(){
 
 function overviewCancelDesignMode(){
   cancelOverviewDrag();
+  cancelOverviewResize();
   overviewDraft=null;
   overviewDraftDirty=false;
   overviewCustomize=false;
@@ -7583,10 +7585,17 @@ function overviewZoneHtml(zone){
       }
 
       <div class="overview-zone-actions">
-        <button class="mini-btn" data-zone-resize="${esc(zone.id)}">Mida</button>
         <button class="mini-btn" data-zone-disconnect="${esc(zone.id)}">Desconnectar</button>
         <button class="mini-btn" data-zone-remove="${esc(zone.id)}">Treure</button>
       </div>
+      <i class="overview-resize-handle n" data-resize-zone="${esc(zone.id)}" data-resize-edge="n"></i>
+      <i class="overview-resize-handle e" data-resize-zone="${esc(zone.id)}" data-resize-edge="e"></i>
+      <i class="overview-resize-handle s" data-resize-zone="${esc(zone.id)}" data-resize-edge="s"></i>
+      <i class="overview-resize-handle w" data-resize-zone="${esc(zone.id)}" data-resize-edge="w"></i>
+      <i class="overview-resize-handle ne" data-resize-zone="${esc(zone.id)}" data-resize-edge="ne"></i>
+      <i class="overview-resize-handle nw" data-resize-zone="${esc(zone.id)}" data-resize-edge="nw"></i>
+      <i class="overview-resize-handle se" data-resize-zone="${esc(zone.id)}" data-resize-edge="se"></i>
+      <i class="overview-resize-handle sw" data-resize-zone="${esc(zone.id)}" data-resize-edge="sw"></i>
     </article>`;
 }
 
@@ -7702,6 +7711,13 @@ function overviewRenderConnections(preview=null){
   svg.innerHTML=paths.join("");
 }
 
+function overviewScheduleConnectionRender(preview=null){
+  requestAnimationFrame(()=>{
+    overviewRenderConnections(preview);
+    requestAnimationFrame(()=>overviewRenderConnections(preview));
+  });
+}
+
 function overviewSidePoint(rect,side,client=false){
   const x=Number(rect.x ?? rect.px ?? 0);
   const y=Number(rect.y ?? rect.py ?? 0);
@@ -7738,7 +7754,9 @@ function overviewModelFromDom(){
       visible:zone.visible,
       config:zone.config||{},
       ...(zone.x!==undefined && zone.x!==null ? {x:zone.x} : {}),
-      ...(zone.y!==undefined && zone.y!==null ? {y:zone.y} : {})
+      ...(zone.y!==undefined && zone.y!==null ? {y:zone.y} : {}),
+      ...(zone.w!==undefined && zone.w!==null ? {w:zone.w} : {}),
+      ...(zone.h!==undefined && zone.h!==null ? {h:zone.h} : {})
     })),
     connections:source.connections
   };
@@ -7864,23 +7882,10 @@ function renderOverview(){
   });
 
   wireOverviewInteractions();
-  overviewRenderConnections();
+  overviewScheduleConnectionRender();
 }
 
 function wireOverviewInteractions(){
-  document.querySelectorAll("[data-zone-resize]").forEach(button=>{
-    button.onclick=event=>{
-      event.stopPropagation();
-      const model=overviewModelFromDom();
-      const zone=model.zones.find(item=>item.id===button.dataset.zoneResize);
-      const sizes=["compact","medium","large"];
-      zone.size=sizes[(sizes.indexOf(zone.size)+1)%sizes.length];
-      overviewDraft=overviewApplyDraftLayout(model);
-      overviewMarkDraftDirty();
-      renderOverview();
-    };
-  });
-
   document.querySelectorAll("[data-zone-disconnect]").forEach(button=>{
     button.onclick=event=>{
       event.stopPropagation();
@@ -7916,7 +7921,14 @@ function wireOverviewInteractions(){
   document.querySelectorAll(".overview-zone").forEach(zone=>{
     zone.addEventListener("pointerdown",event=>{
       if(event.target.closest("button"))return;
+      if(event.target.closest(".overview-resize-handle"))return;
       startOverviewDrag(event,zone.dataset.zone,false);
+    });
+  });
+
+  document.querySelectorAll("[data-resize-zone]").forEach(handle=>{
+    handle.addEventListener("pointerdown",event=>{
+      startOverviewResize(event,handle.dataset.resizeZone,handle.dataset.resizeEdge);
     });
   });
 
@@ -7935,9 +7947,17 @@ function overviewSizeUnits(size){
   }[size||"medium"]||{w:2,h:1};
 }
 
+function overviewZoneUnits(zone){
+  const units=overviewSizeUnits(zone?.size);
+  return {
+    w:Number(zone?.w ?? zone?.layout?.w ?? units.w),
+    h:Number(zone?.h ?? zone?.layout?.h ?? units.h)
+  };
+}
+
 function overviewLogicalRect(zone){
   const layout=zone?.layout||{};
-  const units=overviewSizeUnits(zone?.size);
+  const units=overviewZoneUnits(zone);
   return {
     x:Number(layout.x ?? 0),
     y:Number(layout.y ?? 0),
@@ -8051,7 +8071,7 @@ function overviewCurrentDragRect(){
     overviewClientRect(overviewDrag.ghost.getBoundingClientRect())
   );
   const logical=overviewLogicalRectFromCanvasRect(rect);
-  const size=overviewSizeUnits(overviewDrag.zone?.size);
+  const size=overviewZoneUnits(overviewDrag.zone);
   return {
     x:logical.x,
     y:logical.y,
@@ -8130,7 +8150,7 @@ function overviewCreateGhost(event,drag){
 
   const sourceRect=overviewClientRect(source.getBoundingClientRect());
   const logicalRect=drag.fromLibrary
-    ? {x:0,y:0,...overviewSizeUnits(draft.size)}
+    ? {x:0,y:0,...overviewZoneUnits(draft)}
     : overviewLogicalRect(draft);
 
   drag.zoneId=draft.id;
@@ -8318,7 +8338,7 @@ function overviewEvaluateSnap(){
   const candidate=overviewCandidateRect(
     targetZone,
     best.side,
-    overviewSizeUnits(overviewDrag.zone.size),
+    overviewZoneUnits(overviewDrag.zone),
   );
   const finalRect=(overviewActiveModel()?.positioning||"free")==="sticky"
     ? candidate
@@ -8344,7 +8364,7 @@ function overviewCompatibleExistingConnections(drag){
       : connection.side_a;
     const other=overviewCache.zones.find(zone=>zone.id===otherId);
     if(!other)return false;
-    const expected=overviewCandidateRect(other,otherSide,overviewSizeUnits(drag.zone.size));
+    const expected=overviewCandidateRect(other,otherSide,overviewZoneUnits(drag.zone));
     return expected.x===current.x
       && expected.y===current.y
       && ownSide===oppositeOverviewSide(otherSide);
@@ -8453,6 +8473,111 @@ async function persistOverviewDisconnect(drag){
   renderOverview();
 }
 
+function overviewResizeCandidate(resize,clientX,clientY){
+  const dx=overviewRoundLogical((clientX-resize.startClientX)/OVERVIEW_VIEWPORT.unitX);
+  const dy=overviewRoundLogical((clientY-resize.startClientY)/OVERVIEW_VIEWPORT.unitY);
+  const minW=1;
+  const minH=1;
+  const edge=resize.edge||"";
+  let {x,y,w,h}=resize.startRect;
+
+  if(edge.includes("e"))w=Math.max(minW,w+dx);
+  if(edge.includes("s"))h=Math.max(minH,h+dy);
+  if(edge.includes("w")){
+    const nextW=Math.max(minW,w-dx);
+    x=x+(w-nextW);
+    w=nextW;
+  }
+  if(edge.includes("n")){
+    const nextH=Math.max(minH,h-dy);
+    y=y+(h-nextH);
+    h=nextH;
+  }
+  return {
+    x:overviewRoundLogical(x),
+    y:overviewRoundLogical(y),
+    w:overviewRoundLogical(w),
+    h:overviewRoundLogical(h)
+  };
+}
+
+function overviewApplyResizeRect(zoneId,rect){
+  const zone=overviewDraft?.zones?.find(item=>item.id===zoneId);
+  if(!zone)return;
+  zone.x=rect.x;
+  zone.y=rect.y;
+  zone.w=rect.w;
+  zone.h=rect.h;
+  zone.layout={...(zone.layout||{}),x:rect.x,y:rect.y,w:rect.w,h:rect.h};
+
+  const element=document.querySelector(`[data-zone="${CSS.escape(zoneId)}"]`);
+  const viewport=overviewViewportForRect(rect);
+  if(element){
+    element.style.setProperty("--px",`${viewport.px}px`);
+    element.style.setProperty("--py",`${viewport.py}px`);
+    element.style.setProperty("--pw",`${viewport.pw}px`);
+    element.style.setProperty("--ph",`${viewport.ph}px`);
+  }
+}
+
+function startOverviewResize(event,zoneId,edge){
+  if(!overviewCustomize || !overviewDraft)return;
+  const zone=overviewDraft.zones.find(item=>item.id===zoneId);
+  if(!zone)return;
+  event.stopPropagation();
+  event.preventDefault();
+  overviewResize={
+    zoneId,
+    edge,
+    startClientX:event.clientX,
+    startClientY:event.clientY,
+    startRect:overviewLogicalRect(zone),
+    snapshot:cloneOverviewModel(overviewDraft),
+    lastValidRect:overviewLogicalRect(zone)
+  };
+  document.body.classList.add("overview-resizing");
+  document.querySelector(`[data-zone="${CSS.escape(zoneId)}"]`)?.classList.add("resizing");
+  event.currentTarget?.setPointerCapture?.(event.pointerId);
+}
+
+function overviewMoveResize(event){
+  if(!overviewResize)return;
+  const candidate=overviewResizeCandidate(
+    overviewResize,
+    event.clientX,
+    event.clientY,
+  );
+  const valid=overviewCanPlaceRect(candidate,overviewResize.zoneId);
+  const element=document.querySelector(`[data-zone="${CSS.escape(overviewResize.zoneId)}"]`);
+  element?.classList.toggle("resize-invalid",!valid);
+  if(!valid)return;
+  overviewResize.lastValidRect=candidate;
+  overviewApplyResizeRect(overviewResize.zoneId,candidate);
+  overviewMarkDraftDirty();
+  overviewRenderConnections();
+}
+
+function cancelOverviewResize(){
+  if(!overviewResize)return;
+  overviewDraft=overviewResize.snapshot;
+  const zoneId=overviewResize.zoneId;
+  overviewResize=null;
+  document.body.classList.remove("overview-resizing");
+  document.querySelector(`[data-zone="${CSS.escape(zoneId)}"]`)
+    ?.classList.remove("resizing","resize-invalid");
+  renderOverview();
+}
+
+function finishOverviewResize(){
+  if(!overviewResize)return;
+  const zoneId=overviewResize.zoneId;
+  overviewResize=null;
+  document.body.classList.remove("overview-resizing");
+  document.querySelector(`[data-zone="${CSS.escape(zoneId)}"]`)
+    ?.classList.remove("resizing","resize-invalid");
+  overviewRenderConnections();
+}
+
 function startOverviewDrag(event,id,fromLibrary){
   if(!overviewCustomize)return;
   overviewDrag={
@@ -8470,6 +8595,10 @@ function startOverviewDrag(event,id,fromLibrary){
 }
 
 window.addEventListener("pointermove",event=>{
+  if(overviewResize && overviewCustomize){
+    overviewMoveResize(event);
+    return;
+  }
   if(!overviewDrag || !overviewCustomize)return;
   overviewMoveGhost(event.clientX,event.clientY);
   overviewClearDragVisuals();
@@ -8520,6 +8649,10 @@ function cancelOverviewDrag(){
 }
 
 window.addEventListener("pointerup",async ()=>{
+  if(overviewResize){
+    finishOverviewResize();
+    return;
+  }
   if(!overviewDrag)return;
   const drag=overviewDrag;
   cancelOverviewDrag();
@@ -8527,7 +8660,14 @@ window.addEventListener("pointerup",async ()=>{
 });
 
 window.addEventListener("keydown",event=>{
-  if(event.key==="Escape")cancelOverviewDrag();
+  if(event.key==="Escape"){
+    if(overviewResize)cancelOverviewResize();
+    else cancelOverviewDrag();
+  }
+});
+
+window.addEventListener("resize",()=>{
+  if(currentPage==="overview")overviewScheduleConnectionRender();
 });
 
 function overviewClosestConnector(clientX,clientY,ignoredZoneId=null){

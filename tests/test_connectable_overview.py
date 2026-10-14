@@ -228,6 +228,32 @@ class ConnectableOverviewTests(unittest.TestCase):
         self.assertEqual(grid["zone-placed"]["x"], 4.5)
         self.assertEqual(grid["zone-placed"]["y"], 1.25)
 
+    def test_custom_logical_dimensions_are_persisted_and_used_for_layout(self):
+        zone = OverviewZone(
+            id="zone-wide",
+            type="feature",
+            feature_id="containers",
+            section_id="main",
+            size="medium",
+            x=1.5,
+            y=2,
+            w=3.25,
+            h=1.5,
+        )
+        data = zone.to_dict()
+        self.assertEqual(data["w"], 3.25)
+        self.assertEqual(data["h"], 1.5)
+
+        config = OverviewConfig(
+            sections=(OverviewSection("main", "Overview", 0),),
+            zones=(OverviewZone.from_dict(data),),
+        )
+        grid = layout_overview(config)["grid"]["zone-wide"]
+        self.assertEqual(grid["x"], 1.5)
+        self.assertEqual(grid["y"], 2)
+        self.assertEqual(grid["w"], 3.25)
+        self.assertEqual(grid["h"], 1.5)
+
     def test_renderer_and_positioning_preferences_preserve_geometry(self):
         config = OverviewConfig(
             renderer="physical",
@@ -911,6 +937,45 @@ process.stdout.write(JSON.stringify(zones.map(zone => {{
         self.assertIn("overviewLibraryDropActive", js)
         self.assertIn("zone-library.drop-target", css)
         self.assertIn("connectable-overview.operational", css)
+
+    def test_direct_resize_handles_and_draft_resize_logic(self):
+        js = (ROOT / "static" / "js" / "control-center.js").read_text(
+            encoding="utf-8"
+        )
+        css = (ROOT / "static" / "css" / "control-center.css").read_text(
+            encoding="utf-8"
+        )
+
+        self.assertIn("overview-resize-handle", js)
+        self.assertIn("data-resize-edge=\"ne\"", js)
+        self.assertIn("function startOverviewResize", js)
+        self.assertIn("function overviewResizeCandidate", js)
+        self.assertIn("function overviewMoveResize", js)
+        self.assertIn("overviewCanPlaceRect(candidate", js)
+        self.assertIn("zone.w=rect.w", js)
+        self.assertIn("zone.h=rect.h", js)
+        self.assertIn("overviewDraft=overviewResize.snapshot", js)
+        self.assertNotIn("data-zone-resize", js)
+        self.assertNotIn(">Mida</button>", js)
+        self.assertIn(".overview-resize-handle.ne", css)
+        self.assertIn("cursor:nwse-resize", css)
+
+    def test_normal_mode_uses_scheduled_shared_connection_render(self):
+        js = (ROOT / "static" / "js" / "control-center.js").read_text(
+            encoding="utf-8"
+        )
+        css = (ROOT / "static" / "css" / "control-center.css").read_text(
+            encoding="utf-8"
+        )
+
+        self.assertIn("function overviewScheduleConnectionRender", js)
+        self.assertIn("requestAnimationFrame", js)
+        self.assertIn('window.addEventListener("resize"', js)
+        self.assertIn("overviewScheduleConnectionRender();", js)
+        self.assertIn("function overviewConnectorPoint", js)
+        self.assertIn("overviewConnectorPoint(connection.zone_a", js)
+        self.assertIn(".connectable-overview.operational .zone-connector", css)
+        self.assertIn("opacity:0", css)
 
     def test_renderer_specific_connection_styles_are_distinct(self):
         css = (ROOT / "static" / "css" / "control-center.css").read_text(

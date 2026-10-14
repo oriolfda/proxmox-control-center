@@ -36,6 +36,8 @@ class OverviewZone:
     config: dict[str, Any] = field(default_factory=dict)
     x: float | None = None
     y: float | None = None
+    w: float | None = None
+    h: float | None = None
 
     def __post_init__(self):
         zone_id = str(self.id or "").strip()
@@ -64,6 +66,8 @@ class OverviewZone:
         object.__setattr__(self, "config", dict(self.config or {}))
         object.__setattr__(self, "x", _optional_coordinate(self.x, "x", zone_id))
         object.__setattr__(self, "y", _optional_coordinate(self.y, "y", zone_id))
+        object.__setattr__(self, "w", _optional_dimension(self.w, "w", zone_id))
+        object.__setattr__(self, "h", _optional_dimension(self.h, "h", zone_id))
 
     def to_dict(self):
         data = {
@@ -79,6 +83,10 @@ class OverviewZone:
             data["x"] = self.x
         if self.y is not None:
             data["y"] = self.y
+        if self.w is not None:
+            data["w"] = self.w
+        if self.h is not None:
+            data["h"] = self.h
         return data
 
     @classmethod
@@ -95,6 +103,8 @@ class OverviewZone:
             config=dict(data.get("config") or {}),
             x=data.get("x"),
             y=data.get("y"),
+            w=data.get("w"),
+            h=data.get("h"),
         )
 
 
@@ -357,6 +367,22 @@ def _optional_coordinate(value, axis, zone_id):
     return coordinate
 
 
+def _optional_dimension(value, axis, zone_id):
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        raise ValueError(f"Invalid zone {axis} dimension: {zone_id}")
+    try:
+        dimension = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"Invalid zone {axis} dimension: {zone_id}") from exc
+    if not 1 <= dimension <= 12:
+        raise ValueError(f"Zone {axis} dimension out of range: {zone_id}")
+    if dimension.is_integer():
+        return int(dimension)
+    return dimension
+
+
 def default_overview_config():
     return OverviewConfig(
         renderer="physical",
@@ -505,6 +531,8 @@ def activate_overview_config(config, *, status="valid", path=None, error=None):
 
 
 def _zone_size(zone):
+    if zone.w is not None and zone.h is not None:
+        return zone.w, zone.h
     return SIZE_UNITS[zone.size]
 
 
@@ -645,8 +673,8 @@ def layout_overview(config):
             zone_id: {
                 "x": positions[zone_id][0],
                 "y": positions[zone_id][1],
-                "w": SIZE_UNITS[zones[zone_id].size][0],
-                "h": SIZE_UNITS[zones[zone_id].size][1],
+                "w": _zone_size(zones[zone_id])[0],
+                "h": _zone_size(zones[zone_id])[1],
                 "cluster_id": cluster_id_by_zone.get(zone_id),
             }
             for zone_id in zones

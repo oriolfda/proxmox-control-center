@@ -4624,6 +4624,65 @@ body:has(nav button[data-page="network"].active) .network-controls{
   display:none;
 }
 
+.overview-resize-handle{
+  display:none;
+  position:absolute;
+  z-index:4;
+  opacity:0;
+  background:rgba(96,165,250,.75);
+  transition:opacity .12s,background .12s;
+}
+
+.connectable-overview.customizing .overview-resize-handle{
+  display:block;
+}
+
+.overview-zone:hover .overview-resize-handle,
+.overview-zone.resizing .overview-resize-handle{
+  opacity:.7;
+}
+
+.overview-zone.resize-invalid{
+  border-color:rgba(248,113,113,.9);
+  box-shadow:0 0 0 1px rgba(248,113,113,.35),0 0 30px rgba(248,113,113,.15);
+}
+
+.overview-resize-handle.n,
+.overview-resize-handle.s{
+  left:16px;
+  right:16px;
+  height:8px;
+  cursor:ns-resize;
+}
+
+.overview-resize-handle.n{top:-4px}
+.overview-resize-handle.s{bottom:-4px}
+
+.overview-resize-handle.e,
+.overview-resize-handle.w{
+  top:16px;
+  bottom:16px;
+  width:8px;
+  cursor:ew-resize;
+}
+
+.overview-resize-handle.e{right:-4px}
+.overview-resize-handle.w{left:-4px}
+
+.overview-resize-handle.ne,
+.overview-resize-handle.nw,
+.overview-resize-handle.se,
+.overview-resize-handle.sw{
+  width:14px;
+  height:14px;
+  border-radius:4px;
+}
+
+.overview-resize-handle.ne{top:-6px;right:-6px;cursor:nesw-resize}
+.overview-resize-handle.nw{top:-6px;left:-6px;cursor:nwse-resize}
+.overview-resize-handle.se{bottom:-6px;right:-6px;cursor:nwse-resize}
+.overview-resize-handle.sw{bottom:-6px;left:-6px;cursor:nesw-resize}
+
 .mini-btn{
   min-height:28px;
   padding:4px 8px;

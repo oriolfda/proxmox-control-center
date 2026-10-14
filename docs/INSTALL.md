@@ -38,6 +38,19 @@ By default it uses port `8080` if available. To choose a port explicitly:
 ./install.sh --port 8090
 ```
 
+Docker Compose identity is also installation-local. The default project name is
+`proxmox-control-center`. To run another isolated PCC instance on the same
+Docker host, use a different install directory, a different port and a different
+instance name:
+
+```bash
+./install.sh --port 8082 --instance-name proxmox-control-center-fresh
+```
+
+Instance names must use lowercase letters, digits, hyphens or underscores, and
+start with a lowercase letter or digit. Re-running the installer in an existing
+installation reuses the persisted `COMPOSE_PROJECT_NAME`.
+
 For automation without prompts:
 
 ```bash
@@ -60,8 +73,8 @@ The next step is the initial Proxmox onboarding in the browser.
 
 ## Port Persistence
 
-The selected port is written to `.env` as `PCC_PORT`. Docker Compose reads that
-file automatically:
+The selected port and instance identity are written to `.env`. Docker Compose
+reads that file automatically:
 
 ```text
 PCC_PORT=8080

@@ -17,9 +17,12 @@ class FakeRunner:
         self.calls.append(list(args))
         key = tuple(args)
         returncode = self.failures.get(key, 0)
+        stdout = ""
+        if args[:2] != ["docker", "ps"]:
+            stdout = "" if returncode else "ok"
         return pcc_installer.CommandResult(
             returncode=returncode,
-            stdout="" if returncode else "ok",
+            stdout=stdout,
             stderr="mock failure" if returncode else "",
         )
 
@@ -128,8 +131,110 @@ class ProductInstallerTests(unittest.TestCase):
             root = Path(directory)
             self.assertTrue(report.ok)
             self.assertIn("PCC_PORT=8080", (root / ".env").read_text())
+            self.assertIn(
+                "COMPOSE_PROJECT_NAME=proxmox-control-center",
+                (root / ".env").read_text(),
+            )
             for relative in pcc_installer.PERSISTENT_DIRECTORIES:
                 self.assertTrue((root / relative).is_dir(), relative)
+
+    def test_custom_instance_name_is_persisted(self):
+        with tempfile.TemporaryDirectory() as directory:
+            installer = self._installer(
+                directory,
+                instance_name="proxmox-control-center-fresh",
+            )
+
+            report = installer.install()
+
+            env = (Path(directory) / ".env").read_text()
+            self.assertEqual(
+                report.instance_name,
+                "proxmox-control-center-fresh",
+            )
+            self.assertIn("COMPOSE_PROJECT_NAME=proxmox-control-center-fresh", env)
+
+    def test_invalid_instance_name_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            installer = self._installer(directory, instance_name="PCC Fresh!")
+
+            with self.assertRaises(pcc_installer.InstallerError):
+                installer.choose_instance_name()
+
+    def test_existing_install_reuses_persisted_instance_name(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".env").write_text(
+                "PCC_PORT=8181\nCOMPOSE_PROJECT_NAME=pcc-existing\n"
+            )
+            installer = self._installer(
+                directory,
+                instance_name="pcc-new-request",
+            )
+
+            report = installer.preflight()
+
+            self.assertTrue(report.existing_install)
+            self.assertEqual(report.port, 8181)
+            self.assertEqual(report.instance_name, "pcc-existing")
+
+    def test_same_instance_name_collision_is_rejected_for_fresh_install(self):
+        class CollisionRunner(FakeRunner):
+            def __call__(self, args, **kwargs):
+                if args[:2] == ["docker", "ps"]:
+                    return pcc_installer.CommandResult(
+                        returncode=0,
+                        stdout="abc123\n",
+                    )
+                return super().__call__(args, **kwargs)
+
+        with tempfile.TemporaryDirectory() as directory:
+            installer = self._installer(
+                directory,
+                runner=CollisionRunner(),
+                instance_name="proxmox-control-center",
+            )
+
+            report = installer.preflight()
+
+            self.assertFalse(report.ok)
+            self.assertIn("COMPOSE_PROJECT_NAME=proxmox-control-center", "\n".join(report.errors))
+
+    def test_existing_install_allows_its_own_instance_name(self):
+        class CollisionRunner(FakeRunner):
+            def __call__(self, args, **kwargs):
+                if args[:2] == ["docker", "ps"]:
+                    return pcc_installer.CommandResult(
+                        returncode=0,
+                        stdout="abc123\n",
+                    )
+                return super().__call__(args, **kwargs)
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".env").write_text(
+                "PCC_PORT=8181\nCOMPOSE_PROJECT_NAME=pcc-existing\n"
+            )
+            (root / "data").mkdir()
+            installer = self._installer(directory, runner=CollisionRunner())
+
+            report = installer.preflight()
+
+            self.assertTrue(report.ok)
+            self.assertTrue(report.existing_install)
+            self.assertEqual(report.instance_name, "pcc-existing")
+
+    def test_distinct_instance_names_produce_distinct_env_identity(self):
+        with tempfile.TemporaryDirectory() as first, tempfile.TemporaryDirectory() as second:
+            self._installer(first, instance_name="pcc-one", port=18081).install()
+            self._installer(second, instance_name="pcc-two", port=18082).install()
+
+            self.assertIn("COMPOSE_PROJECT_NAME=pcc-one", (Path(first) / ".env").read_text())
+            self.assertIn("COMPOSE_PROJECT_NAME=pcc-two", (Path(second) / ".env").read_text())
+            self.assertNotEqual(
+                (Path(first) / ".env").read_text(),
+                (Path(second) / ".env").read_text(),
+            )
 
     def test_existing_install_preserves_env_and_data(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -185,6 +290,7 @@ class ProductInstallerTests(unittest.TestCase):
 
         for forbidden in (
             "env_file:",
+            "container_name:",
             "/root/.ssh/controlcenter_ed25519",
             "/root/.ssh/known_hosts",
             "/var/run/docker.sock",

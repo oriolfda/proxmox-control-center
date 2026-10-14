@@ -916,10 +916,10 @@ process.stdout.write(JSON.stringify(zones.map(zone => {{
             for item in json.loads(result.stdout)
         }
 
-        self.assertEqual(zones["zone-containers"]["px"], 32)
-        self.assertEqual(zones["zone-containers"]["py"], 32)
-        self.assertEqual(zones["zone-disks"]["px"], 32)
-        self.assertEqual(zones["zone-disks"]["py"], 340)
+        self.assertEqual(zones["zone-containers"]["px"], 0)
+        self.assertEqual(zones["zone-containers"]["py"], 0)
+        self.assertEqual(zones["zone-disks"]["px"], 0)
+        self.assertEqual(zones["zone-disks"]["py"], 308)
         self.assertGreater(zones["zone-containers"]["pw"], 0)
         self.assertGreater(zones["zone-containers"]["ph"], 0)
 
@@ -966,6 +966,143 @@ process.stdout.write(JSON.stringify(zones[0].viewport));
         viewport_data = json.loads(result.stdout)
         self.assertEqual(viewport_data["px"], 0)
         self.assertEqual(viewport_data["py"], 0)
+
+    def test_canvas_margin_is_boundary_not_coordinate_origin(self):
+        js = (ROOT / "static" / "js" / "control-center.js").read_text(
+            encoding="utf-8"
+        )
+        parts = [
+            re.search(r"const OVERVIEW_VIEWPORT = \{.*?\};", js, re.S).group(0),
+            re.search(r"function overviewCanvasMargin\(\)\{.*?\n\}", js, re.S).group(0),
+            re.search(r"function overviewViewportForRect\(rect\)\{.*?\n\}", js, re.S).group(0),
+            re.search(r"function overviewWithinCanvasBounds\(rect\)\{.*?\n\}", js, re.S).group(0),
+            re.search(r"function overviewLayoutOrigin\(\)\{.*?\n\}", js, re.S).group(0),
+            re.search(r"function overviewRoundLogical\(value\)\{.*?\n\}", js, re.S).group(0),
+            re.search(r"function overviewLogicalRectFromCanvasRect\(rect\)\{.*?\n\}", js, re.S).group(0),
+        ]
+        script = f"""
+let overviewCache = {{ canvas_margin: 32 }};
+let overviewCustomize = false;
+let overviewDraft = null;
+function overviewActiveModel(){{ return overviewCustomize && overviewDraft ? overviewDraft : overviewCache; }}
+{chr(10).join(parts)}
+const atOrigin = overviewViewportForRect({{x:0,y:0,w:2,h:1}});
+const fromPointer = overviewLogicalRectFromCanvasRect({{x:0,y:0,w:334,h:136}});
+const inside = overviewWithinCanvasBounds({{x:1,y:1,w:2,h:1}});
+const nearBoundary = overviewWithinCanvasBounds({{x:0.25,y:0.25,w:2,h:1}});
+const leftOutside = overviewWithinCanvasBounds({{x:0,y:0,w:2,h:1}});
+process.stdout.write(JSON.stringify({{atOrigin,fromPointer,inside,nearBoundary,leftOutside}}));
+"""
+        result = subprocess.run(
+            ["node", "-e", script],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        self.assertEqual(data["atOrigin"]["px"], 0)
+        self.assertEqual(data["atOrigin"]["py"], 0)
+        self.assertEqual(data["fromPointer"]["x"], 0)
+        self.assertEqual(data["fromPointer"]["y"], 0)
+        self.assertTrue(data["inside"])
+        self.assertTrue(data["nearBoundary"])
+        self.assertFalse(data["leftOutside"])
+
+    def test_canvas_margin_zero_and_right_bottom_bounds(self):
+        js = (ROOT / "static" / "js" / "control-center.js").read_text(
+            encoding="utf-8"
+        )
+        parts = [
+            re.search(r"const OVERVIEW_VIEWPORT = \{.*?\};", js, re.S).group(0),
+            re.search(r"function overviewCanvasMargin\(\)\{.*?\n\}", js, re.S).group(0),
+            re.search(r"function overviewViewportForRect\(rect\)\{.*?\n\}", js, re.S).group(0),
+            re.search(r"function overviewWithinCanvasBounds\(rect\)\{.*?\n\}", js, re.S).group(0),
+        ]
+        script = f"""
+let overviewCache = {{ canvas_margin: 0 }};
+let overviewCustomize = false;
+let overviewDraft = null;
+function overviewActiveModel(){{ return overviewCustomize && overviewDraft ? overviewDraft : overviewCache; }}
+{chr(10).join(parts)}
+const size = {{w:2,h:1}};
+const maxX=(OVERVIEW_VIEWPORT.width-(size.w*OVERVIEW_VIEWPORT.unitX-OVERVIEW_VIEWPORT.gap))/OVERVIEW_VIEWPORT.unitX;
+const maxY=(OVERVIEW_VIEWPORT.height-(size.h*OVERVIEW_VIEWPORT.unitY-OVERVIEW_VIEWPORT.gap))/OVERVIEW_VIEWPORT.unitY;
+const margin0 = {{
+  origin: overviewWithinCanvasBounds({{x:0,y:0,...size}}),
+  negative: overviewWithinCanvasBounds({{x:-0.25,y:0,...size}}),
+  right: overviewWithinCanvasBounds({{x:maxX,y:0,...size}}),
+  beyondRight: overviewWithinCanvasBounds({{x:maxX+0.25,y:0,...size}}),
+  bottom: overviewWithinCanvasBounds({{x:0,y:maxY,...size}}),
+  beyondBottom: overviewWithinCanvasBounds({{x:0,y:maxY+0.25,...size}})
+}};
+overviewCache = {{ canvas_margin: 32 }};
+const maxX32=(OVERVIEW_VIEWPORT.width-32-(size.w*OVERVIEW_VIEWPORT.unitX-OVERVIEW_VIEWPORT.gap))/OVERVIEW_VIEWPORT.unitX;
+const maxY32=(OVERVIEW_VIEWPORT.height-32-(size.h*OVERVIEW_VIEWPORT.unitY-OVERVIEW_VIEWPORT.gap))/OVERVIEW_VIEWPORT.unitY;
+const margin32 = {{
+  inside: overviewWithinCanvasBounds({{x:1,y:1,...size}}),
+  right: overviewWithinCanvasBounds({{x:maxX32,y:1,...size}}),
+  beyondRight: overviewWithinCanvasBounds({{x:maxX32+0.25,y:1,...size}}),
+  bottom: overviewWithinCanvasBounds({{x:1,y:maxY32,...size}}),
+  beyondBottom: overviewWithinCanvasBounds({{x:1,y:maxY32+0.25,...size}})
+}};
+process.stdout.write(JSON.stringify({{margin0,margin32}}));
+"""
+        result = subprocess.run(
+            ["node", "-e", script],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        self.assertTrue(data["margin0"]["origin"])
+        self.assertFalse(data["margin0"]["negative"])
+        self.assertTrue(data["margin0"]["right"])
+        self.assertFalse(data["margin0"]["beyondRight"])
+        self.assertTrue(data["margin0"]["bottom"])
+        self.assertFalse(data["margin0"]["beyondBottom"])
+        self.assertTrue(data["margin32"]["inside"])
+        self.assertTrue(data["margin32"]["right"])
+        self.assertFalse(data["margin32"]["beyondRight"])
+        self.assertTrue(data["margin32"]["bottom"])
+        self.assertFalse(data["margin32"]["beyondBottom"])
+
+    def test_resize_geometry_does_not_use_canvas_margin_as_origin(self):
+        js = (ROOT / "static" / "js" / "control-center.js").read_text(
+            encoding="utf-8"
+        )
+        parts = [
+            re.search(r"function overviewRoundLogical\(value\)\{.*?\n\}", js, re.S).group(0),
+            re.search(r"function overviewResizeCandidate\(resize,clientX,clientY\)\{.*?\n\}", js, re.S).group(0),
+        ]
+        script = f"""
+const OVERVIEW_VIEWPORT = {{ unitX:176, unitY:154, gap:18, width:1600, height:900 }};
+{chr(10).join(parts)}
+const base={{edge:"se",startClientX:100,startClientY:100,startRect:{{x:2,y:3,w:2,h:1}}}};
+const east = overviewResizeCandidate({{...base,edge:"e"}},276,100);
+const south = overviewResizeCandidate({{...base,edge:"s"}},100,254);
+const west = overviewResizeCandidate({{...base,edge:"w"}},-76,100);
+const north = overviewResizeCandidate({{...base,edge:"n"}},100,-54);
+const corner = overviewResizeCandidate(base,276,254);
+process.stdout.write(JSON.stringify({{east,south,west,north,corner}}));
+"""
+        result = subprocess.run(
+            ["node", "-e", script],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        self.assertEqual(data["east"], {"x": 2, "y": 3, "w": 3, "h": 1})
+        self.assertEqual(data["south"], {"x": 2, "y": 3, "w": 2, "h": 2})
+        self.assertEqual(data["west"], {"x": 1, "y": 3, "w": 3, "h": 1})
+        self.assertEqual(data["north"], {"x": 2, "y": 2, "w": 2, "h": 2})
+        self.assertEqual(data["corner"], {"x": 2, "y": 3, "w": 3, "h": 2})
 
     def test_drag_preview_does_not_persist_until_drop(self):
         js = (ROOT / "static" / "js" / "control-center.js").read_text(

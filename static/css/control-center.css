@@ -4647,6 +4647,11 @@ body:has(nav button[data-page="network"].active) .network-controls{
   box-shadow:0 0 0 1px rgba(248,113,113,.35),0 0 30px rgba(248,113,113,.15);
 }
 
+.connectable-overview.customizing .overview-zone[data-outside-margin="true"]{
+  border-color:rgba(251,191,36,.75);
+  box-shadow:0 0 0 1px rgba(251,191,36,.24),0 0 28px rgba(251,191,36,.1);
+}
+
 .overview-resize-handle.n,
 .overview-resize-handle.s{
   left:16px;

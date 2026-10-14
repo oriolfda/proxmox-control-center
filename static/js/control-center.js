@@ -7494,12 +7494,15 @@ async function overviewConfirmDiscardChanges(){
 }
 
 const OVERVIEW_VIEWPORT = {
-  paddingX: 48,
-  paddingY: 42,
   unitX: 176,
   unitY: 154,
   gap: 18
 };
+
+function overviewCanvasMargin(){
+  const value=Number(overviewActiveModel()?.canvas_margin ?? 32);
+  return Number.isFinite(value) ? Math.max(0,Math.min(96,value)) : 32;
+}
 
 function overviewVisibleLayout(zones){
   const visible = (zones||[])
@@ -7513,9 +7516,10 @@ function overviewVisibleLayout(zones){
 
   return visible.map(zone=>{
     const layout=zone.layout;
-    const px=OVERVIEW_VIEWPORT.paddingX
+    const margin=overviewCanvasMargin();
+    const px=margin
       +(Number(layout.x||0)-minX)*OVERVIEW_VIEWPORT.unitX;
-    const py=OVERVIEW_VIEWPORT.paddingY
+    const py=margin
       +(Number(layout.y||0)-minY)*OVERVIEW_VIEWPORT.unitY;
     const pw=Number(layout.w||1)*OVERVIEW_VIEWPORT.unitX
       -OVERVIEW_VIEWPORT.gap;
@@ -7532,8 +7536,8 @@ function overviewVisibleLayout(zones){
 function overviewZoneHtml(zone){
   const layout=zone.layout||{x:0,y:0,w:2,h:1};
   const viewport=zone.viewport||{
-    px:OVERVIEW_VIEWPORT.paddingX,
-    py:OVERVIEW_VIEWPORT.paddingY,
+    px:overviewCanvasMargin(),
+    py:overviewCanvasMargin(),
     pw:Number(layout.w||1)*OVERVIEW_VIEWPORT.unitX
       -OVERVIEW_VIEWPORT.gap,
     ph:Number(layout.h||1)*OVERVIEW_VIEWPORT.unitY
@@ -7549,6 +7553,7 @@ function overviewZoneHtml(zone){
     <article class="overview-zone ${esc(zone.size)}"
              data-zone="${esc(zone.id)}"
              data-feature="${esc(zone.feature_id)}"
+             data-outside-margin="${Number(layout.x||0)<0 || Number(layout.y||0)<0 ? "true" : "false"}"
              style="--px:${viewport.px}px;--py:${viewport.py}px;--pw:${viewport.pw}px;--ph:${viewport.ph}px">
       <i class="zone-connector top" data-side="top"></i>
       <i class="zone-connector right" data-side="right"></i>
@@ -7744,6 +7749,7 @@ function overviewModelFromDom(){
     schema_version:source.schema_version,
     renderer:source.renderer,
     positioning:source.positioning||"free",
+    canvas_margin:Number(source.canvas_margin ?? 32),
     sections:source.sections,
     zones:source.zones.map(zone=>({
       id:zone.id,
@@ -7825,6 +7831,23 @@ function renderOverview(){
               <option value="sticky" ${positioning==="sticky"?"selected":""}>Sticky</option>
             </select>
           </label>
+          <label>
+            Marge del llenç
+            <input id="overviewCanvasMargin"
+                   type="number"
+                   min="0"
+                   max="96"
+                   step="1"
+                   list="overviewCanvasMarginPresets"
+                   value="${esc(data.canvas_margin ?? 32)}">
+            <datalist id="overviewCanvasMarginPresets">
+              <option value="0"></option>
+              <option value="8"></option>
+              <option value="16"></option>
+              <option value="24"></option>
+              <option value="32"></option>
+            </datalist>
+          </label>
         ` : ""}
       </div>
 
@@ -7877,6 +7900,11 @@ function renderOverview(){
   });
   document.getElementById("overviewPositioning")?.addEventListener("change",event=>{
     overviewDraft.positioning=event.target.value;
+    overviewMarkDraftDirty();
+    renderOverview();
+  });
+  document.getElementById("overviewCanvasMargin")?.addEventListener("change",event=>{
+    overviewDraft.canvas_margin=Math.max(0,Math.min(96,Number(event.target.value||0)));
     overviewMarkDraftDirty();
     renderOverview();
   });
@@ -8004,10 +8032,15 @@ function overviewConnectionPorts(connections,ignoredZoneIds=[]){
 
 function overviewCanPlaceRect(rect,zoneIds=[]){
   const ignored=new Set(Array.isArray(zoneIds)?zoneIds:[zoneIds]);
+  if(!overviewWithinCanvasBounds(rect))return false;
   return !(overviewActiveModel()?.zones||[]).some(zone=>{
     if(zone.visible===false || ignored.has(zone.id) || !zone.layout)return false;
     return overviewRectsOverlap(rect,overviewLogicalRect(zone));
   });
+}
+
+function overviewWithinCanvasBounds(rect){
+  return Number(rect?.x ?? 0)>=0 && Number(rect?.y ?? 0)>=0;
 }
 
 function overviewViewportForRect(rect){
@@ -8021,9 +8054,9 @@ function overviewViewportForRect(rect){
     : 0;
 
   return {
-    px:OVERVIEW_VIEWPORT.paddingX
+    px:overviewCanvasMargin()
       +(rect.x-minX)*OVERVIEW_VIEWPORT.unitX,
-    py:OVERVIEW_VIEWPORT.paddingY
+    py:overviewCanvasMargin()
       +(rect.y-minY)*OVERVIEW_VIEWPORT.unitY,
     pw:rect.w*OVERVIEW_VIEWPORT.unitX-OVERVIEW_VIEWPORT.gap,
     ph:rect.h*OVERVIEW_VIEWPORT.unitY-OVERVIEW_VIEWPORT.gap
@@ -8051,10 +8084,10 @@ function overviewLogicalRectFromCanvasRect(rect){
   const origin=overviewLayoutOrigin();
   return {
     x:overviewRoundLogical(
-      origin.x+(rect.x-OVERVIEW_VIEWPORT.paddingX)/OVERVIEW_VIEWPORT.unitX
+      origin.x+(rect.x-overviewCanvasMargin())/OVERVIEW_VIEWPORT.unitX
     ),
     y:overviewRoundLogical(
-      origin.y+(rect.y-OVERVIEW_VIEWPORT.paddingY)/OVERVIEW_VIEWPORT.unitY
+      origin.y+(rect.y-overviewCanvasMargin())/OVERVIEW_VIEWPORT.unitY
     ),
     w:overviewRoundLogical(
       (rect.w+OVERVIEW_VIEWPORT.gap)/OVERVIEW_VIEWPORT.unitX

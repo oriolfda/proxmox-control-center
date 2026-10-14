@@ -278,6 +278,34 @@ class ConnectableOverviewTests(unittest.TestCase):
         self.assertEqual(sticky.zones[0].x, 3)
         self.assertEqual(sticky.zones[0].y, 4)
 
+    def test_canvas_margin_is_config_preference_not_zone_geometry(self):
+        config = OverviewConfig(
+            renderer="physical",
+            positioning="free",
+            canvas_margin=0,
+            sections=(OverviewSection("main", "Overview", 0),),
+            zones=(
+                OverviewZone(
+                    id="zone-a",
+                    type="feature",
+                    feature_id="containers",
+                    section_id="main",
+                    x=2,
+                    y=3,
+                ),
+            ),
+        )
+        self.assertEqual(config.canvas_margin, 0)
+        data = config.to_dict()
+        self.assertEqual(data["canvas_margin"], 0)
+        self.assertEqual(data["zones"][0]["x"], 2)
+        self.assertEqual(data["zones"][0]["y"], 3)
+
+        changed = OverviewConfig.from_dict({**data, "canvas_margin": 32})
+        self.assertEqual(changed.canvas_margin, 32)
+        self.assertEqual(changed.zones[0].x, 2)
+        self.assertEqual(changed.zones[0].y, 3)
+
     def test_layout_rejects_area_collisions(self):
         config = OverviewConfig(
             renderer="physical",
@@ -482,6 +510,7 @@ print(json.dumps({
 
         self.assertEqual(before["renderer"], "physical")
         self.assertEqual(before["positioning"], "free")
+        self.assertEqual(before["canvas_margin"], 32)
         self.assertEqual(
             [zone["feature_id"] for zone in before["zones"]],
             ["containers", "disks"],
@@ -489,6 +518,7 @@ print(json.dumps({
         self.assertEqual(len(before["connections"]), 1)
         self.assertEqual(after["renderer"], "technical")
         self.assertEqual(after["positioning"], "free")
+        self.assertEqual(after["canvas_margin"], 32)
         self.assertEqual(
             [zone["id"] for zone in before["zones"]],
             [zone["id"] for zone in after["zones"]],
@@ -518,6 +548,46 @@ print(json.dumps({
 
         self.assertEqual(before["positioning"], "free")
         self.assertEqual(after["positioning"], "sticky")
+        self.assertEqual(before["connections"], after["connections"])
+        self.assertEqual(
+            [(zone["id"], zone.get("x"), zone.get("y")) for zone in before["zones"]],
+            [(zone["id"], zone.get("x"), zone.get("y")) for zone in after["zones"]],
+        )
+
+    def test_canvas_margin_payload_persists_without_rearranging_zones(self):
+        script = """
+import json
+from fastapi.testclient import TestClient
+import app.main as main
+
+with TestClient(main.app) as client:
+    before = client.get("/api/overview").json()
+    payload = {
+        "schema_version": before["schema_version"],
+        "renderer": before["renderer"],
+        "positioning": before["positioning"],
+        "canvas_margin": 0,
+        "sections": before["sections"],
+        "zones": [
+            {key: zone[key] for key in zone if key in {"id", "type", "feature_id", "section_id", "size", "visible", "config", "x", "y", "w", "h"}}
+            for zone in before["zones"]
+        ],
+        "connections": before["connections"],
+    }
+    after = client.put("/api/overview", json=payload).json()
+
+print(json.dumps({
+    "before": before,
+    "after": after,
+}, sort_keys=True))
+"""
+        result = self._run_script(script)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        before = data["before"]
+        after = data["after"]
+
+        self.assertEqual(after["canvas_margin"], 0)
         self.assertEqual(before["connections"], after["connections"])
         self.assertEqual(
             [(zone["id"], zone.get("x"), zone.get("y")) for zone in before["zones"]],
@@ -763,6 +833,10 @@ print(json.dumps({{
         self.assertIn("function persistOverviewDisconnect", js)
         self.assertIn("function cancelOverviewDrag", js)
         self.assertIn('id="overviewPositioning"', js)
+        self.assertIn('id="overviewCanvasMargin"', js)
+        self.assertIn("function overviewCanvasMargin", js)
+        self.assertNotIn("paddingX", js)
+        self.assertNotIn("paddingY", js)
         self.assertIn("overview-drag-ghost", css)
         self.assertIn("overview-snap.visible", css)
         self.assertIn("visibility:hidden", css)
@@ -795,6 +869,11 @@ print(json.dumps({{
             js,
             re.S,
         ).group(0)
+        margin = re.search(
+            r"function overviewCanvasMargin\(\)\{.*?\n\}",
+            js,
+            re.S,
+        ).group(0)
         function = re.search(
             r"function overviewVisibleLayout\(zones\)\{.*?\n\}",
             js,
@@ -802,6 +881,11 @@ print(json.dumps({{
         ).group(0)
         script = f"""
 {viewport}
+let overviewCache = {{ canvas_margin: 32 }};
+let overviewCustomize = false;
+let overviewDraft = null;
+function overviewActiveModel(){{ return overviewCustomize && overviewDraft ? overviewDraft : overviewCache; }}
+{margin}
 {function}
 const zones = overviewVisibleLayout([
   {{
@@ -832,12 +916,56 @@ process.stdout.write(JSON.stringify(zones.map(zone => {{
             for item in json.loads(result.stdout)
         }
 
-        self.assertEqual(zones["zone-containers"]["px"], 48)
-        self.assertEqual(zones["zone-containers"]["py"], 42)
-        self.assertEqual(zones["zone-disks"]["px"], 48)
-        self.assertEqual(zones["zone-disks"]["py"], 350)
+        self.assertEqual(zones["zone-containers"]["px"], 32)
+        self.assertEqual(zones["zone-containers"]["py"], 32)
+        self.assertEqual(zones["zone-disks"]["px"], 32)
+        self.assertEqual(zones["zone-disks"]["py"], 340)
         self.assertGreater(zones["zone-containers"]["pw"], 0)
         self.assertGreater(zones["zone-containers"]["ph"], 0)
+
+    def test_canvas_margin_zero_removes_hidden_padding(self):
+        js = (ROOT / "static" / "js" / "control-center.js").read_text(
+            encoding="utf-8"
+        )
+        viewport = re.search(
+            r"const OVERVIEW_VIEWPORT = \{.*?\};",
+            js,
+            re.S,
+        ).group(0)
+        margin = re.search(
+            r"function overviewCanvasMargin\(\)\{.*?\n\}",
+            js,
+            re.S,
+        ).group(0)
+        function = re.search(
+            r"function overviewVisibleLayout\(zones\)\{.*?\n\}",
+            js,
+            re.S,
+        ).group(0)
+        script = f"""
+{viewport}
+let overviewCache = {{ canvas_margin: 0 }};
+let overviewCustomize = false;
+let overviewDraft = null;
+function overviewActiveModel(){{ return overviewCustomize && overviewDraft ? overviewDraft : overviewCache; }}
+{margin}
+{function}
+const zones = overviewVisibleLayout([
+  {{ id: "zone-a", visible: true, layout: {{ x: 0, y: 0, w: 2, h: 1 }} }}
+]);
+process.stdout.write(JSON.stringify(zones[0].viewport));
+"""
+        result = subprocess.run(
+            ["node", "-e", script],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        viewport_data = json.loads(result.stdout)
+        self.assertEqual(viewport_data["px"], 0)
+        self.assertEqual(viewport_data["py"], 0)
 
     def test_drag_preview_does_not_persist_until_drop(self):
         js = (ROOT / "static" / "js" / "control-center.js").read_text(
@@ -917,6 +1045,7 @@ process.stdout.write(JSON.stringify(zones.map(zone => {{
         self.assertIn("async function overviewSaveDesignMode", js)
         self.assertIn("function overviewCancelDesignMode", js)
         self.assertIn("overviewConfirmDiscardChanges", js)
+        self.assertIn("overviewDraft.canvas_margin", js)
 
     def test_design_mode_has_transactional_draft_and_palette_drop(self):
         js = (ROOT / "static" / "js" / "control-center.js").read_text(
@@ -932,6 +1061,7 @@ process.stdout.write(JSON.stringify(zones.map(zone => {{
         self.assertIn("function overviewCancelDesignMode", js)
         self.assertIn("async function overviewSaveDesignMode", js)
         self.assertIn("function overviewApplyDraftLayout", js)
+        self.assertIn("canvas_margin:Number(source.canvas_margin ?? 32)", js)
         self.assertIn("overviewZoneLibrary", js)
         self.assertIn("drag.dropToLibrary", js)
         self.assertIn("overviewLibraryDropActive", js)
@@ -952,6 +1082,8 @@ process.stdout.write(JSON.stringify(zones.map(zone => {{
         self.assertIn("function overviewResizeCandidate", js)
         self.assertIn("function overviewMoveResize", js)
         self.assertIn("overviewCanPlaceRect(candidate", js)
+        self.assertIn("function overviewWithinCanvasBounds", js)
+        self.assertIn("if(!overviewWithinCanvasBounds(rect))return false", js)
         self.assertIn("zone.w=rect.w", js)
         self.assertIn("zone.h=rect.h", js)
         self.assertIn("overviewDraft=overviewResize.snapshot", js)

@@ -429,6 +429,7 @@ def overview_payload():
         "error": overview_config_store.OVERVIEW_CONFIG_LOAD_RESULT.error,
         "renderer": config.renderer,
         "positioning": config.positioning,
+        "canvas_margin": config.canvas_margin,
         "sections": [section.to_dict() for section in config.sections],
         "zones": zones,
         "connections": [
@@ -1231,6 +1232,10 @@ def _overview_config_from_payload(body):
             or overview_config_store.OVERVIEW_CONFIG.renderer,
         "positioning": body.get("positioning")
             or overview_config_store.OVERVIEW_CONFIG.positioning,
+        "canvas_margin": body.get(
+            "canvas_margin",
+            overview_config_store.OVERVIEW_CONFIG.canvas_margin,
+        ),
         "sections": body.get("sections")
             or [
                 section.to_dict()

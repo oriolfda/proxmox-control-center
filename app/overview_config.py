@@ -210,6 +210,7 @@ class OverviewConfig:
     sections: tuple[OverviewSection, ...] = ()
     renderer: str = "physical"
     positioning: str = "free"
+    canvas_margin: float = 32
     schema_version: int = OVERVIEW_CONFIG_SCHEMA_VERSION
 
     def __post_init__(self):
@@ -225,6 +226,8 @@ class OverviewConfig:
         positioning = str(self.positioning or "free").strip()
         if positioning not in VALID_POSITIONING:
             raise ValueError(f"Invalid overview positioning: {positioning}")
+
+        canvas_margin = _overview_canvas_margin(self.canvas_margin)
 
         zones = tuple(self.zones or ())
         zone_ids = [zone.id for zone in zones]
@@ -271,12 +274,14 @@ class OverviewConfig:
         object.__setattr__(self, "connections", tuple(self.connections or ()))
         object.__setattr__(self, "renderer", renderer)
         object.__setattr__(self, "positioning", positioning)
+        object.__setattr__(self, "canvas_margin", canvas_margin)
 
     def to_dict(self):
         return {
             "schema_version": self.schema_version,
             "renderer": self.renderer,
             "positioning": self.positioning,
+            "canvas_margin": self.canvas_margin,
             "sections": [section.to_dict() for section in self.sections],
             "zones": [zone.to_dict() for zone in self.zones],
             "connections": [
@@ -300,6 +305,7 @@ class OverviewConfig:
             schema_version=schema_version,
             renderer=data.get("renderer") or "physical",
             positioning=data.get("positioning") or "free",
+            canvas_margin=data.get("canvas_margin", 32),
             sections=tuple(
                 OverviewSection.from_dict(item)
                 for item in data.get("sections") or ()
@@ -318,6 +324,7 @@ class OverviewConfig:
         return OverviewConfig(
             renderer=renderer,
             positioning=self.positioning,
+            canvas_margin=self.canvas_margin,
             sections=self.sections,
             zones=self.zones,
             connections=self.connections,
@@ -328,6 +335,18 @@ class OverviewConfig:
         return OverviewConfig(
             renderer=self.renderer,
             positioning=positioning,
+            canvas_margin=self.canvas_margin,
+            sections=self.sections,
+            zones=self.zones,
+            connections=self.connections,
+            schema_version=self.schema_version,
+        )
+
+    def with_canvas_margin(self, canvas_margin):
+        return OverviewConfig(
+            renderer=self.renderer,
+            positioning=self.positioning,
+            canvas_margin=canvas_margin,
             sections=self.sections,
             zones=self.zones,
             connections=self.connections,
@@ -383,10 +402,25 @@ def _optional_dimension(value, axis, zone_id):
     return dimension
 
 
+def _overview_canvas_margin(value):
+    if isinstance(value, bool):
+        raise ValueError("Invalid overview canvas margin.")
+    try:
+        margin = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Invalid overview canvas margin.") from exc
+    if not 0 <= margin <= 96:
+        raise ValueError("Overview canvas margin out of range.")
+    if margin.is_integer():
+        return int(margin)
+    return margin
+
+
 def default_overview_config():
     return OverviewConfig(
         renderer="physical",
         positioning="free",
+        canvas_margin=32,
         sections=(OverviewSection("main", "Overview", 0),),
         zones=(
             OverviewZone(

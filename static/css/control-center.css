@@ -305,6 +305,134 @@ h1{font-size:25px;margin:0 0 4px;letter-spacing:-.4px}
   font-size:12px;
   overflow-wrap:anywhere;
 }
+.setup-paths{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:8px;
+  margin:16px 0;
+}
+.setup-path{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  border:1px solid var(--line);
+  border-radius:7px;
+  background:#0d1726;
+  color:var(--text);
+  padding:12px;
+  cursor:pointer;
+}
+.setup-path.active{
+  border-color:#4e78aa;
+  background:#15243a;
+}
+.setup-path span{
+  color:#7dd3fc;
+  font-size:11px;
+}
+.setup-method{
+  border-top:1px solid var(--line);
+  padding-top:16px;
+}
+.setup-wide{grid-column:1 / -1}
+.setup-commands{
+  overflow:auto;
+  border:1px solid #31445f;
+  border-radius:6px;
+  background:#09111e;
+  color:#cde7ff;
+  padding:12px;
+  font-size:12px;
+  line-height:1.55;
+  user-select:all;
+}
+.setup-identity-help code{color:#bfdbfe}
+
+.overview-guidance{
+  max-width:1180px;
+  margin:0 auto 14px;
+  border:1px solid #315985;
+  border-radius:9px;
+  background:linear-gradient(135deg,#111e31,#0d1726);
+  padding:18px;
+}
+.overview-guidance.compact{
+  border-color:var(--line);
+  padding:14px 18px;
+}
+.overview-guidance-head{
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:18px;
+}
+.overview-guidance-head h2,.managed-host-state h2{
+  margin:0 0 6px;
+  font-size:19px;
+}
+.overview-guidance-head p,.managed-host-state p{
+  margin:0;
+  color:#9fb0c6;
+  line-height:1.45;
+}
+.overview-progress-state{
+  white-space:nowrap;
+  border:1px solid #315985;
+  border-radius:999px;
+  padding:5px 9px;
+  color:#bfdbfe;
+  font-size:11px;
+}
+.overview-journey-list{
+  display:grid;
+  gap:7px;
+  margin-top:14px;
+}
+.overview-journey-item{
+  display:grid;
+  grid-template-columns:10px minmax(180px,1fr) 72px auto;
+  align-items:center;
+  gap:10px;
+  border-top:1px solid #26354a;
+  padding-top:8px;
+}
+.journey-state-dot{
+  width:8px;
+  height:8px;
+  border-radius:50%;
+  background:#64748b;
+}
+.overview-journey-item.ready .journey-state-dot{background:#4ade80}
+.overview-journey-item.setup_required .journey-state-dot{background:#fbbf24}
+.overview-journey-item.attention .journey-state-dot{background:#fb7185}
+.overview-journey-item > div{display:flex;gap:8px;align-items:baseline}
+.overview-journey-item > div span{color:#91a2b8;font-size:12px}
+.overview-journey-item em{color:#738399;font-size:10px;font-style:normal;text-transform:uppercase}
+.overview-journey-item .journey-actions{justify-content:flex-end;align-items:center}
+.settings-integration-actions{display:flex;align-items:center;gap:8px}
+.overview-proxmox-setup{
+  margin-top:18px;
+  border-top:1px solid #315985;
+  padding-top:2px;
+}
+.connectable-overview.guidance-prominent.operational .overview-workbench,
+.connectable-overview.guidance-prominent.customizing .overview-workbench,
+.connectable-overview.guidance-prominent .overview-controls{
+  display:none;
+}
+.managed-host-state{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:20px;
+  margin:0 0 12px;
+  border:1px solid #315985;
+  border-radius:8px;
+  background:#101d30;
+  padding:16px;
+}
+.managed-host-cta small{display:block;color:#94a3b8;font-size:9px}
 
 @media(max-width:760px){
   .setup-form{
@@ -316,6 +444,10 @@ h1{font-size:25px;margin:0 0 4px;letter-spacing:-.4px}
   .setup-actions .action-btn{
     width:100%;
   }
+  .setup-paths{grid-template-columns:1fr}
+  .overview-guidance-head,.managed-host-state{flex-direction:column}
+  .overview-journey-item{grid-template-columns:10px 1fr}
+  .overview-journey-item em,.overview-journey-item button{grid-column:2}
 }
 
 /* Apps */

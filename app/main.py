@@ -35,6 +35,10 @@ from app.proxmox_provider import (
     resolve_proxmox_credentials,
     validate_proxmox_credentials,
 )
+from app.proxmox_bootstrap import (
+    ProxmoxBootstrapError,
+    bootstrap_proxmox_identity,
+)
 from app.update_providers import get_provider
 from app.catalog_intelligence import (
     assess as catalog_assess,
@@ -442,6 +446,7 @@ def overview_payload():
         "feature_states": features,
         "available_zones": library,
         "metrics": overview_metrics(),
+        "onboarding": onboarding_journey_payload(),
     }
 
 
@@ -559,6 +564,119 @@ def setup_status_payload():
             else None,
         "site_config": site,
         "providers": {"proxmox": proxmox},
+    }
+
+
+def onboarding_journey_payload():
+    """Presentation model derived from provider, feature and inventory state."""
+    setup = setup_status_payload()
+    providers = provider_statuses()
+    features = feature_statuses()
+    metrics = overview_metrics()
+
+    proxmox = providers["proxmox"]
+    if not proxmox.get("configured"):
+        proxmox_state = "setup_required"
+        proxmox_summary = "Connecta el teu servidor o cluster Proxmox."
+    elif proxmox.get("available"):
+        proxmox_state = "ready"
+        proxmox_summary = "Connectat"
+    else:
+        proxmox_state = "attention"
+        proxmox_summary = "Configurat, però no disponible"
+
+    items = [{
+        "id": "proxmox",
+        "label": "Proxmox",
+        "required": True,
+        "optional": False,
+        "state": proxmox_state,
+        "summary": proxmox_summary,
+        "action": "proxmox" if proxmox_state != "ready" else None,
+        "action_label": "Connectar Proxmox" if not proxmox.get("configured") else "Revisar connexió",
+        "action_available": True,
+    }]
+
+    for feature_id, definition in FEATURE_DEFINITIONS.items():
+        metadata = definition.get("onboarding")
+        if not metadata:
+            continue
+        feature = features[feature_id]
+        if feature_id == "containers" and feature.get("available"):
+            summary = f"Ready · {metrics['containers']['resources']} recursos"
+        elif feature_id == "apps" and feature.get("available"):
+            managed = len(
+                site_config_store.SITE_CONFIG.install_placement_hosts("docker")
+            )
+            summary = f"Ready · {managed} Managed App Host"
+        elif feature.get("available"):
+            summary = "Disponible"
+        elif feature.get("status") == "not_configured":
+            summary = (
+                "Necessita un Managed App Host"
+                if feature_id == "apps"
+                else "Configuració pendent"
+            )
+        elif feature.get("status") == "unsupported":
+            summary = "No suportat en aquesta instal·lació"
+        else:
+            summary = "Configurat, però no disponible"
+
+        if feature.get("enabled") is False:
+            state_name = "disabled"
+        elif feature.get("available"):
+            state_name = "ready"
+        elif feature.get("status") == "not_configured":
+            state_name = "setup_required"
+        elif feature.get("status") == "unsupported":
+            state_name = "unavailable"
+        else:
+            state_name = "attention"
+
+        action = metadata.get("action") if state_name in {
+            "setup_required", "attention"
+        } else None
+        items.append({
+            "id": feature_id,
+            "label": definition["label"],
+            "required": bool(metadata.get("core")),
+            "optional": not bool(metadata.get("core")),
+            "state": state_name,
+            "summary": summary,
+            "action": action,
+            "action_label": (
+                "Preparar Apps"
+                if action == "managed_app_host"
+                else "Configurar"
+                if action
+                else None
+            ),
+            "action_available": action == "proxmox",
+            "priority": int(metadata.get("priority", 100)),
+            "guidance_skipped": bool(feature.get("guidance_skipped")),
+        })
+
+    required_pending = [
+        item for item in items
+        if item["required"] and item["state"] != "ready"
+    ]
+    optional_pending = [
+        item for item in items
+        if item["optional"]
+        and item["state"] == "setup_required"
+        and not item.get("guidance_skipped")
+    ]
+    next_item = (required_pending or optional_pending or [None])[0]
+    return {
+        "status": (
+            "setup_required" if required_pending
+            else "optional_setup" if optional_pending
+            else "complete"
+        ),
+        "prominent": bool(required_pending),
+        "setup": setup,
+        "items": items,
+        "next_action": next_item,
     }
 
 
@@ -1220,6 +1338,25 @@ async def set_feature_enabled(feature_id: str, request: Request):
     }
 
 
+@app.put("/api/features/{feature_id}/guidance")
+async def set_feature_guidance(feature_id: str, request: Request):
+    body = await request.json()
+    try:
+        updated = feature_config_store.FEATURE_CONFIG.with_setup_skipped(
+            feature_id,
+            bool(body.get("skipped")),
+        )
+        path = feature_config_store.save_feature_config(updated)
+        feature_config_store.activate_feature_config(updated, path=path)
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+    return {
+        "ok": True,
+        "feature": feature_statuses().get(feature_id),
+        "features": feature_statuses(),
+    }
+
+
 @app.get("/api/overview")
 async def overview():
     return overview_payload()
@@ -1306,12 +1443,90 @@ async def proxmox_credential_status():
 
 
 def _proxmox_payload(body):
+    user = str(body.get("user") or "").strip()
+    token_id = str(body.get("token_id") or "").strip()
+    if "!" in token_id:
+        full_user, parsed_token = token_id.split("!", 1)
+        if full_user and parsed_token and (not user or user == full_user):
+            user = full_user
+            token_id = parsed_token
     return {
         "url": str(body.get("url") or "").strip().rstrip("/"),
-        "user": str(body.get("user") or "").strip(),
-        "token_id": str(body.get("token_id") or "").strip(),
+        "user": user,
+        "token_id": token_id,
         "token_secret": str(body.get("token_secret") or ""),
         "verify_tls": bool(body.get("verify_tls", False)),
+    }
+
+
+async def _activate_proxmox_credential(payload, validation):
+    provider_config = {
+        "url": payload["url"],
+        "user": payload["user"],
+        "token_id": payload["token_id"],
+        "verify_tls": payload["verify_tls"],
+        "credential_ref": PROXMOX_CREDENTIAL_REF,
+    }
+
+    previous_config = site_config_store.SITE_CONFIG
+    previous_load = site_config_store.SITE_CONFIG_LOAD_RESULT
+    previous_credential = snapshot_credential(PROXMOX_CREDENTIAL_REF)
+    saved_path = None
+
+    try:
+        credential = persist_proxmox_credential(
+            token_secret=payload["token_secret"],
+            validation=validation,
+        )
+        updated = previous_config.with_provider_config(
+            "proxmox",
+            provider_config,
+        )
+        saved_path = site_config_store.save_site_config(updated)
+        site_config_store.activate_site_config(updated, path=saved_path)
+    except Exception:
+        restore_credential_snapshot(
+            PROXMOX_CREDENTIAL_REF,
+            previous_credential,
+        )
+        if saved_path is not None:
+            try:
+                rollback_path = site_config_store.save_site_config(
+                    previous_config,
+                )
+            except Exception:
+                rollback_path = previous_load.path
+        else:
+            rollback_path = previous_load.path
+
+        site_config_store.activate_site_config(
+            previous_config,
+            status=previous_load.status,
+            path=rollback_path,
+            mode=previous_load.mode,
+        )
+        return {
+            "ok": False,
+            "provider": "proxmox",
+            "valid": True,
+            "active": False,
+            "status": "activation_failed",
+            "error": "Proxmox credential could not be activated.",
+        }
+
+    state["pve_error"] = None
+    state["pve_last_refresh"] = None
+    await refresh_pve_resources()
+
+    return {
+        "ok": True,
+        "provider": "proxmox",
+        "valid": True,
+        "active": True,
+        "credential_ref": PROXMOX_CREDENTIAL_REF,
+        "credential": credential,
+        "config": provider_config,
+        "resources": overview_metrics()["containers"],
     }
 
 
@@ -1348,74 +1563,52 @@ async def set_proxmox_credential(request: Request):
             "active": False,
         }
 
-    provider_config = {
-        "url": payload["url"],
-        "user": payload["user"],
-        "token_id": payload["token_id"],
-        "verify_tls": payload["verify_tls"],
-        "credential_ref": PROXMOX_CREDENTIAL_REF,
-    }
+    return await _activate_proxmox_credential(payload, validation)
 
-    previous_config = site_config_store.SITE_CONFIG
-    previous_load = site_config_store.SITE_CONFIG_LOAD_RESULT
-    previous_credential = snapshot_credential(PROXMOX_CREDENTIAL_REF)
-    saved_path = None
 
+@app.post("/api/providers/proxmox/bootstrap")
+async def bootstrap_proxmox(request: Request):
+    body = await request.json()
     try:
-        credential = persist_proxmox_credential(
-            token_secret=payload["token_secret"],
-            validation=validation,
+        result = await bootstrap_proxmox_identity(
+            url=body.get("url"),
+            admin_user=body.get("admin_user"),
+            admin_password=body.get("admin_password"),
+            verify_tls=bool(body.get("verify_tls", False)),
         )
-
-        updated = previous_config.with_provider_config(
-            "proxmox",
-            provider_config,
-        )
-        saved_path = site_config_store.save_site_config(updated)
-        site_config_store.activate_site_config(updated, path=saved_path)
-
-    except Exception:
-        restore_credential_snapshot(
-            PROXMOX_CREDENTIAL_REF,
-            previous_credential,
-        )
-        if saved_path is not None:
-            try:
-                rollback_path = site_config_store.save_site_config(
-                    previous_config,
-                )
-            except Exception:
-                rollback_path = previous_load.path
-        else:
-            rollback_path = previous_load.path
-
-        site_config_store.activate_site_config(
-            previous_config,
-            status=previous_load.status,
-            path=rollback_path,
-            mode=previous_load.mode,
-        )
+    except ProxmoxBootstrapError as exc:
         return {
             "ok": False,
             "provider": "proxmox",
-            "valid": True,
             "active": False,
-            "status": "activation_failed",
-            "error": "Proxmox credential could not be activated.",
+            "error_code": exc.code,
+            "error": str(exc),
+        }
+    except Exception:
+        return {
+            "ok": False,
+            "provider": "proxmox",
+            "active": False,
+            "error_code": "bootstrap_failed",
+            "error": "The dedicated PCC identity could not be created.",
         }
 
-    state["pve_error"] = None
-    state["pve_last_refresh"] = None
-
-    return {
-        "ok": True,
-        "provider": "proxmox",
-        "valid": True,
-        "active": True,
-        "credential_ref": PROXMOX_CREDENTIAL_REF,
-        "credential": credential,
-        "config": provider_config,
+    payload = {
+        "url": result.url,
+        "user": result.user,
+        "token_id": result.token_id,
+        "token_secret": result.token_secret,
+        "verify_tls": result.verify_tls,
     }
+    validation = {
+        "valid": True,
+        "status": "valid",
+        "validated_at": result.validated_at,
+    }
+    response = await _activate_proxmox_credential(payload, validation)
+    result = None
+    payload["token_secret"] = None
+    return response
 
 
 @app.delete("/api/providers/proxmox/credential")

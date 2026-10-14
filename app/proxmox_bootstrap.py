@@ -1,0 +1,222 @@
+import time
+from dataclasses import dataclass
+from urllib.parse import quote
+
+import httpx
+
+
+PCC_USER = "controlcenter@pve"
+PCC_TOKEN_ID = "pcc-token"
+PCC_ROLE = "PCCOperator"
+PCC_PRIVILEGES = (
+    "Datastore.Audit",
+    "Sys.Audit",
+    "VM.Audit",
+    "VM.PowerMgmt",
+)
+
+
+class ProxmoxBootstrapError(RuntimeError):
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+
+
+@dataclass(frozen=True)
+class BootstrapResult:
+    url: str
+    user: str
+    token_id: str
+    token_secret: str
+    verify_tls: bool
+    validated_at: int
+
+
+def _safe_error(exc):
+    if isinstance(exc, httpx.TimeoutException):
+        return ProxmoxBootstrapError(
+            "timeout",
+            "Proxmox did not respond before the timeout.",
+        )
+    if isinstance(exc, (httpx.InvalidURL, httpx.UnsupportedProtocol)):
+        return ProxmoxBootstrapError(
+            "invalid_url",
+            "Proxmox URL is not valid.",
+        )
+    if isinstance(exc, httpx.ConnectError):
+        message = str(exc).lower()
+        if "certificate" in message or "ssl" in message:
+            return ProxmoxBootstrapError(
+                "tls_certificate",
+                "Proxmox TLS certificate could not be verified.",
+            )
+        return ProxmoxBootstrapError(
+            "connection_failed",
+            "Proxmox host is not reachable.",
+        )
+    if isinstance(exc, httpx.HTTPStatusError):
+        if exc.response.status_code in (401, 403):
+            return ProxmoxBootstrapError(
+                "administrator_authentication_failed",
+                "Proxmox rejected the administrator credentials.",
+            )
+        if exc.response.status_code == 409:
+            return ProxmoxBootstrapError(
+                "identity_exists",
+                "The dedicated PCC identity already exists. Use manual setup or choose the existing token intentionally.",
+            )
+        return ProxmoxBootstrapError(
+            "http_error",
+            "Proxmox returned an unexpected HTTP response.",
+        )
+    return ProxmoxBootstrapError(
+        "bootstrap_failed",
+        "The dedicated PCC identity could not be created.",
+    )
+
+
+async def bootstrap_proxmox_identity(
+    *,
+    url,
+    admin_user,
+    admin_password,
+    verify_tls=False,
+    client_factory=None,
+):
+    """Create a least-privilege PCC identity without persisting admin secrets."""
+    url = str(url or "").strip().rstrip("/")
+    admin_user = str(admin_user or "").strip()
+    admin_password = str(admin_password or "")
+    if not url or not admin_user or not admin_password:
+        raise ProxmoxBootstrapError(
+            "incomplete",
+            "Proxmox URL and administrator credentials are required.",
+        )
+
+    client_factory = client_factory or httpx.AsyncClient
+    try:
+        async with client_factory(verify=bool(verify_tls), timeout=15) as client:
+            login = await client.post(
+                f"{url}/api2/json/access/ticket",
+                data={"username": admin_user, "password": admin_password},
+            )
+            login.raise_for_status()
+            auth = (login.json() or {}).get("data") or {}
+            ticket = auth.get("ticket")
+            csrf = auth.get("CSRFPreventionToken")
+            if not ticket or not csrf:
+                raise ProxmoxBootstrapError(
+                    "administrator_authentication_failed",
+                    "Proxmox did not return an administrator session.",
+                )
+
+            headers = {"CSRFPreventionToken": csrf}
+            cookies = {"PVEAuthCookie": ticket}
+
+            async def mutate(method, path, data=None):
+                response = await client.request(
+                    method,
+                    f"{url}/api2/json{path}",
+                    data=data,
+                    headers=headers,
+                    cookies=cookies,
+                )
+                response.raise_for_status()
+                return (response.json() or {}).get("data")
+
+            user_path = quote(PCC_USER, safe="")
+            role_path = f"/access/roles/{quote(PCC_ROLE, safe='')}"
+            token_path = (
+                f"/access/users/{user_path}/token/"
+                f"{quote(PCC_TOKEN_ID, safe='')}"
+            )
+            created_role = False
+            created_user = False
+            created_token = False
+            acl_created = False
+            try:
+                await mutate("POST", "/access/roles", {
+                    "roleid": PCC_ROLE,
+                    "privs": " ".join(PCC_PRIVILEGES),
+                })
+                created_role = True
+
+                await mutate("POST", "/access/users", {
+                    "userid": PCC_USER,
+                    "enable": 1,
+                    "comment": "Proxmox Control Center service identity",
+                })
+                created_user = True
+
+                token_data = await mutate(
+                    "POST",
+                    token_path,
+                    {
+                        "privsep": 1,
+                        "comment": "Proxmox Control Center API token",
+                    },
+                ) or {}
+                created_token = True
+                token_secret = str(token_data.get("value") or "")
+                if not token_secret:
+                    raise ProxmoxBootstrapError(
+                        "token_secret_missing",
+                        "Proxmox created the token but did not return its one-time secret.",
+                    )
+
+                await mutate("PUT", "/access/acl", {
+                    "path": "/",
+                    "users": PCC_USER,
+                    "tokens": f"{PCC_USER}!{PCC_TOKEN_ID}",
+                    "roles": PCC_ROLE,
+                    "propagate": 1,
+                })
+                acl_created = True
+
+                token_headers = {
+                    "Authorization":
+                    f"PVEAPIToken={PCC_USER}!{PCC_TOKEN_ID}={token_secret}"
+                }
+                check = await client.get(
+                    f"{url}/api2/json/version",
+                    headers=token_headers,
+                )
+                check.raise_for_status()
+
+                return BootstrapResult(
+                    url=url,
+                    user=PCC_USER,
+                    token_id=PCC_TOKEN_ID,
+                    token_secret=token_secret,
+                    verify_tls=bool(verify_tls),
+                    validated_at=int(time.time()),
+                )
+            except Exception:
+                cleanup = []
+                if acl_created:
+                    cleanup.append(("PUT", "/access/acl", {
+                        "path": "/",
+                        "users": PCC_USER,
+                        "tokens": f"{PCC_USER}!{PCC_TOKEN_ID}",
+                        "roles": PCC_ROLE,
+                        "delete": 1,
+                    }))
+                if created_token:
+                    cleanup.append(("DELETE", token_path, None))
+                if created_user:
+                    cleanup.append(("DELETE", f"/access/users/{user_path}", None))
+                if created_role:
+                    cleanup.append(("DELETE", role_path, None))
+                for method, path, data in cleanup:
+                    try:
+                        await mutate(method, path, data)
+                    except Exception:
+                        pass
+                raise
+    except ProxmoxBootstrapError:
+        raise
+    except Exception as exc:
+        raise _safe_error(exc) from None
+    finally:
+        # Explicitly drop the only local reference to the administrator secret.
+        admin_password = None

@@ -106,7 +106,13 @@ async def fake_validate(**payload):
         "validated_at": 123,
     }}
 
+async def fake_refresh():
+    main.state["resources"] = []
+    main.state["pve_last_refresh"] = 123
+    main.state["pve_error"] = None
+
 main.validate_proxmox_credentials = fake_validate
+main.refresh_pve_resources = fake_refresh
 
 with TestClient(main.app) as client:
     client.put(

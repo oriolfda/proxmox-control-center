@@ -26,42 +26,49 @@ FEATURE_DEFINITIONS = {
         "optional": False,
         "dependencies": (),
         "polling": False,
+        "onboarding": None,
     },
     "containers": {
         "label": "Containers",
         "optional": False,
         "dependencies": ("proxmox",),
         "polling": True,
+        "onboarding": {"priority": 10, "core": True, "action": "proxmox"},
     },
     "apps": {
         "label": "Apps",
         "optional": True,
         "dependencies": ("docker",),
         "polling": True,
+        "onboarding": {"priority": 20, "core": False, "action": "managed_app_host"},
     },
     "network": {
         "label": "Xarxa",
         "optional": True,
         "dependencies": ("network",),
         "polling": True,
+        "onboarding": {"priority": 30, "core": False, "action": "network"},
     },
     "proxy": {
         "label": "Proxy / Dominis",
         "optional": True,
         "dependencies": ("npm",),
         "polling": True,
+        "onboarding": {"priority": 40, "core": False, "action": "proxy"},
     },
     "disks": {
         "label": "Discos",
         "optional": False,
         "dependencies": ("proxmox", "truenas"),
         "polling": True,
+        "onboarding": {"priority": 50, "core": True, "action": "proxmox"},
     },
     "projects": {
         "label": "Projectes",
         "optional": True,
         "dependencies": (),
         "polling": False,
+        "onboarding": None,
     },
 }
 
@@ -70,6 +77,7 @@ FEATURE_DEFINITIONS = {
 class FeaturePreference:
     feature_id: str
     enabled: bool = True
+    setup_skipped: bool = False
 
     def __post_init__(self):
         feature_id = str(self.feature_id or "").strip()
@@ -77,11 +85,17 @@ class FeaturePreference:
             raise ValueError(f"Unknown feature id: {feature_id}")
         if not FEATURE_DEFINITIONS[feature_id]["optional"] and not self.enabled:
             raise ValueError(f"Required feature cannot be disabled: {feature_id}")
+        if not FEATURE_DEFINITIONS[feature_id]["optional"] and self.setup_skipped:
+            raise ValueError(f"Required feature setup cannot be skipped: {feature_id}")
         object.__setattr__(self, "feature_id", feature_id)
         object.__setattr__(self, "enabled", bool(self.enabled))
+        object.__setattr__(self, "setup_skipped", bool(self.setup_skipped))
 
     def to_dict(self):
-        return {"enabled": self.enabled}
+        return {
+            "enabled": self.enabled,
+            "setup_skipped": self.setup_skipped,
+        }
 
 
 @dataclass(frozen=True)
@@ -104,6 +118,7 @@ class FeatureConfig:
                 pref = FeaturePreference(
                     feature_id,
                     bool((pref or {}).get("enabled", True)),
+                    bool((pref or {}).get("setup_skipped", False)),
                 )
             normalized[feature_id] = pref
         object.__setattr__(self, "features", normalized)
@@ -118,7 +133,25 @@ class FeatureConfig:
             raise ValueError(f"Unknown feature id: {feature_id}")
 
         updated = dict(self.features)
-        updated[feature_id] = FeaturePreference(feature_id, bool(enabled))
+        current = updated.get(feature_id) or FeaturePreference(feature_id)
+        updated[feature_id] = FeaturePreference(
+            feature_id,
+            bool(enabled),
+            current.setup_skipped,
+        )
+        return FeatureConfig(features=updated, schema_version=self.schema_version)
+
+    def with_setup_skipped(self, feature_id, skipped):
+        feature_id = str(feature_id or "").strip()
+        if feature_id not in FEATURE_DEFINITIONS:
+            raise ValueError(f"Unknown feature id: {feature_id}")
+        current = self.features.get(feature_id) or FeaturePreference(feature_id)
+        updated = dict(self.features)
+        updated[feature_id] = FeaturePreference(
+            feature_id,
+            current.enabled,
+            bool(skipped),
+        )
         return FeatureConfig(features=updated, schema_version=self.schema_version)
 
     def to_dict(self):
@@ -151,6 +184,7 @@ class FeatureConfig:
                 feature_id: FeaturePreference(
                     feature_id,
                     bool(value.get("enabled", True)),
+                    bool(value.get("setup_skipped", False)),
                 )
                 for feature_id, value in raw.items()
                 if feature_id in FEATURE_DEFINITIONS
@@ -320,6 +354,7 @@ def merge_feature_states(technical_states: dict[str, Any], config=None):
             "technical": technical,
             "dependencies": list(definition["dependencies"]),
             "navigation_visible": navigation_visible,
+            "guidance_skipped": bool(pref.setup_skipped) if (pref := config.features.get(feature_id)) else False,
             "polling_eligible": bool(
                 enabled
                 and definition["polling"]

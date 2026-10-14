@@ -10,6 +10,8 @@ let onboardingActive=false;
 let onboardingValidationNonce=0;
 let onboardingValidatedNonce=null;
 let onboardingValidationResult=null;
+let onboardingMode="automatic";
+let showProxmoxConfiguration=false;
 let featureStateCache=null;
 let overviewCache=null;
 let overviewCustomize=false;
@@ -6933,6 +6935,8 @@ async function loadApps(){
           <div id="hostHealth" class="host-health"></div>
         </div>
 
+        ${Object.values(data.hosts).length ? "" : managedAppHostSetupHtml()}
+
         <div class="apps-layout">
           <div class="table-wrap">
             <table class="app-table">
@@ -6965,7 +6969,7 @@ async function loadApps(){
               CT${h.ct} ${esc(h.name)}
             </div>
           `).join("")
-      : `<div class="host-pill offline">Sense hosts Docker</div>`;
+      : `<div class="host-pill offline">Managed App Host pendent</div>`;
 
   renderAppsTable();
 
@@ -7791,6 +7795,7 @@ function renderOverview(){
   const renderer=data?.renderer||"physical";
   const positioning=data?.positioning||"free";
   const visibleZones=overviewVisibleLayout(zones);
+  const journey=data?.onboarding;
 
   setHead(
     "Overview",
@@ -7805,9 +7810,10 @@ function renderOverview(){
   );
 
   document.getElementById("content").innerHTML=`
-    <section class="connectable-overview ${esc(renderer)} ${overviewCustomize?"customizing":"operational"}">
+    ${overviewOnboardingHtml(journey)}
+    <section class="connectable-overview ${esc(renderer)} ${overviewCustomize?"customizing":"operational"} ${journey?.prominent?"guidance-prominent":""}">
       <div class="overview-controls">
-        <button class="action-btn primary" id="overviewCustomize">
+        <button class="action-btn primary" id="overviewCustomize" ${journey?.prominent?"hidden":""}>
           ${overviewCustomize?"Desar":"Personalitzar Overview"}
         </button>
         ${overviewCustomize ? `
@@ -7884,10 +7890,11 @@ function renderOverview(){
       </div>
     </section>`;
 
-  document.getElementById("overviewCustomize").onclick=async ()=>{
+  bindOverviewOnboarding();
+  document.getElementById("overviewCustomize")?.addEventListener("click",async ()=>{
     if(overviewCustomize)await overviewSaveDesignMode();
     else overviewStartDesignMode();
-  };
+  });
   document.getElementById("overviewCancel")?.addEventListener("click",overviewCancelDesignMode);
   document.getElementById("overviewRenderer")?.addEventListener("change",event=>{
     overviewDraft.renderer=event.target.value;
@@ -8751,6 +8758,11 @@ async function renderSettings(){
       renderSettings();
     };
   });
+  document.querySelector("[data-configure-proxmox]")?.addEventListener("click",async ()=>{
+    showProxmoxConfiguration=true;
+    currentPage="overview";
+    await loadOverview();
+  });
   document.querySelectorAll("[data-feature-toggle]").forEach(button=>{
     button.onclick=async ()=>{
       const featureId=button.dataset.featureToggle;
@@ -8761,6 +8773,17 @@ async function renderSettings(){
         body:JSON.stringify({enabled})
       });
       await renderSettings();
+    };
+  });
+  document.querySelectorAll("[data-resume-guidance]").forEach(button=>{
+    button.onclick=async ()=>{
+      await fetch(`/api/features/${encodeURIComponent(button.dataset.resumeGuidance)}/guidance`,{
+        method:"PUT",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({skipped:false})
+      });
+      currentPage="overview";
+      await loadOverview();
     };
   });
   const rendererSelect=document.getElementById("settingsOverviewRenderer");
@@ -8800,12 +8823,15 @@ function settingsFeaturesHtml(features){
             <strong>${esc(feature.label)}</strong>
             <span>${esc(overviewStatusLabel(feature.technical_state))}</span>
           </div>
-          <button class="toggle-btn ${feature.enabled?"on":""}"
-                  data-feature-toggle="${esc(feature.id)}"
-                  data-enabled="${feature.enabled}"
-                  ${feature.optional?"":"disabled"}>
-            ${feature.enabled?"Activada":"Desactivada"}
-          </button>
+          <div class="settings-integration-actions">
+            ${feature.guidance_skipped?`<button class="mini-btn" data-resume-guidance="${esc(feature.id)}">Mostrar setup</button>`:""}
+            <button class="toggle-btn ${feature.enabled?"on":""}"
+                    data-feature-toggle="${esc(feature.id)}"
+                    data-enabled="${feature.enabled}"
+                    ${feature.optional?"":"disabled"}>
+              ${feature.enabled?"Activada":"Desactivada"}
+            </button>
+          </div>
         </div>
       `).join("")}
     </div>`;
@@ -8822,7 +8848,10 @@ function settingsIntegrationsHtml(providers){
             <strong>${esc(id)}</strong>
             <span>${esc(status.reason||status.error||"")}</span>
           </div>
-          ${overviewBadge(status.status)}
+          <div class="settings-integration-actions">
+            ${overviewBadge(status.status)}
+            ${id==="proxmox"?`<button class="action-btn" data-configure-proxmox>Configurar</button>`:""}
+          </div>
         </div>
       `).join("")}
     </div>`;
@@ -8912,6 +8941,16 @@ function validationErrorText(code,fallback){
       "Proxmox no ha respost abans del timeout.",
     authentication_failed:
       "Proxmox ha rebutjat el token. Revisa user, token ID i secret.",
+    administrator_authentication_failed:
+      "Proxmox ha rebutjat les credencials temporals d'administració.",
+    incomplete:
+      "Omple la URL i les credencials temporals d'administració.",
+    identity_exists:
+      "La identitat dedicada de PCC ja existeix. Usa la configuració manual amb el token existent o elimina-la intencionadament a Proxmox.",
+    token_secret_missing:
+      "Proxmox ha creat el token però no n'ha retornat el secret d'un sol ús.",
+    bootstrap_failed:
+      "No s'ha pogut crear la identitat dedicada de PCC.",
     tls_certificate:
       "El certificat TLS de Proxmox no s'ha pogut verificar. Si és un Proxmox amb certificat self-signed i confies en aquest servidor, pots desactivar Verificar certificat TLS i tornar-ho a provar.",
     http_error:
@@ -8934,6 +8973,22 @@ function onboardingPayload(){
 function clearOnboardingSecret(){
   const secret=document.getElementById("setupTokenSecret");
   if(secret)secret.value="";
+}
+
+function clearAutomaticAdminSecret(){
+  const secret=document.getElementById("setupAdminPassword");
+  if(secret)secret.value="";
+}
+
+function normalizeManualTokenIdentity(){
+  const token=document.getElementById("setupTokenId");
+  const user=document.getElementById("setupProxmoxUser");
+  const match=token?.value.trim().match(/^([^!\s]+@[^!\s]+)!([^!\s]+)$/);
+  if(!match)return;
+  if(!user.value.trim() || user.value.trim()===match[1]){
+    user.value=match[1];
+    token.value=match[2];
+  }
 }
 
 function setOnboardingMessage(kind,text){
@@ -9050,9 +9105,11 @@ async function saveOnboardingProxmox(){
     }
 
     onboardingActive=false;
+    showProxmoxConfiguration=false;
     onboardingValidatedNonce=null;
     onboardingValidationResult=null;
     setupStatusCache=await loadSetupStatus();
+    currentPage="overview";
     await render();
   }catch(error){
     clearOnboardingSecret();
@@ -9065,6 +9122,193 @@ async function saveOnboardingProxmox(){
   }finally{
     setOnboardingBusy(false);
   }
+}
+
+async function bootstrapOnboardingProxmox(){
+  const payload={
+    url:document.getElementById("setupAutomaticUrl")?.value.trim()||"",
+    admin_user:document.getElementById("setupAdminUser")?.value.trim()||"",
+    admin_password:document.getElementById("setupAdminPassword")?.value||"",
+    verify_tls:!!document.getElementById("setupAutomaticVerifyTls")?.checked
+  };
+  if(!payload.url || !payload.admin_user || !payload.admin_password){
+    setOnboardingMessage("error","Omple la URL i les credencials temporals d'administració.");
+    return;
+  }
+
+  const submit=document.getElementById("setupAutomaticSubmit");
+  if(submit)submit.disabled=true;
+  setOnboardingMessage("info","Creant i validant la identitat dedicada de PCC.");
+  try{
+    const response=await fetch("/api/providers/proxmox/bootstrap",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(payload)
+    });
+    const data=await response.json();
+    clearAutomaticAdminSecret();
+    if(!response.ok || !data.ok || !data.active){
+      setOnboardingMessage("error",validationErrorText(data.error_code,data.error));
+      return;
+    }
+    setupStatusCache=await loadSetupStatus();
+    showProxmoxConfiguration=false;
+    currentPage="overview";
+    await render();
+  }catch(error){
+    clearAutomaticAdminSecret();
+    setOnboardingMessage("error","No s'ha pogut completar el bootstrap de Proxmox.");
+  }finally{
+    if(submit)submit.disabled=false;
+  }
+}
+
+function proxmoxSetupPanelHtml(){
+  const manual=onboardingMode==="manual";
+  return `
+    <div class="setup-paths" role="tablist" aria-label="Mètode de connexió">
+      <button class="setup-path ${manual?"":"active"}" data-setup-mode="automatic">
+        <strong>Configuració automàtica</strong>
+        <span>Recomanada</span>
+      </button>
+      <button class="setup-path ${manual?"active":""}" data-setup-mode="manual">
+        <strong>Configuració manual</strong>
+        <span>Avançada</span>
+      </button>
+    </div>
+    ${manual ? `
+      <div class="setup-method">
+        <p>
+          Executa aquestes ordres a la <strong>shell d'un node Proxmox com a root</strong>.
+          El secret del token només es mostra una vegada: copia'l abans de tancar la sortida.
+        </p>
+        <pre class="setup-commands">pveum user add controlcenter@pve --comment "Proxmox Control Center"
+pveum role add PCCOperator -privs "Datastore.Audit Sys.Audit VM.Audit VM.PowerMgmt"
+pveum user token add controlcenter@pve pcc-token --privsep 1
+pveum aclmod / -user controlcenter@pve -role PCCOperator
+pveum aclmod / -token 'controlcenter@pve!pcc-token' -role PCCOperator</pre>
+        <p class="setup-identity-help">
+          <code>controlcenter@pve!pcc-token</code> es divideix en
+          <strong>User / realm:</strong> <code>controlcenter@pve</code> i
+          <strong>Token ID:</strong> <code>pcc-token</code>.
+        </p>
+        <div class="setup-form">
+          <label>Proxmox URL<input id="setupProxmoxUrl" type="url" autocomplete="url" placeholder="https://proxmox.example:8006"></label>
+          <label>User / realm<input id="setupProxmoxUser" autocomplete="username" placeholder="controlcenter@pve"></label>
+          <label>Token ID<input id="setupTokenId" autocomplete="off" placeholder="pcc-token o user@realm!token"></label>
+          <label>Token secret<input id="setupTokenSecret" type="password" autocomplete="new-password" placeholder="Només es mostra una vegada"></label>
+          <label class="setup-check"><input id="setupVerifyTls" type="checkbox" checked><span>Verificar certificat TLS<small>Recomanat. Desactiva-ho només si aquest Proxmox usa un certificat self-signed que reconeixes i en el qual confies.</small></span></label>
+        </div>
+        <div class="setup-actions">
+          <button id="setupValidate" class="action-btn">Comprovar connexió</button>
+          <button id="setupSave" class="action-btn primary" disabled>Connectar i continuar</button>
+        </div>
+      </div>` : `
+      <div class="setup-method">
+        <p>
+          PCC usarà aquestes credencials d'administració <strong>només en memòria</strong>
+          per crear un usuari, rol i token dedicats amb permisos mínims.
+          La contrasenya no s'escriu a disc, configuració, credencials ni logs i es descarta tot seguit.
+        </p>
+        <div class="setup-form">
+          <label>Proxmox URL<input id="setupAutomaticUrl" type="url" autocomplete="url" placeholder="https://proxmox.example:8006"></label>
+          <label>Administrador / realm<input id="setupAdminUser" autocomplete="username" placeholder="root@pam"></label>
+          <label class="setup-wide">Contrasenya temporal d'administració<input id="setupAdminPassword" type="password" autocomplete="current-password"></label>
+          <label class="setup-check"><input id="setupAutomaticVerifyTls" type="checkbox" checked><span>Verificar certificat TLS<small>Recomanat. Desactiva-ho només per un certificat self-signed que reconeixes i en el qual confies.</small></span></label>
+        </div>
+        <div class="setup-actions">
+          <button id="setupAutomaticSubmit" class="action-btn primary">Crear identitat PCC i connectar</button>
+        </div>
+      </div>`}
+    <div id="setupFeedback" class="setup-feedback">Cap secret d'administració es conservarà.</div>`;
+}
+
+function overviewOnboardingHtml(journey){
+  if(!journey || (journey.status==="complete" && !showProxmoxConfiguration))return "";
+  const setupRequired=journey.setup?.setup_required || showProxmoxConfiguration;
+  return `
+    <section class="overview-guidance ${journey.prominent?"prominent":"compact"}">
+      <div class="overview-guidance-head">
+        <div>
+          <div class="setup-kicker">Configuració del sistema</div>
+          <h2>${showProxmoxConfiguration?"Configuració de Proxmox":journey.prominent?"Posa en marxa Proxmox Control Center":"Capacitats opcionals"}</h2>
+          <p>${showProxmoxConfiguration?"Valida o substitueix la identitat dedicada que utilitza PCC.":journey.prominent?"Connecta la infraestructura principal; després podràs preparar les capacitats opcionals.":"El nucli ja funciona. Pots completar aquestes capacitats ara o més endavant."}</p>
+        </div>
+        <span class="overview-progress-state">${journey.prominent?"Setup en curs":"Nucli preparat"}</span>
+      </div>
+      <div class="overview-journey-list">
+        ${(journey.items||[]).map(item=>`
+          <div class="overview-journey-item ${esc(item.state)}">
+            <span class="journey-state-dot"></span>
+            <div><strong>${esc(item.label)}</strong><span>${esc(item.summary)}</span></div>
+            <em>${item.optional?"Opcional":"Necessari"}</em>
+            <div class="journey-actions">
+              ${item.action==="managed_app_host"?managedAppHostSetupAction():""}
+              ${item.optional && item.state==="setup_required" && !item.guidance_skipped
+                ? `<button class="mini-btn" data-skip-guidance="${esc(item.id)}">Ara no</button>`
+                : ""}
+            </div>
+          </div>`).join("")}
+      </div>
+      ${setupRequired?`<div class="overview-proxmox-setup">${proxmoxSetupPanelHtml()}</div>`:""}
+    </section>`;
+}
+
+function managedAppHostSetupAction(){
+  return `<button class="action-btn managed-host-cta" disabled
+                  title="El flux de preparació arribarà en la fase següent">
+            Preparar Apps → <small>Pendent</small>
+          </button>`;
+}
+
+function managedAppHostSetupHtml(){
+  return `<section class="managed-host-state">
+    <div>
+      <div class="setup-kicker">Managed App Host</div>
+      <h2>Apps necessita un host gestionat</h2>
+      <p>
+        PCC prepararà explícitament Docker, Compose, accés restringit,
+        permisos i emmagatzematge. No convertirà automàticament cap CT o VM descoberta.
+        Els hosts limited, readonly o protegits mai seran candidats de placement.
+      </p>
+    </div>
+    ${managedAppHostSetupAction()}
+  </section>`;
+}
+
+function bindOverviewOnboarding(){
+  document.querySelectorAll("[data-setup-mode]").forEach(button=>{
+    button.onclick=()=>{
+      onboardingMode=button.dataset.setupMode;
+      renderOverview();
+    };
+  });
+  document.getElementById("setupTokenId")?.addEventListener("input",()=>{
+    normalizeManualTokenIdentity();
+    invalidateOnboardingValidation();
+  });
+  document.querySelectorAll(
+    "#setupProxmoxUrl,#setupProxmoxUser,#setupTokenSecret,#setupVerifyTls"
+  ).forEach(input=>{
+    input.addEventListener("input",invalidateOnboardingValidation);
+    input.addEventListener("change",invalidateOnboardingValidation);
+  });
+  const validate=document.getElementById("setupValidate");
+  const save=document.getElementById("setupSave");
+  if(validate)validate.onclick=validateOnboardingProxmox;
+  if(save)save.onclick=saveOnboardingProxmox;
+  const automatic=document.getElementById("setupAutomaticSubmit");
+  if(automatic)automatic.onclick=bootstrapOnboardingProxmox;
+  document.querySelectorAll("[data-skip-guidance]").forEach(button=>{
+    button.onclick=async ()=>{
+      await fetch(`/api/features/${encodeURIComponent(button.dataset.skipGuidance)}/guidance`,{
+        method:"PUT",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({skipped:true})
+      });
+      await loadOverview();
+    };
+  });
 }
 
 function renderSetupRecovery(status){
@@ -10414,12 +10658,8 @@ async function render(){
       renderSetupRecovery(setupStatus);
       return;
     }
-    if(setupStatus.setup_required){
-      renderOnboarding(setupStatus);
-      return;
-    }
 
-    onboardingActive=false;
+    onboardingActive=!!setupStatus.setup_required;
     document.body.classList.remove("setup-active");
     await loadFeatureState();
 

@@ -4947,14 +4947,15 @@ body:has(nav button[data-page="network"].active) .network-controls{
   display:inline-flex;
   align-items:center;
   justify-content:center;
-  min-width:18px;
+  width:18px;
   height:18px;
-  padding:0 5px;
-  border-radius:999px;
-  background:#1d4f78;
-  color:#bfdbfe;
-  font-size:10px;
-  font-weight:750;
+  padding:0;
+  border-radius:50%;
+  background:var(--amber);
+  color:var(--bg);
+  font-size:11px;
+  font-weight:900;
+  line-height:1;
 }
 
 .settings-tabs button.active{

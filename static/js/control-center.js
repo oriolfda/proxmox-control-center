@@ -11,7 +11,8 @@ let onboardingValidationNonce=0;
 let onboardingValidatedNonce=null;
 let onboardingValidationResult=null;
 let onboardingMode="automatic";
-let showProxmoxConfiguration=false;
+let onboardingJourneyCache=null;
+let systemSetupFocus=null;
 let featureStateCache=null;
 let overviewCache=null;
 let overviewCustomize=false;
@@ -19,7 +20,7 @@ let overviewDrag=null;
 let overviewDraft=null;
 let overviewDraftDirty=false;
 let overviewResize=null;
-let overviewSettingsTab="features";
+let overviewSettingsTab="system";
 
 function esc(value){
   const div=document.createElement("div");
@@ -396,8 +397,10 @@ async function loadContainers(){
     document.getElementById("content").innerHTML=featureState(
       "Inventari Proxmox no disponible",
       statusMessage(containerStatus,"Proxmox"),
-      "L'aplicació continua operativa; només aquesta vista depèn de Proxmox accessible."
+      "L'aplicació continua operativa; només aquesta vista depèn de Proxmox accessible.",
+      "proxmox"
     );
+    bindSystemSetupLinks();
     return;
   }
 
@@ -6971,6 +6974,7 @@ async function loadApps(){
           `).join("")
       : `<div class="host-pill offline">Managed App Host pendent</div>`;
 
+  bindSystemSetupLinks();
   renderAppsTable();
 
   if(!selectedApp && data.apps.length){
@@ -7186,8 +7190,10 @@ async function loadProxy(){
     document.getElementById("content").innerHTML=featureState(
       "Proxy / Dominis no està disponible",
       statusMessage(proxies,"Nginx Proxy Manager"),
-      "Aquesta pantalla depèn de la base de dades SQLite de Nginx Proxy Manager. La resta de l'aplicació continua disponible."
+      "Aquesta pantalla depèn de la base de dades SQLite de Nginx Proxy Manager. La resta de l'aplicació continua disponible.",
+      "proxy"
     );
+    bindSystemSetupLinks();
 
     return;
   }
@@ -7533,7 +7539,7 @@ function overviewVisibleLayout(zones){
   });
 }
 
-function overviewZoneHtml(zone){
+function overviewZoneHtml(zone,journey){
   const layout=zone.layout||{x:0,y:0,w:2,h:1};
   const viewport=zone.viewport||{
     px:Number(layout.x||0)*OVERVIEW_VIEWPORT.unitX,
@@ -7548,6 +7554,8 @@ function overviewZoneHtml(zone){
     ? "disabled"
     : feature.technical_state||feature.status;
   const widgets=zone.widgets||[];
+  const setupItem=(journey?.items||[]).find(item=>item.id===zone.feature_id);
+  const setupLabel=setupItem?.action_label||`Configurar ${zone.label||featureLabel(zone.feature_id)}`;
 
   return `
     <article class="overview-zone ${esc(zone.size)}"
@@ -7582,9 +7590,10 @@ function overviewZoneHtml(zone){
       </div>
 
       ${
-        status==="not_configured"
-          ? `<button class="action-btn overview-configure" disabled>
-               Configurar ${esc(zone.label||featureLabel(zone.feature_id))}
+        status==="not_configured" && setupItem?.action
+          ? `<button class="action-btn overview-configure"
+                     data-open-system-setup="${esc(zone.feature_id)}">
+               ${esc(setupLabel)} →
              </button>`
           : ""
       }
@@ -7786,6 +7795,8 @@ async function loadOverview(){
   const response=await fetch("/api/overview",{cache:"no-store"});
   if(!response.ok)throw new Error("Overview API");
   overviewCache=await response.json();
+  onboardingJourneyCache=overviewCache.onboarding||onboardingJourneyCache;
+  updateSystemSetupIndicator(onboardingJourneyCache);
   renderOverview();
 }
 
@@ -7810,7 +7821,7 @@ function renderOverview(){
   );
 
   document.getElementById("content").innerHTML=`
-    ${overviewOnboardingHtml(journey)}
+    ${journey?.prominent?systemSetupHtml(journey,{embedded:true}):""}
     <section class="connectable-overview ${esc(renderer)} ${overviewCustomize?"customizing":"operational"} ${journey?.prominent?"guidance-prominent":""}">
       <div class="overview-controls">
         <button class="action-btn primary" id="overviewCustomize" ${journey?.prominent?"hidden":""}>
@@ -7883,14 +7894,15 @@ function renderOverview(){
                  aria-hidden="true"></svg>
             <div id="overviewSnap" class="overview-snap"></div>
             <div class="overview-zones">
-              ${visibleZones.map(overviewZoneHtml).join("")}
+              ${visibleZones.map(zone=>overviewZoneHtml(zone,journey)).join("")}
             </div>
           </div>
         </div>
       </div>
     </section>`;
 
-  bindOverviewOnboarding();
+  bindSystemSetupInteractions(()=>renderOverview());
+  bindSystemSetupLinks();
   document.getElementById("overviewCustomize")?.addEventListener("click",async ()=>{
     if(overviewCustomize)await overviewSaveDesignMode();
     else overviewStartDesignMode();
@@ -8728,23 +8740,30 @@ function oppositeOverviewSide(side){
 
 async function renderSettings(){
   const features=(await loadFeatureState()).features||{};
-  setHead("Settings","Features, integrations i Overview configurable.");
+  setHead("Configuració","Sistema, Features, integrations i Overview.");
 
   const providers=(await fetch("/api/health",{cache:"no-store"})
     .then(response=>response.json())).providers||{};
 
   const overview=overviewCache || await fetch("/api/overview",{cache:"no-store"})
     .then(response=>response.json());
+  const journey=await loadSystemSetupJourney();
 
   document.getElementById("content").innerHTML=`
     <section class="settings-shell">
       <aside class="settings-tabs">
+        <button class="${overviewSettingsTab==="system"?"active":""}" data-settings-tab="system">
+          Configuració del sistema
+          ${journey.pending_optional_count?`<span class="settings-pending-count">${journey.pending_optional_count}</span>`:""}
+        </button>
         <button class="${overviewSettingsTab==="features"?"active":""}" data-settings-tab="features">Features</button>
         <button class="${overviewSettingsTab==="integrations"?"active":""}" data-settings-tab="integrations">Integrations</button>
         <button class="${overviewSettingsTab==="overview"?"active":""}" data-settings-tab="overview">Overview</button>
       </aside>
       <div class="settings-panel">
-        ${overviewSettingsTab==="integrations"
+        ${overviewSettingsTab==="system"
+          ? systemSetupHtml(journey,{embedded:false,focus:systemSetupFocus})
+          : overviewSettingsTab==="integrations"
           ? settingsIntegrationsHtml(providers)
           : overviewSettingsTab==="overview"
             ? settingsOverviewHtml(overview)
@@ -8755,14 +8774,12 @@ async function renderSettings(){
   document.querySelectorAll("[data-settings-tab]").forEach(button=>{
     button.onclick=()=>{
       overviewSettingsTab=button.dataset.settingsTab;
+      if(overviewSettingsTab!=="system")systemSetupFocus=null;
       renderSettings();
     };
   });
-  document.querySelector("[data-configure-proxmox]")?.addEventListener("click",async ()=>{
-    showProxmoxConfiguration=true;
-    currentPage="overview";
-    await loadOverview();
-  });
+  bindSystemSetupInteractions(()=>renderSettings());
+  bindSystemSetupLinks();
   document.querySelectorAll("[data-feature-toggle]").forEach(button=>{
     button.onclick=async ()=>{
       const featureId=button.dataset.featureToggle;
@@ -8773,17 +8790,6 @@ async function renderSettings(){
         body:JSON.stringify({enabled})
       });
       await renderSettings();
-    };
-  });
-  document.querySelectorAll("[data-resume-guidance]").forEach(button=>{
-    button.onclick=async ()=>{
-      await fetch(`/api/features/${encodeURIComponent(button.dataset.resumeGuidance)}/guidance`,{
-        method:"PUT",
-        headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({skipped:false})
-      });
-      currentPage="overview";
-      await loadOverview();
     };
   });
   const rendererSelect=document.getElementById("settingsOverviewRenderer");
@@ -8850,7 +8856,7 @@ function settingsIntegrationsHtml(providers){
           </div>
           <div class="settings-integration-actions">
             ${overviewBadge(status.status)}
-            ${id==="proxmox"?`<button class="action-btn" data-configure-proxmox>Configurar</button>`:""}
+            ${id==="proxmox"?`<button class="action-btn" data-open-system-setup="proxmox">Configurar</button>`:""}
           </div>
         </div>
       `).join("")}
@@ -8884,13 +8890,14 @@ function settingsOverviewHtml(overview){
     </div>`;
 }
 
-function featureState(title,message,detail=""){
+function featureState(title,message,detail="",setupFeature=null){
   return `
     <div class="feature-state">
       <div class="feature-state-kicker">Funcionalitat no disponible</div>
       <h2>${esc(title)}</h2>
       <p>${esc(message)}</p>
       ${detail?`<div class="feature-state-detail">${esc(detail)}</div>`:""}
+      ${setupFeature?`<button class="action-btn feature-setup-cta" data-open-system-setup="${esc(setupFeature)}">Obrir Configuració del sistema →</button>`:""}
     </div>`;
 }
 
@@ -8910,6 +8917,41 @@ async function loadSetupStatus(){
   if(!response.ok)throw new Error("Setup status API");
   setupStatusCache=await response.json();
   return setupStatusCache;
+}
+
+async function loadSystemSetupJourney(){
+  const response=await fetch("/api/setup/journey",{cache:"no-store"});
+  if(!response.ok)throw new Error("Setup journey API");
+  const data=await response.json();
+  onboardingJourneyCache=data.onboarding||null;
+  updateSystemSetupIndicator(onboardingJourneyCache);
+  return onboardingJourneyCache;
+}
+
+function updateSystemSetupIndicator(journey){
+  const button=document.getElementById("settingsButton");
+  if(!button)return;
+  const count=Number(journey?.pending_optional_count||0);
+  button.classList.toggle("has-setup-pending",count>0);
+  button.dataset.pendingSetup=count>0?String(count):"";
+  button.title=count>0
+    ? `Configuració del sistema · ${count} opcionals pendents`
+    : "Configuració del sistema";
+}
+
+async function openSystemSetup(featureId=null){
+  systemSetupFocus=featureId;
+  overviewSettingsTab="system";
+  currentPage="settings";
+  document.querySelectorAll("nav button")
+    .forEach(button=>button.classList.remove("active"));
+  await render();
+}
+
+function bindSystemSetupLinks(){
+  document.querySelectorAll("[data-open-system-setup]").forEach(button=>{
+    button.onclick=()=>openSystemSetup(button.dataset.openSystemSetup||null);
+  });
 }
 
 function setupReasonText(reason){
@@ -9105,10 +9147,10 @@ async function saveOnboardingProxmox(){
     }
 
     onboardingActive=false;
-    showProxmoxConfiguration=false;
     onboardingValidatedNonce=null;
     onboardingValidationResult=null;
     setupStatusCache=await loadSetupStatus();
+    systemSetupFocus=null;
     currentPage="overview";
     await render();
   }catch(error){
@@ -9152,7 +9194,7 @@ async function bootstrapOnboardingProxmox(){
       return;
     }
     setupStatusCache=await loadSetupStatus();
-    showProxmoxConfiguration=false;
+    systemSetupFocus=null;
     currentPage="overview";
     await render();
   }catch(error){
@@ -9223,16 +9265,16 @@ pveum aclmod / -token 'controlcenter@pve!pcc-token' -role PCCOperator</pre>
     <div id="setupFeedback" class="setup-feedback">Cap secret d'administració es conservarà.</div>`;
 }
 
-function overviewOnboardingHtml(journey){
-  if(!journey || (journey.status==="complete" && !showProxmoxConfiguration))return "";
-  const setupRequired=journey.setup?.setup_required || showProxmoxConfiguration;
+function systemSetupHtml(journey,{embedded=false,focus=null}={}){
+  if(!journey)return "";
+  const setupRequired=journey.setup?.setup_required || focus==="proxmox";
   return `
-    <section class="overview-guidance ${journey.prominent?"prominent":"compact"}">
+    <section class="overview-guidance ${journey.prominent?"prominent":"compact"} ${embedded?"embedded":"system-setup-view"}">
       <div class="overview-guidance-head">
         <div>
           <div class="setup-kicker">Configuració del sistema</div>
-          <h2>${showProxmoxConfiguration?"Configuració de Proxmox":journey.prominent?"Posa en marxa Proxmox Control Center":"Capacitats opcionals"}</h2>
-          <p>${showProxmoxConfiguration?"Valida o substitueix la identitat dedicada que utilitza PCC.":journey.prominent?"Connecta la infraestructura principal; després podràs preparar les capacitats opcionals.":"El nucli ja funciona. Pots completar aquestes capacitats ara o més endavant."}</p>
+          <h2>${focus==="proxmox" && !journey.prominent?"Configuració de Proxmox":journey.prominent?"Posa en marxa Proxmox Control Center":"Estat i capacitats del sistema"}</h2>
+          <p>${focus==="proxmox" && !journey.prominent?"Valida o substitueix la identitat dedicada que utilitza PCC.":journey.prominent?"Connecta la infraestructura principal; després podràs preparar les capacitats opcionals.":"El nucli ja funciona. Configura, posposa o reprèn les capacitats opcionals des d'aquí."}</p>
         </div>
         <span class="overview-progress-state">${journey.prominent?"Setup en curs":"Nucli preparat"}</span>
       </div>
@@ -9241,27 +9283,37 @@ function overviewOnboardingHtml(journey){
           <div class="overview-journey-item ${esc(item.state)}">
             <span class="journey-state-dot"></span>
             <div><strong>${esc(item.label)}</strong><span>${esc(item.summary)}</span></div>
-            <em>${item.optional?"Opcional":"Necessari"}</em>
+            <em>${item.guidance_skipped?"Ara no":item.optional?"Opcional":"Necessari"}</em>
             <div class="journey-actions">
-              ${item.action==="managed_app_host"?managedAppHostSetupAction():""}
+              ${item.id==="proxmox" && !journey.setup?.setup_required
+                ? `<button class="mini-btn" data-focus-system-setup="proxmox">Configurar</button>`
+                : ""}
+              ${item.action==="managed_app_host"?managedAppHostSetupAction({inSetup:true}):""}
+              ${item.action && item.action!=="managed_app_host" && item.id!=="proxmox" && item.state!=="ready"
+                ? `<button class="action-btn" disabled>Configurar <small>Pendent</small></button>`
+                : ""}
               ${item.optional && item.state==="setup_required" && !item.guidance_skipped
                 ? `<button class="mini-btn" data-skip-guidance="${esc(item.id)}">Ara no</button>`
+                : ""}
+              ${item.optional && item.guidance_skipped
+                ? `<button class="mini-btn" data-resume-guidance="${esc(item.id)}">Reprendre</button>`
                 : ""}
             </div>
           </div>`).join("")}
       </div>
       ${setupRequired?`<div class="overview-proxmox-setup">${proxmoxSetupPanelHtml()}</div>`:""}
+      ${focus==="apps"?managedAppHostSetupHtml({inSetup:true}):""}
     </section>`;
 }
 
-function managedAppHostSetupAction(){
-  return `<button class="action-btn managed-host-cta" disabled
+function managedAppHostSetupAction({inSetup=false}={}){
+  return `<button class="action-btn managed-host-cta" ${inSetup?"disabled":'data-open-system-setup="apps"'}
                   title="El flux de preparació arribarà en la fase següent">
             Preparar Apps → <small>Pendent</small>
           </button>`;
 }
 
-function managedAppHostSetupHtml(){
+function managedAppHostSetupHtml({inSetup=false}={}){
   return `<section class="managed-host-state">
     <div>
       <div class="setup-kicker">Managed App Host</div>
@@ -9272,15 +9324,15 @@ function managedAppHostSetupHtml(){
         Els hosts limited, readonly o protegits mai seran candidats de placement.
       </p>
     </div>
-    ${managedAppHostSetupAction()}
+    ${managedAppHostSetupAction({inSetup})}
   </section>`;
 }
 
-function bindOverviewOnboarding(){
+function bindSystemSetupInteractions(rerender){
   document.querySelectorAll("[data-setup-mode]").forEach(button=>{
     button.onclick=()=>{
       onboardingMode=button.dataset.setupMode;
-      renderOverview();
+      rerender();
     };
   });
   document.getElementById("setupTokenId")?.addEventListener("input",()=>{
@@ -9299,6 +9351,12 @@ function bindOverviewOnboarding(){
   if(save)save.onclick=saveOnboardingProxmox;
   const automatic=document.getElementById("setupAutomaticSubmit");
   if(automatic)automatic.onclick=bootstrapOnboardingProxmox;
+  document.querySelectorAll("[data-focus-system-setup]").forEach(button=>{
+    button.onclick=()=>{
+      systemSetupFocus=button.dataset.focusSystemSetup;
+      rerender();
+    };
+  });
   document.querySelectorAll("[data-skip-guidance]").forEach(button=>{
     button.onclick=async ()=>{
       await fetch(`/api/features/${encodeURIComponent(button.dataset.skipGuidance)}/guidance`,{
@@ -9306,7 +9364,22 @@ function bindOverviewOnboarding(){
         headers:{"Content-Type":"application/json"},
         body:JSON.stringify({skipped:true})
       });
-      await loadOverview();
+      await loadSystemSetupJourney();
+      rerender();
+    };
+  });
+  document.querySelectorAll("[data-resume-guidance]").forEach(button=>{
+    button.onclick=async ()=>{
+      const featureId=button.dataset.resumeGuidance;
+      await fetch(`/api/features/${encodeURIComponent(featureId)}/guidance`,{
+        method:"PUT",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({skipped:false})
+      });
+      await loadSystemSetupJourney();
+      systemSetupFocus=featureId;
+      overviewSettingsTab="system";
+      rerender();
     };
   });
 }
@@ -9477,8 +9550,10 @@ async function loadDisks(){
     document.getElementById("content").innerHTML=featureState(
       "Discos no disponible",
       statusMessage(storageFeature,"Storage"),
-      "La vista pot utilitzar Proxmox i TrueNAS, però cap d'aquests providers aporta dades d'emmagatzematge ara mateix."
+      "La vista pot utilitzar Proxmox i TrueNAS, però cap d'aquests providers aporta dades d'emmagatzematge ara mateix.",
+      "disks"
     );
+    bindSystemSetupLinks();
     return;
   }
 
@@ -10611,8 +10686,10 @@ async function loadNetwork(){
     document.getElementById("content").innerHTML=featureState(
       "Xarxa no disponible",
       statusMessage(data,"Gestió de xarxa per SSH"),
-      "Aquesta pantalla necessita una connexió SSH explícita al host de xarxa. No és necessària per usar la resta del Control Center."
+      "Aquesta pantalla necessita una connexió SSH explícita al host de xarxa. No és necessària per usar la resta del Control Center.",
+      "network"
     );
+    bindSystemSetupLinks();
     return;
   }
 
@@ -10661,6 +10738,7 @@ async function render(){
 
     onboardingActive=!!setupStatus.setup_required;
     document.body.classList.remove("setup-active");
+    await loadSystemSetupJourney();
     await loadFeatureState();
 
     if(currentPage==="containers"){
@@ -10716,6 +10794,8 @@ document.querySelectorAll("nav button").forEach(button=>{
 document.getElementById("settingsButton")?.addEventListener("click",()=>{
   overviewConfirmDiscardChanges().then(ok=>{
     if(!ok)return;
+  overviewSettingsTab="system";
+  systemSetupFocus=null;
   currentPage="settings";
   document.querySelectorAll("nav button")
     .forEach(x=>x.classList.remove("active"));

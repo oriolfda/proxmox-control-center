@@ -58,6 +58,8 @@ print(json.dumps(overview['onboarding'], sort_keys=True))
         journey = json.loads(result.stdout)
         self.assertEqual(journey["status"], "setup_required")
         self.assertTrue(journey["prominent"])
+        self.assertFalse(journey["core_ready"])
+        self.assertFalse(journey["resource_discovery_ready"])
         items = {item["id"]: item for item in journey["items"]}
         self.assertEqual(items["proxmox"]["state"], "setup_required")
         self.assertTrue(items["containers"]["required"])
@@ -108,6 +110,26 @@ print(json.dumps({{'response': response, 'overview': overview}}, sort_keys=True)
         }
         self.assertEqual(items["containers"]["summary"], "Ready · 8 recursos")
         self.assertFalse(data["overview"]["onboarding"]["prominent"])
+        self.assertTrue(data["overview"]["onboarding"]["core_ready"])
+        self.assertGreater(
+            data["overview"]["onboarding"]["pending_optional_count"],
+            0,
+        )
+
+    def test_system_setup_and_overview_consume_the_same_journey(self):
+        result = self._run_script("""
+import json
+from fastapi.testclient import TestClient
+import app.main as main
+
+with TestClient(main.app) as client:
+    overview = client.get('/api/overview').json()['onboarding']
+    setup = client.get('/api/setup/journey').json()['onboarding']
+print(json.dumps({'overview': overview, 'setup': setup}, sort_keys=True))
+""")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        self.assertEqual(data["overview"], data["setup"])
 
     def test_automatic_bootstrap_never_persists_admin_password(self):
         script = f"""
@@ -171,6 +193,74 @@ print(json.dumps({{
         self.assertIn("function managedAppHostSetupHtml", js)
         self.assertIn("Preparar Apps →", js)
         self.assertNotIn("Sense hosts Docker", js)
+
+    def test_operational_overview_and_settings_share_setup_flows(self):
+        js = (ROOT / "static/js/control-center.js").read_text(encoding="utf-8")
+        css = (ROOT / "static/css/control-center.css").read_text(encoding="utf-8")
+        self.assertIn(
+            'journey?.prominent?systemSetupHtml(journey,{embedded:true}):""',
+            js,
+        )
+        self.assertIn('data-settings-tab="system"', js)
+        self.assertIn("Configuració del sistema", js)
+        self.assertIn('data-open-system-setup="${esc(zone.feature_id)}"', js)
+        self.assertIn('data-open-system-setup="${esc(setupFeature)}"', js)
+        self.assertIn("function openSystemSetup(featureId=null)", js)
+        self.assertIn("pending_optional_count", js)
+        self.assertIn("has-setup-pending", css)
+
+    def test_pending_apps_zone_preserves_geometry_and_connections(self):
+        result = self._run_script("""
+import json
+from fastapi.testclient import TestClient
+import app.main as main
+
+with TestClient(main.app) as client:
+    overview = client.get('/api/overview').json()
+    payload = {
+        'schema_version': overview['schema_version'],
+        'renderer': 'magnetic',
+        'positioning': 'sticky',
+        'canvas_margin': overview['canvas_margin'],
+        'sections': overview['sections'],
+        'zones': [
+            {key: zone[key] for key in zone if key in {
+                'id', 'type', 'feature_id', 'section_id', 'size', 'visible',
+                'config', 'x', 'y', 'w', 'h'
+            }}
+            for zone in overview['zones']
+        ],
+        'connections': overview['connections'],
+    }
+    payload['zones'].append({
+        'id': 'zone-apps', 'type': 'feature', 'feature_id': 'apps',
+        'section_id': 'main', 'size': 'medium', 'visible': True,
+        'config': {}, 'x': 5.5, 'y': 0.75, 'w': 2.25, 'h': 1.25,
+    })
+    payload['connections'].append({
+        'zone_a': 'zone-containers', 'side_a': 'right',
+        'zone_b': 'zone-apps', 'side_b': 'left',
+    })
+    saved = client.put('/api/overview', json=payload).json()
+    reloaded = client.get('/api/overview').json()
+print(json.dumps({'saved': saved, 'reloaded': reloaded}, sort_keys=True))
+""")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        self.assertTrue(data["saved"]["ok"])
+        overview = data["reloaded"]
+        apps = next(zone for zone in overview["zones"] if zone["id"] == "zone-apps")
+        self.assertEqual(
+            (apps["x"], apps["y"], apps["w"], apps["h"]),
+            (5.5, 0.75, 2.25, 1.25),
+        )
+        self.assertTrue(any(
+            connection["zone_b"] == "zone-apps"
+            for connection in overview["connections"]
+        ))
+        self.assertEqual(apps["feature"]["technical_state"], "not_configured")
+        self.assertEqual(overview["renderer"], "magnetic")
+        self.assertEqual(overview["positioning"], "sticky")
 
     def test_skipping_optional_guidance_does_not_disable_feature(self):
         result = self._run_script("""

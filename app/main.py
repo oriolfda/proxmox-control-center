@@ -575,6 +575,10 @@ def onboarding_journey_payload():
     metrics = overview_metrics()
 
     proxmox = providers["proxmox"]
+    resource_discovery_ready = bool(
+        proxmox.get("available")
+        and state.get("pve_last_refresh") is not None
+    )
     if not proxmox.get("configured"):
         proxmox_state = "setup_required"
         proxmox_summary = "Connecta el teu servidor o cluster Proxmox."
@@ -602,15 +606,22 @@ def onboarding_journey_payload():
         if not metadata:
             continue
         feature = features[feature_id]
-        if feature_id == "containers" and feature.get("available"):
+        core_discovery_feature = feature_id in {"containers", "disks"}
+        feature_ready = bool(feature.get("available"))
+        if core_discovery_feature:
+            feature_ready = feature_ready and resource_discovery_ready
+
+        if feature_id == "containers" and feature_ready:
             summary = f"Ready · {metrics['containers']['resources']} recursos"
         elif feature_id == "apps" and feature.get("available"):
             managed = len(
                 site_config_store.SITE_CONFIG.install_placement_hosts("docker")
             )
             summary = f"Ready · {managed} Managed App Host"
-        elif feature.get("available"):
+        elif feature_ready:
             summary = "Disponible"
+        elif core_discovery_feature and proxmox.get("available"):
+            summary = "Esperant el primer descobriment de recursos"
         elif feature.get("status") == "not_configured":
             summary = (
                 "Necessita un Managed App Host"
@@ -624,7 +635,7 @@ def onboarding_journey_payload():
 
         if feature.get("enabled") is False:
             state_name = "disabled"
-        elif feature.get("available"):
+        elif feature_ready:
             state_name = "ready"
         elif feature.get("status") == "not_configured":
             state_name = "setup_required"
@@ -674,6 +685,9 @@ def onboarding_journey_payload():
             else "complete"
         ),
         "prominent": bool(required_pending),
+        "core_ready": not bool(required_pending),
+        "pending_optional_count": len(optional_pending),
+        "resource_discovery_ready": resource_discovery_ready,
         "setup": setup,
         "items": items,
         "next_action": next_item,
@@ -1430,6 +1444,14 @@ async def save_overview_positioning(request: Request):
 @app.get("/api/setup/status")
 async def setup_status():
     return setup_status_payload()
+
+
+@app.get("/api/setup/journey")
+async def setup_journey():
+    return {
+        "ok": True,
+        "onboarding": onboarding_journey_payload(),
+    }
 
 
 @app.get("/api/providers/proxmox/credential")

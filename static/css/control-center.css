@@ -35,6 +35,7 @@ header{
 .system-status{font-size:13px;color:var(--muted)}
 .system-status b{color:var(--green)}
 .header-settings{
+  position:relative;
   margin-left:10px;
   width:30px;
   height:30px;
@@ -43,6 +44,23 @@ header{
   background:#111a2b;
   color:var(--text);
   cursor:pointer;
+}
+.header-settings.has-setup-pending::after{
+  content:attr(data-pending-setup);
+  position:absolute;
+  top:-7px;
+  right:-7px;
+  min-width:16px;
+  height:16px;
+  padding:0 4px;
+  border:2px solid #08101d;
+  border-radius:999px;
+  background:var(--blue);
+  color:#07111f;
+  font-size:9px;
+  font-weight:800;
+  line-height:12px;
+  text-align:center;
 }
 nav{
   height:48px;
@@ -158,6 +176,7 @@ h1{font-size:25px;margin:0 0 4px;letter-spacing:-.4px}
   padding:10px 12px;
   font-size:12px;
 }
+.feature-setup-cta{margin-top:16px}
 
 /* Initial setup */
 .setup-shell{
@@ -360,6 +379,10 @@ h1{font-size:25px;margin:0 0 4px;letter-spacing:-.4px}
 .overview-guidance.compact{
   border-color:var(--line);
   padding:14px 18px;
+}
+.overview-guidance.system-setup-view{
+  max-width:none;
+  margin:0;
 }
 .overview-guidance-head{
   display:flex;
@@ -4910,6 +4933,25 @@ body:has(nav button[data-page="network"].active) .network-controls{
   color:var(--muted);
   text-align:left;
   padding:8px 10px;
+}
+.settings-tabs button:first-child{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+}
+.settings-pending-count{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-width:18px;
+  height:18px;
+  padding:0 5px;
+  border-radius:999px;
+  background:#1d4f78;
+  color:#bfdbfe;
+  font-size:10px;
+  font-weight:750;
 }
 
 .settings-tabs button.active{

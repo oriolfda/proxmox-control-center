@@ -50,16 +50,19 @@ header{
   position:absolute;
   top:-7px;
   right:-7px;
-  min-width:16px;
-  height:16px;
-  padding:0 4px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  width:19px;
+  height:19px;
+  padding:0;
   border:2px solid #08101d;
-  border-radius:999px;
-  background:var(--blue);
-  color:#07111f;
-  font-size:9px;
-  font-weight:800;
-  line-height:12px;
+  border-radius:50%;
+  background:var(--amber);
+  color:var(--bg);
+  font-size:11px;
+  font-weight:900;
+  line-height:1;
   text-align:center;
 }
 nav{

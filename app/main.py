@@ -674,10 +674,13 @@ def onboarding_journey_payload():
     optional_pending = [
         item for item in items
         if item["optional"]
-        and item["state"] == "setup_required"
-        and not item.get("guidance_skipped")
+        and item["state"] in {"setup_required", "attention"}
     ]
-    next_item = (required_pending or optional_pending or [None])[0]
+    optional_next = [
+        item for item in optional_pending
+        if not item.get("guidance_skipped")
+    ]
+    next_item = (required_pending or optional_next or [None])[0]
     return {
         "status": (
             "setup_required" if required_pending

@@ -66,6 +66,7 @@ print(json.dumps(overview['onboarding'], sort_keys=True))
         self.assertTrue(items["apps"]["optional"])
         self.assertEqual(items["apps"]["action"], "managed_app_host")
         self.assertFalse(items["apps"]["action_available"])
+        self.assertEqual(journey["pending_optional_count"], 3)
 
     def test_manual_full_token_identity_is_split_and_refreshes_resources(self):
         script = f"""
@@ -111,10 +112,70 @@ print(json.dumps({{'response': response, 'overview': overview}}, sort_keys=True)
         self.assertEqual(items["containers"]["summary"], "Ready · 8 recursos")
         self.assertFalse(data["overview"]["onboarding"]["prominent"])
         self.assertTrue(data["overview"]["onboarding"]["core_ready"])
-        self.assertGreater(
+        self.assertEqual(
             data["overview"]["onboarding"]["pending_optional_count"],
-            0,
+            3,
         )
+
+    def test_configured_optional_feature_stops_counting_as_pending(self):
+        result = self._run_script("""
+import json
+import app.main as main
+
+features = main.feature_statuses()
+features['apps'] = {
+    **features['apps'],
+    'configured': True,
+    'available': True,
+    'status': 'available',
+    'technical_state': 'available',
+}
+main.feature_statuses = lambda: features
+journey = main.onboarding_journey_payload()
+print(json.dumps(journey, sort_keys=True))
+""")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        journey = json.loads(result.stdout)
+        self.assertEqual(journey["pending_optional_count"], 2)
+        apps = next(item for item in journey["items"] if item["id"] == "apps")
+        self.assertEqual(apps["state"], "ready")
+
+    def test_pending_count_uses_declarative_optional_metadata(self):
+        result = self._run_script("""
+import json
+import app.main as main
+
+features = main.feature_statuses()
+main.FEATURE_DEFINITIONS['future-capability'] = {
+    'label': 'Future capability',
+    'optional': True,
+    'dependencies': ('future-provider',),
+    'polling': False,
+    'onboarding': {'priority': 60, 'core': False, 'action': 'future-setup'},
+}
+features['future-capability'] = {
+    'id': 'future-capability', 'label': 'Future capability',
+    'enabled': True, 'optional': True, 'configured': False,
+    'available': False, 'status': 'not_configured',
+    'technical_state': 'not_configured', 'guidance_skipped': False,
+}
+main.feature_statuses = lambda: features
+journey = main.onboarding_journey_payload()
+expected = sum(
+    1 for item in journey['items']
+    if item['optional'] and item['state'] in {'setup_required', 'attention'}
+)
+print(json.dumps({
+    'count': journey['pending_optional_count'],
+    'expected': expected,
+    'future': next(item for item in journey['items'] if item['id'] == 'future-capability'),
+}, sort_keys=True))
+""")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        self.assertEqual(data["count"], data["expected"])
+        self.assertEqual(data["count"], 4)
+        self.assertEqual(data["future"]["state"], "setup_required")
 
     def test_system_setup_and_overview_consume_the_same_journey(self):
         result = self._run_script("""
@@ -193,6 +254,14 @@ print(json.dumps({{
         self.assertIn("function managedAppHostSetupHtml", js)
         self.assertIn("Preparar Apps →", js)
         self.assertNotIn("Sense hosts Docker", js)
+
+        apps_view = js.split("async function loadApps(){", 1)[1].split(
+            'let proxySearch="";', 1
+        )[0]
+        self.assertIn("featureState(", apps_view)
+        self.assertIn("Apps necessita un Managed App Host.", apps_view)
+        self.assertIn('"apps",\n      "Preparar Apps →"', apps_view)
+        self.assertNotIn("managedAppHostSetupHtml", apps_view)
 
     def test_operational_overview_and_settings_share_setup_flows(self):
         js = (ROOT / "static/js/control-center.js").read_text(encoding="utf-8")
@@ -274,10 +343,12 @@ with TestClient(main.app) as client:
         root=main.feature_config_store.FEATURE_CONFIG_LOAD_RESULT.path.rsplit('/', 1)[0],
         create=False,
     ).config
+    journey = client.get('/api/setup/journey').json()['onboarding']
 print(json.dumps({
     'changed': changed['feature'],
     'enabled': reloaded.enabled('apps'),
     'skipped': reloaded.features['apps'].setup_skipped,
+    'journey': journey,
 }, sort_keys=True))
 """)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -286,6 +357,8 @@ print(json.dumps({
         self.assertTrue(data["changed"]["guidance_skipped"])
         self.assertTrue(data["enabled"])
         self.assertTrue(data["skipped"])
+        self.assertEqual(data["journey"]["pending_optional_count"], 3)
+        self.assertEqual(data["journey"]["status"], "setup_required")
 
 
 if __name__ == "__main__":

@@ -6881,8 +6881,26 @@ async function loadApps(){
   await ensureDiscoverCatalog();
 
   const data=await fetchAppsData();
+  const appsFeature=data.features?.apps||data.providers?.docker;
 
   window.appUpdateAssessments=window.appUpdateAssessments||{};
+
+  if(!appsFeature?.available){
+    setHead(
+      "Apps",
+      "Aplicacions gestionades per Proxmox Control Center",
+      [overviewStatusLabel(appsFeature?.technical_state||appsFeature?.status)]
+    );
+    document.getElementById("content").innerHTML=featureState(
+      "Apps no està disponible",
+      "Apps necessita un Managed App Host.",
+      "PCC prepararà explícitament Docker, Compose, accés restringit, permisos i emmagatzematge. No convertirà automàticament cap CT o VM descoberta; els hosts limited, readonly o protegits mai seran candidats.",
+      "apps",
+      "Preparar Apps →"
+    );
+    bindSystemSetupLinks();
+    return;
+  }
 
   const healthSummary=data.apps.reduce((acc,app)=>{
     const status=getAppHealth(app).status;
@@ -6937,8 +6955,6 @@ async function loadApps(){
 
           <div id="hostHealth" class="host-health"></div>
         </div>
-
-        ${Object.values(data.hosts).length ? "" : managedAppHostSetupHtml()}
 
         <div class="apps-layout">
           <div class="table-wrap">
@@ -8890,14 +8906,20 @@ function settingsOverviewHtml(overview){
     </div>`;
 }
 
-function featureState(title,message,detail="",setupFeature=null){
+function featureState(
+  title,
+  message,
+  detail="",
+  setupFeature=null,
+  setupLabel="Obrir Configuració del sistema →"
+){
   return `
     <div class="feature-state">
       <div class="feature-state-kicker">Funcionalitat no disponible</div>
       <h2>${esc(title)}</h2>
       <p>${esc(message)}</p>
       ${detail?`<div class="feature-state-detail">${esc(detail)}</div>`:""}
-      ${setupFeature?`<button class="action-btn feature-setup-cta" data-open-system-setup="${esc(setupFeature)}">Obrir Configuració del sistema →</button>`:""}
+      ${setupFeature?`<button class="action-btn feature-setup-cta" data-open-system-setup="${esc(setupFeature)}">${esc(setupLabel)}</button>`:""}
     </div>`;
 }
 

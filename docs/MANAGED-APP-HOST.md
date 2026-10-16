@@ -11,8 +11,8 @@ Docker Compose applications safely.
 - Preflight must detect Docker, Compose, SSH, storage, wrappers, permissions
   and required LXC features.
 - The administrator must see proposed host-level changes before applying them.
-- Three preparation paths must be documentable: automatic, assisted and
-  manual/AI.
+- Four outcomes must be explicit and ordered: automatic, deterministic
+  copy/paste assistance, manual UI guidance and incompatible.
 
 ## Current Baseline
 
@@ -63,6 +63,27 @@ Assisted preparation produces exact steps, checks and commands for the
 administrator to run, then verifies the result. The product guides the work but
 does not directly perform every privileged change.
 
+Assistance follows a strict preference order:
+
+1. automatic execution when PCC has the required provider permission/channel;
+2. an exact copy/paste command when PCC knows the deterministic safe change;
+3. UI/manual instructions only when the change cannot be expressed safely as
+   a command;
+4. incompatible only when no safe supported path exists.
+
+The UI must distinguish instructions generated, action claimed by the user and
+result verified by PCC. A successful-looking state is never shown before a
+real provider or guest verification. Every state exposes one `next_action`;
+completed action areas are replaced rather than accumulated vertically.
+
+Actions whose actor is the administrator and whose tone requires attention
+are rendered inside the same amber action area as their explanation and exact
+instructions. The global workspace footer remains navigation/status chrome and
+must not compete with that current action. Copy controls use the secure-context
+Clipboard API when available and an in-page selection fallback on HTTP; copy
+success and failure are reported inline without browser dialogs or command
+logging.
+
 ### manual/AI
 
 Manual/AI preparation documents the required end state and lets an
@@ -72,14 +93,83 @@ passes.
 
 ## Preflight Outcomes
 
-Preflight should return a human-readable result with categories:
+Preflight returns a human-readable result with remediation categories:
 
-- ready: host already satisfies requirements;
-- missing capability: technical prerequisite missing;
-- missing permission: capability exists but policy/credentials/wrappers do not
-  authorize Control Center;
-- unsafe: detected state would make preparation risky;
-- unsupported: provider cannot prepare this host automatically.
+- `automatic`: PCC can apply the missing prerequisite safely after the exact
+  plan is confirmed;
+- `manual`: PCC cannot apply it with the available provider boundary or
+  permission, so the UI gives exact instructions and a recheck action;
+- `blocker`: a genuine incompatibility or unsafe state prevents preparation;
+- ready: the prerequisite already passes.
+
+An absent prerequisite is not automatically a blocker.
+
+Checks also expose `depends_on` and `blocked_by`. When guest inspection depends
+on a missing administrative channel, architecture, OS, Docker, Compose,
+lifecycle, storage, permissions and free-space checks are `deferred`; they are
+not independent warnings. `next_action` identifies the single user decision
+that advances the workflow. The default UI summarizes passed, deferred,
+preparable and genuinely incompatible checks, while preserving every
+individual result under progressive technical disclosure.
+
+## Local Proxmox LXC
+
+PCC can automatically merge required LXC features through the Proxmox API when
+the token has `VM.Config.Options`. It uses the configuration digest, preserves
+unrelated flags and discloses any required reboot in the confirmed plan.
+
+When PCC can inspect the LXC configuration but lacks `VM.Config.Options`, the
+same merge is rendered as a copy/paste assisted action for the Proxmox node
+shell. The command reads the current `features` value at execution time,
+replaces or appends only `nesting=1` and (for unprivileged containers)
+`keyctl=1`, preserves every unrelated feature, writes the merged value and
+verifies it. `Options → Features` remains a secondary manual alternative.
+PCC then re-reads Proxmox; if a running container must restart, restart becomes
+the sole next action and is independently verified before guest inspection
+continues.
+
+Restart verification is automatic: the wizard polls Proxmox until the restart
+transition completes, then waits for the restricted guest channel and resumes
+preflight. A retry control is only presented after a real timeout or error, and
+the backend keeps restart requests idempotent.
+
+The Proxmox REST API has no LXC guest-exec endpoint. A virgin LXC therefore
+uses an assisted bridge when no remote channel exists: PCC generates a
+short-lived key and a transparent command for the administrator to paste in
+the Proxmox node shell. That command establishes a temporary bootstrap
+identity; PCC replaces it with its restricted permanent identity and removes
+the temporary key, sudoers entry, user, group and home through the permanent
+restricted identity after preparation succeeds. Cleanup is idempotent and does
+not remove the permanent `controlcenter` identity. This is a manual category because the administrator must
+cross the unavailable API boundary, not a blocker.
+
+## Wizard Presentation
+
+The macro flow is Host → Preflight → Plan → Preparation → Validation. The full
+candidate grid belongs only to Host; later steps show a compact selected-host
+summary and only allow changing host while no operation is active. Preflight
+also exposes a small state-derived micro flow (access, provider requirements,
+inspection) so consecutive assisted actions visibly advance without turning
+the body into a history log.
+
+Once preparation starts, its persisted session is the primary screen. The
+phase tracker (authorization, provider/LXC, restricted access, runtime,
+storage, validation and registration) reflects the real session states and is
+polled until completion. The confirmed plan and rollback details remain
+available under progressive disclosure.
+
+Installed Apps is intentionally derived only from authorized Managed App
+Hosts. Discovering an unmanaged Docker endpoint does not make its containers
+part of Installed Apps; an empty newly prepared host therefore correctly
+reports zero installed apps.
+
+## QEMU VM
+
+QEMU Guest Agent offers an exec API only when the agent is installed, enabled
+and the token has `VM.GuestAgent.Unrestricted`. The default PCC role does not
+include that privilege. VM bootstrap is therefore provider-capability driven
+and may require an existing temporary administrative channel. PCC does not
+apply the LXC `pct exec` procedure to VMs.
 
 Exact API response shape is future implementation work.
 
@@ -97,19 +187,24 @@ A host is eligible for managed placement only when:
 `limited` and `readonly` hosts are not eligible for installing new apps. This
 restriction applies to both smart placement and Advanced placement.
 
-## Future Work
+## Implemented Scope
 
-- Define preflight checks for Proxmox LXC hosts.
-- Define wrapper installation and verification contract.
-- Define storage root validation.
-- Define automatic and assisted preparation UX.
-- Decide how prepared-host state is persisted.
-- Add tests that app install never performs hidden host preparation.
+The first implementation now includes:
 
-## Open Questions
+- Proxmox LXC candidate classification and read-only preflight;
+- explicit automatic, assisted and blocker outcomes with one next action;
+- deterministic LXC feature merge, verification, restart handling and guarded
+  rollback;
+- assisted bootstrap for a virgin LXC and a permanent restricted SSH identity;
+- versioned product wrapper assets, sudo policy and storage-root validation;
+- persisted preparation sessions with live progress and postflight validation;
+- atomic Managed App Host registration only after successful revalidation;
+- backend enforcement that app placement accepts only prepared managed hosts;
+- regression coverage proving that app install does not perform hidden host
+  preparation.
 
-- Whether first implementation supports automatic preparation or starts with
-  assisted/manual verification.
-- How to express LXC feature changes in a provider-neutral plan.
-- Whether wrapper binaries are product artifacts, generated scripts or
-  externally installed packages.
+## Remaining Scope
+
+- Define the exact QEMU guest-channel response shape and assisted flow.
+- Extend the provider-neutral preparation model when additional hypervisors or
+  non-Debian guest families are supported.

@@ -50,11 +50,21 @@ SSH access to a Proxmox host, where needed, is a separate capability and must
 be controlled by site policy. The long-term product should prefer API access
 where the API is sufficient.
 
+The dedicated PCC role includes `VM.Config.Options` so an explicitly confirmed
+Managed App Host plan can enable the minimal LXC features required by Docker.
+It does not include `VM.GuestAgent.Unrestricted`. Feature updates use the PVE
+configuration digest and preserve unrelated values.
+
 ### Docker Hosts
 
 Docker host access may use SSH keys and restricted wrappers. Wrappers limit the
 operations that Control Center can perform and are the preferred boundary for
 privileged host actions.
+
+When a fresh LXC has no remote channel, assisted bootstrap uses a generated
+ephemeral key kept only in process memory. The public half appears in an exact
+administrator-reviewed `pct exec` command. The temporary account is removed
+after the permanent restricted PCC identity validates successfully.
 
 ### TrueNAS
 

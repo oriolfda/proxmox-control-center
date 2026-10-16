@@ -1,0 +1,707 @@
+import hashlib
+import json
+import re
+import time
+
+from app.site_config import (
+    HostPolicy,
+    POLICY_LIMITED,
+    POLICY_MANAGED,
+    POLICY_READONLY,
+    SiteHost,
+)
+
+
+MANAGED_APP_HOST_SCHEMA_VERSION = 1
+DEFAULT_STORAGE_ROOT = "/srv/pcc/apps"
+SUPPORTED_RESOURCE_TYPES = frozenset({"lxc", "qemu"})
+SUPPORTED_ARCHITECTURES = frozenset({"amd64", "x86_64", "arm64", "aarch64"})
+SUPPORTED_GUEST_SYSTEMS = frozenset({"debian", "ubuntu"})
+MIN_FREE_BYTES = 10 * 1024 ** 3
+RESOLUTION_AUTOMATIC = "automatic"
+RESOLUTION_MANUAL = "manual"
+RESOLUTION_BLOCKER = "blocker"
+RESOLUTION_READY = "ready"
+
+
+class ManagedAppHostError(RuntimeError):
+    pass
+
+
+class HostPolicyDeniedError(ManagedAppHostError):
+    pass
+
+
+class PreparationBlockedError(ManagedAppHostError):
+    pass
+
+
+class ConfirmationRequiredError(ManagedAppHostError):
+    pass
+
+
+def resource_identity(resource):
+    node = str(resource.get("node") or "").strip()
+    resource_type = str(resource.get("type") or "").strip().lower()
+    vmid = int(resource.get("vmid"))
+    if not node or resource_type not in SUPPORTED_RESOURCE_TYPES:
+        raise ValueError("Invalid Proxmox resource identity.")
+    return f"proxmox:{node}:{resource_type}:{vmid}"
+
+
+def _resource_document(resource):
+    return {
+        "provider": "proxmox",
+        "node": str(resource.get("node") or "").strip(),
+        "type": str(resource.get("type") or "").strip().lower(),
+        "vmid": int(resource.get("vmid")),
+    }
+
+
+def _configured_host(resource, site_config):
+    identity = resource_identity(resource)
+    resource_name = str(resource.get("name") or f"{resource.get('type')} {resource.get('vmid')}")
+    exact = next((host for host in site_config.hosts if host.id == identity), None)
+    if exact:
+        return exact
+
+    # Backward-compatible hosts may not have the stable resource document yet.
+    matches = [
+        host for host in site_config.hosts
+        if host.vmid == int(resource.get("vmid"))
+        and host.host_type == str(resource.get("type") or "").lower()
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+
+def _effective_policy(resource, site_config, host=None):
+    if host:
+        return host.policy
+    configured = site_config.resource_policy(resource_identity(resource))
+    if configured:
+        return configured
+    tags = {
+        value.strip().lower()
+        for value in re.split(r"[;,]", str(resource.get("tags") or ""))
+        if value.strip()
+    }
+    if "pcc-protected" in tags:
+        return HostPolicy(POLICY_READONLY, reason="Protegit per tag Proxmox pcc-protected")
+    if "pcc-readonly" in tags:
+        return HostPolicy(POLICY_READONLY)
+    if "pcc-limited" in tags:
+        return HostPolicy(POLICY_LIMITED)
+    return None
+
+
+def _policy_class(host, policy):
+    if policy is None:
+        return "candidate"
+    if policy.mode == POLICY_LIMITED:
+        return "limited"
+    if policy.mode == POLICY_READONLY:
+        return "protected" if policy.reason else "readonly"
+    if host and host.install_placement_allowed:
+        return "managed"
+    return "candidate"
+
+
+def build_candidates(resources, site_config):
+    candidates = []
+    for resource in resources or []:
+        try:
+            identity = resource_identity(resource)
+        except (TypeError, ValueError):
+            continue
+
+        host = _configured_host(resource, site_config)
+        policy = _effective_policy(resource, site_config, host)
+        classification = _policy_class(host, policy)
+        reasons = []
+        selectable = True
+
+        if resource.get("status") != "running":
+            classification = "incompatible"
+            selectable = False
+            reasons.append("El recurs ha d'estar en execució.")
+        elif classification in {"limited", "readonly", "protected"}:
+            selectable = False
+            reasons.append(
+                policy.reason
+                or f"La policy {policy.mode} no permet preparar ni usar placement."
+            )
+        elif classification == "managed":
+            selectable = False
+            reasons.append("Ja és un Managed App Host validat.")
+
+        score = 0
+        if selectable:
+            tags = {
+                value.strip().lower()
+                for value in re.split(r"[;,]", str(resource.get("tags") or ""))
+                if value.strip()
+            }
+            if "pcc-app-host-candidate" in tags:
+                score += 100
+            score += 20 if resource.get("type") == "lxc" else 10
+            score += 10 if int(resource.get("maxmem") or 0) >= 4 * 1024 ** 3 else 0
+            score += 5 if int(resource.get("maxdisk") or 0) >= 20 * 1024 ** 3 else 0
+
+        candidates.append({
+            "id": identity,
+            "resource": _resource_document(resource),
+            "name": resource.get("name") or f"{resource.get('type')} {resource.get('vmid')}",
+            "status": resource.get("status"),
+            "classification": classification,
+            "selectable": selectable,
+            "recommended_score": score,
+            "reasons": reasons,
+            "policy": policy.to_dict() if policy else None,
+        })
+
+    eligible = [item for item in candidates if item["selectable"]]
+    eligible.sort(key=lambda item: (-item["recommended_score"], item["id"]))
+    recommended = (
+        eligible[0]["id"]
+        if eligible and eligible[0]["recommended_score"] >= 100
+        else None
+    )
+    for item in candidates:
+        item["recommended"] = item["id"] == recommended
+    return candidates
+
+
+def _check(
+    check_id,
+    label,
+    status,
+    detail,
+    scope="guest",
+    preparable=False,
+    *,
+    resolution=None,
+    technical_detail=None,
+    instructions=None,
+    action=None,
+    assisted_action=None,
+    depends_on=None,
+    blocked_by=None,
+):
+    if resolution is None:
+        resolution = (
+            RESOLUTION_READY if status == "ok"
+            else RESOLUTION_BLOCKER if status == "blocker"
+            else RESOLUTION_AUTOMATIC if preparable
+            else None
+        )
+    return {
+        "id": check_id,
+        "label": label,
+        "status": status,
+        "detail": detail,
+        "scope": scope,
+        "preparable": bool(preparable),
+        "resolution": resolution,
+        "technical_detail": technical_detail,
+        "instructions": list(instructions or []),
+        "action": dict(action or {}),
+        "assisted_action": dict(assisted_action or {}),
+        "depends_on": list(depends_on or []),
+        "blocked_by": list(blocked_by or []),
+    }
+
+
+def _feature_map(value):
+    features = {}
+    for item in str(value or "").split(","):
+        key, separator, raw = item.strip().partition("=")
+        if key:
+            features[key] = raw if separator else "1"
+    return features
+
+
+def merged_lxc_features(value, *, unprivileged=False):
+    features = _feature_map(value)
+    features["nesting"] = "1"
+    if unprivileged:
+        features["keyctl"] = "1"
+    return ",".join(f"{key}={features[key]}" for key in sorted(features))
+
+
+def lxc_features_assisted_command(resource, *, require_keyctl=False):
+    vmid = int(resource.get("vmid"))
+    required = ["nesting"] + (["keyctl"] if require_keyctl else [])
+    merge_lines = "\n".join(f"merge_feature {name}" for name in required)
+    verify_lines = "\n".join(
+        f"printf ',%s,' \"$updated\" | grep -q ',{name}=1,'"
+        for name in required
+    )
+    return f"""set -eu
+vmid={vmid}
+current=\"$(pct config \"$vmid\" | sed -n 's/^features:[[:space:]]*//p')\"
+merge_feature() {{
+  name=\"$1\"
+  if printf ',%s,' \"$current\" | grep -Eq \",${{name}}(=[^,]*)?,\"; then
+    current=\"$(printf '%s\\n' \"$current\" | sed -E \"s/(^|,)${{name}}(=[^,]*)?/\\1${{name}}=1/\")\"
+  elif [ -n \"$current\" ]; then
+    current=\"$current,${{name}}=1\"
+  else
+    current=\"${{name}}=1\"
+  fi
+}}
+{merge_lines}
+pct set \"$vmid\" -features \"$current\"
+updated=\"$(pct config \"$vmid\" | sed -n 's/^features:[[:space:]]*//p')\"
+{verify_lines}
+printf 'Features LXC verificades: %s\\n' \"$updated\""""
+
+
+def build_preflight(
+    resource,
+    site_config,
+    *,
+    guest=None,
+    pve_config=None,
+    provider_capabilities=None,
+):
+    guest = dict(guest or {})
+    pve_config = dict(pve_config or {})
+    provider_capabilities = dict(provider_capabilities or {})
+    identity = resource_identity(resource)
+    resource_name = str(
+        resource.get("name")
+        or f"{resource.get('type')} {resource.get('vmid')}"
+    )
+    host = _configured_host(resource, site_config)
+    policy = _effective_policy(resource, site_config, host)
+
+    if policy and policy.mode != POLICY_MANAGED:
+        raise HostPolicyDeniedError(
+            policy.reason
+            or f"Host policy {policy.mode} forbids preparation."
+        )
+
+    checks = []
+    running = resource.get("status") == "running"
+    checks.append(_check(
+        "resource_state", "Recurs accessible i en execució",
+        "ok" if running else "blocker",
+        "Proxmox informa que el recurs està running."
+        if running else "El recurs no està en execució.",
+        scope="proxmox",
+    ))
+
+    resource_type = str(resource.get("type") or "").lower()
+    checks.append(_check(
+        "resource_type", "Tipus de recurs",
+        "ok" if resource_type in SUPPORTED_RESOURCE_TYPES else "blocker",
+        "LXC" if resource_type == "lxc" else "VM" if resource_type == "qemu" else "Tipus no suportat",
+        scope="proxmox",
+    ))
+
+    if resource_type == "lxc":
+        features = str(pve_config.get("features") or "")
+        feature_values = _feature_map(features)
+        unprivileged = str(pve_config.get("unprivileged") or "0") in {"1", "true", "True"}
+        missing = ["nesting"] if feature_values.get("nesting") != "1" else []
+        if unprivileged and feature_values.get("keyctl") != "1":
+            missing.append("keyctl")
+        can_configure = bool(
+            provider_capabilities.get("configure_lxc_features")
+            and (not running or provider_capabilities.get("power_management"))
+        )
+        ready = not missing
+        human_missing = " i ".join(missing)
+        after = merged_lxc_features(features, unprivileged=unprivileged)
+        checks.append(_check(
+            "lxc_features", "Contenidor preparat per executar aplicacions",
+            "ok" if ready else "needs_prepare",
+            "Les capacitats LXC necessàries ja estan disponibles."
+            if ready else
+            "PCC pot preparar aquestes capacitats de manera segura des del pla."
+            if can_configure else
+            "La identitat Proxmox actual no pot canviar aquesta opció; segueix el pas assistit i torna a comprovar.",
+            scope="proxmox",
+            preparable=not ready and can_configure,
+            resolution=(
+                RESOLUTION_READY if ready
+                else RESOLUTION_AUTOMATIC if can_configure
+                else RESOLUTION_MANUAL
+            ),
+            technical_detail=(
+                "LXC Docker requereix nesting=1"
+                + (" i keyctl=1 en contenidors unprivileged" if unprivileged else "")
+                + f". Falta: {human_missing}."
+                + (
+                    " El token PCC pot aplicar-ho amb VM.Config.Options i reiniciar amb VM.PowerMgmt."
+                    if can_configure else
+                    " El token PCC necessita VM.Config.Options i, si el contenidor està running, VM.PowerMgmt."
+                )
+                if missing else
+                "La configuració features compleix els requisits LXC."
+            ),
+            instructions=[] if ready or can_configure else [
+                "A Proxmox, obre el contenidor i activa Nesting a Options → Features.",
+                "Si és un LXC unprivileged, activa també Keyctl.",
+                "Torna a PCC i prem Torna a comprovar.",
+            ],
+            assisted_action={
+                "kind": "copy_paste",
+                "check_id": "lxc_features",
+                "title": f"Acció necessària abans de preparar {resource_name}",
+                "detail": (
+                    "Cal habilitar Nesting"
+                    + (" i Keyctl" if unprivileged else "")
+                    + ". PCC no té actualment VM.Config.Options, però pot preparar l'ordre exacta."
+                ),
+                "node": str(resource.get("node") or ""),
+                "vmid": int(resource.get("vmid")),
+                "command": lxc_features_assisted_command(
+                    resource,
+                    require_keyctl=unprivileged,
+                ),
+                "restart_required": bool(running),
+                "can_restart": bool(provider_capabilities.get("power_management")),
+                "manual_alternative": [
+                    "A Proxmox, obre el contenidor i activa Nesting a Options → Features.",
+                    "Si és un LXC unprivileged, activa també Keyctl.",
+                ],
+            } if not ready and not can_configure else None,
+            action={
+                "type": "proxmox_lxc_features",
+                "before": features,
+                "after": after,
+                "digest": pve_config.get("digest"),
+                "restart_required": bool(running),
+            } if not ready and can_configure else None,
+        ))
+
+    accessible = bool(guest.get("accessible"))
+    checks.append(_check(
+        "restricted_access", "Accés remot restringit PCC",
+        "ok" if guest.get("restricted_access") else "needs_prepare",
+        "L'accés restringit de PCC respon."
+        if guest.get("restricted_access") else
+        "Es crearà l'usuari controlcenter amb clau dedicada i sudo limitat."
+        if accessible else
+        "Cal establir un accés inicial al sistema convidat; després PCC el substituirà pel canal restringit permanent.",
+        preparable=accessible,
+        resolution=(
+            RESOLUTION_READY if guest.get("restricted_access")
+            else RESOLUTION_AUTOMATIC if accessible
+            else RESOLUTION_MANUAL
+        ),
+        technical_detail=(
+            "L'API de Proxmox no ofereix guest-exec per LXC; pct exec només existeix al node."
+            if resource_type == "lxc" and not accessible else
+            "Una VM només es pot automatitzar via QEMU Guest Agent quan està instal·lat, actiu i autoritzat."
+            if resource_type == "qemu" and not accessible else
+            "PCC usarà l'accés administratiu temporal només durant la preparació."
+        ),
+        instructions=(
+            [
+                f"Obre Shell al node Proxmox {resource.get('node')}.",
+                f"Prepara SSH dins del contenidor {resource.get('vmid')} amb la comanda avançada mostrada per PCC.",
+                "Torna a PCC, indica l'adreça del contenidor i completa la inspecció temporal.",
+            ]
+            if resource_type == "lxc" and not accessible else
+            [
+                "Habilita un canal administratiu temporal al guest o configura QEMU Guest Agent amb permisos específics.",
+                "Torna a PCC i completa la inspecció.",
+            ]
+            if not accessible else []
+        ),
+    ))
+
+    architecture = str(guest.get("architecture") or "").lower()
+    checks.append(_check(
+        "architecture", "Arquitectura compatible",
+        "ok" if architecture in SUPPORTED_ARCHITECTURES else "blocker" if accessible else "deferred",
+        architecture or "No s'ha pogut determinar sense accés al guest.",
+        depends_on=["restricted_access"],
+        blocked_by=[] if accessible else ["restricted_access"],
+    ))
+
+    os_id = str(guest.get("os_id") or "").lower()
+    checks.append(_check(
+        "guest_system", "Sistema operatiu suportat",
+        "ok" if os_id in SUPPORTED_GUEST_SYSTEMS else "blocker" if accessible else "deferred",
+        f"{os_id} {guest.get('os_version') or ''}".strip()
+        if os_id else "Pendent d'inspecció del guest.",
+        depends_on=["restricted_access"],
+        blocked_by=[] if accessible else ["restricted_access"],
+    ))
+
+    for check_id, label, key, prepare_detail in (
+        ("docker", "Docker Engine", "docker", "S'instal·larà Docker Engine des dels paquets de la distribució."),
+        ("compose", "Docker Compose v2", "compose_v2", "S'instal·larà el plugin Docker Compose v2."),
+        ("lifecycle_wrapper", "Lifecycle restringit PCC", "lifecycle_wrapper", "S'instal·laran els wrappers PCC i una regla sudo limitada."),
+        ("storage", "Directori d'apps", "storage_ready", f"Es crearà {guest.get('storage_root') or DEFAULT_STORAGE_ROOT} amb permisos restringits."),
+    ):
+        ready = bool(guest.get(key))
+        checks.append(_check(
+            check_id, label,
+            "ok" if ready else "needs_prepare" if accessible else "deferred",
+            "Disponible i validat." if ready else prepare_detail if accessible else "Pendent d'inspecció del guest.",
+            preparable=accessible and not ready,
+            technical_detail=prepare_detail,
+            depends_on=["restricted_access"],
+            blocked_by=[] if accessible else ["restricted_access"],
+        ))
+
+    permissions = bool(guest.get("permissions_ready"))
+    checks.append(_check(
+        "permissions", "Permisos de gestió",
+        "ok" if permissions else "needs_prepare" if accessible else "deferred",
+        "Els permisos restringits són correctes."
+        if permissions else "Es limitarà sudo als wrappers PCC; no es concedirà accés root general."
+        if accessible else "Pendent d'inspecció del guest.",
+        preparable=accessible and not permissions,
+        technical_detail="PCC valida sudoers i limita les ordres als wrappers de lifecycle i storage gestionats.",
+        depends_on=["restricted_access"],
+        blocked_by=[] if accessible else ["restricted_access"],
+    ))
+
+    free_bytes = guest.get("free_bytes")
+    storage_ok = isinstance(free_bytes, int) and free_bytes >= MIN_FREE_BYTES
+    checks.append(_check(
+        "free_space", "Espai disponible",
+        "ok" if storage_ok else "blocker" if isinstance(free_bytes, int) else "deferred",
+        f"{free_bytes // 1024 ** 3} GiB lliures."
+        if isinstance(free_bytes, int) else "Pendent d'inspecció del guest.",
+        technical_detail=f"PCC exigeix almenys {MIN_FREE_BYTES // 1024 ** 3} GiB lliures al directori gestionat.",
+        depends_on=["restricted_access"],
+        blocked_by=[] if accessible else ["restricted_access"],
+    ))
+
+    blockers = [item for item in checks if item["resolution"] == RESOLUTION_BLOCKER]
+    needs_prepare = [item for item in checks if item["status"] == "needs_prepare"]
+    automatic = [item for item in checks if item["resolution"] == RESOLUTION_AUTOMATIC]
+    manual = [item for item in checks if item["resolution"] == RESOLUTION_MANUAL]
+    deferred = [item for item in checks if item["status"] == "deferred"]
+    ready = not blockers and not needs_prepare and accessible
+    access_check = next(item for item in checks if item["id"] == "restricted_access")
+    assisted_manual = next(
+        (item for item in manual if item.get("assisted_action")),
+        None,
+    )
+    ui_manual = next(
+        (
+            item for item in manual
+            if item["id"] != "restricted_access" and not item.get("assisted_action")
+        ),
+        None,
+    )
+    if access_check["resolution"] == RESOLUTION_MANUAL:
+        next_action = {
+            "id": "temporary_access",
+            "title": "Cal habilitar un accés temporal",
+            "detail": (
+                "PCC necessita inspeccionar el guest abans de preparar-lo. Per a aquest "
+                "LXC cal executar una única ordre al Shell del node Proxmox."
+            ),
+            "primary_label": "Generar instruccions",
+            "secondary_label": "Ja tinc accés administratiu",
+            "tone": "attention",
+            "actor": "user",
+        }
+    elif assisted_manual:
+        assisted = dict(assisted_manual["assisted_action"])
+        next_action = {
+            "id": "assisted_step",
+            "title": assisted["title"],
+            "detail": assisted["detail"],
+            "primary_label": "Ja he executat l'ordre · Verificar i continuar",
+            "secondary_label": "Copiar ordre",
+            "tone": "attention",
+            "actor": "user",
+            "check_id": assisted_manual["id"],
+            "assisted_action": assisted,
+        }
+    elif ui_manual:
+        next_action = {
+            "id": "manual_step",
+            "title": "Cal completar un pas manual",
+            "detail": ui_manual["detail"],
+            "primary_label": "Tornar a comprovar",
+            "tone": "attention",
+            "actor": "user",
+            "check_id": ui_manual["id"],
+        }
+    elif blockers:
+        next_action = {
+            "id": "resolve_incompatibility",
+            "title": "Cal resoldre una incompatibilitat real",
+            "detail": "PCC no prepararà el host mentre existeixi un requisit incompatible.",
+            "primary_label": "Revisar incompatibilitats",
+            "tone": "danger",
+        }
+    elif needs_prepare:
+        next_action = {
+            "id": "review_plan",
+            "title": "Inspecció completada",
+            "detail": "PCC ja pot resumir els canvis preparables abans de demanar confirmació.",
+            "primary_label": "Revisar pla de preparació →",
+            "tone": "success",
+        }
+    else:
+        next_action = {
+            "id": "complete",
+            "title": "Host preparat i validat",
+            "detail": "Totes les comprovacions necessàries han estat superades.",
+            "primary_label": "Finalitzar",
+            "tone": "success",
+        }
+    return {
+        "schema_version": MANAGED_APP_HOST_SCHEMA_VERSION,
+        "resource_id": identity,
+        "resource": _resource_document(resource),
+        "read_only": True,
+        "status": "ready" if ready else "blocked" if blockers else "needs_prepare",
+        "ready": ready,
+        "checks": checks,
+        "next_action": next_action,
+        "summary": {
+            "ok": sum(item["status"] == "ok" for item in checks),
+            "needs_prepare": len(needs_prepare),
+            "automatic": len(automatic),
+            "manual": len(manual),
+            "warning": sum(item["status"] == "warning" for item in checks),
+            "deferred": len(deferred),
+            "blocker": len(blockers),
+        },
+    }
+
+
+def build_preparation_plan(preflight, *, address=None, storage_root=None):
+    storage_root = str(storage_root or DEFAULT_STORAGE_ROOT).strip()
+    if (
+        not storage_root.startswith("/")
+        or ".." in storage_root.split("/")
+        or not re.fullmatch(r"/[A-Za-z0-9_./-]+", storage_root)
+    ):
+        raise ValueError("Managed storage root must be a safe absolute path.")
+    if preflight.get("ready"):
+        actions = []
+    else:
+        actions = [
+            {
+                "id": item["id"],
+                "label": item["label"],
+                "scope": item["scope"],
+                "detail": item["detail"],
+                "technical_detail": item.get("technical_detail"),
+                "action": dict(item.get("action") or {}),
+            }
+            for item in preflight.get("checks") or []
+            if item.get("resolution") == RESOLUTION_AUTOMATIC and item.get("preparable")
+        ]
+        if any(item.get("scope") == "guest" for item in actions):
+            first_guest = next(
+                (index for index, item in enumerate(actions) if item.get("scope") == "guest"),
+                len(actions),
+            )
+            actions.insert(first_guest, {
+                "id": "runtime_dependencies",
+                "label": "Dependències del runtime PCC",
+                "scope": "guest",
+                "detail": (
+                    "S'actualitzarà APT; s'instal·laran sudo, Python YAML/cryptography "
+                    "i, si falta Compose v2, el repositori oficial Docker amb fingerprint "
+                    "verificada i els paquets Docker Engine/Compose."
+                ),
+                "technical_detail": "Execució idempotent dins del guest mitjançant el canal temporal verificat.",
+                "action": {"type": "guest_runtime"},
+            })
+
+    blockers = [
+        item for item in preflight.get("checks") or []
+        if item.get("resolution") == RESOLUTION_BLOCKER
+    ]
+    manual_steps = [
+        {
+            "id": item["id"],
+            "label": item["label"],
+            "detail": item["detail"],
+            "technical_detail": item.get("technical_detail"),
+            "instructions": list(item.get("instructions") or []),
+        }
+        for item in preflight.get("checks") or []
+        if item.get("resolution") == RESOLUTION_MANUAL
+    ]
+    payload = {
+        "schema_version": MANAGED_APP_HOST_SCHEMA_VERSION,
+        "resource_id": preflight.get("resource_id"),
+        "address": str(address or "").strip() or None,
+        "storage_root": storage_root,
+        "actions": actions,
+        "blockers": blockers,
+        "manual_steps": manual_steps,
+    }
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    return {
+        **payload,
+        "plan_id": hashlib.sha256(encoded).hexdigest()[:24],
+        "executable": bool(actions) and not blockers and not manual_steps,
+        "requires_confirmation": bool(actions),
+        "rollback": [
+            "Retirar l'entrada sudoers i els wrappers PCC.",
+            "Retirar la clau PCC de l'usuari controlcenter.",
+            "Conservar Docker, els paquets/repositori verificat i les dades existents; eliminar només directoris PCC buits.",
+            "Restaurar la configuració LXC anterior si PCC l'ha modificat i la validació falla.",
+        ],
+    }
+
+
+def assert_preparation_authorized(resource, site_config, plan, confirmation):
+    host = _configured_host(resource, site_config)
+    policy = _effective_policy(resource, site_config, host)
+    if policy and policy.mode != POLICY_MANAGED:
+        raise HostPolicyDeniedError("Host policy forbids preparation.")
+    if plan.get("blockers") or not plan.get("executable"):
+        raise PreparationBlockedError("Preparation plan is not executable.")
+    if confirmation != plan.get("plan_id"):
+        raise ConfirmationRequiredError("Exact preparation plan confirmation is required.")
+    return True
+
+
+def managed_site_host(
+    resource,
+    preflight,
+    *,
+    address,
+    credential_ref,
+    host_key_records=None,
+    storage_root=None,
+    now=None,
+):
+    if not preflight.get("ready"):
+        raise PreparationBlockedError("Post-preparation validation did not pass.")
+    now = int(now or time.time())
+    identity = resource_identity(resource)
+    return SiteHost(
+        id=identity,
+        provider="docker",
+        host_type=str(resource.get("type") or "").lower(),
+        display_name=resource.get("name") or identity,
+        vmid=int(resource.get("vmid")),
+        addresses=(address,),
+        endpoints={
+            "ssh": {
+                "user": "controlcenter",
+                "port": 22,
+                "host_key_records": str(host_key_records or ""),
+            },
+            "proxmox_resource": _resource_document(resource),
+        },
+        storage_roots={"managed_apps": storage_root or DEFAULT_STORAGE_ROOT},
+        capabilities=("docker", "docker_compose_v2", "managed_storage", "pcc_lifecycle"),
+        policy=HostPolicy(POLICY_MANAGED),
+        credential_refs={"ssh": credential_ref},
+        managed_app_host={
+            "schema_version": MANAGED_APP_HOST_SCHEMA_VERSION,
+            "readiness": "ready",
+            "validated_at": now,
+            "resource": _resource_document(resource),
+        },
+    )

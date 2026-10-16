@@ -1,0 +1,27 @@
+#!/usr/bin/python3
+import base64
+import json
+
+from cryptography.hazmat.primitives.asymmetric import rsa
+
+
+def encode(value):
+    size = max(1, (value.bit_length() + 7) // 8)
+    return base64.urlsafe_b64encode(value.to_bytes(size, "big")).rstrip(b"=").decode()
+
+
+key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+numbers = key.private_numbers()
+public = numbers.public_numbers
+common = {"kty": "RSA", "n": encode(public.n), "e": encode(public.e)}
+private = {
+    **common,
+    "d": encode(numbers.d),
+    "p": encode(numbers.p),
+    "q": encode(numbers.q),
+    "dp": encode(numbers.dmp1),
+    "dq": encode(numbers.dmq1),
+    "qi": encode(numbers.iqmp),
+}
+print("PRIVATE=" + json.dumps(private, separators=(",", ":"), sort_keys=True))
+print("PUBLIC=" + json.dumps(common, separators=(",", ":"), sort_keys=True))

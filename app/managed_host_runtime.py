@@ -1,0 +1,228 @@
+import base64
+import os
+import shlex
+import subprocess
+import tempfile
+from pathlib import Path
+
+from app.managed_host_ssh import run_with_password, run_with_private_key
+
+
+ASSET_ROOT = Path(__file__).with_name("assets")
+
+
+def generate_ssh_keypair():
+    with tempfile.TemporaryDirectory(prefix="pcc-managed-key-") as directory:
+        path = os.path.join(directory, "id_ed25519")
+        subprocess.run(
+            ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "pcc-managed-host", "-f", path],
+            check=True,
+            capture_output=True,
+            timeout=15,
+        )
+        private_key = Path(path).read_text(encoding="utf-8")
+        public_key = Path(path + ".pub").read_text(encoding="utf-8").strip()
+    return private_key, public_key
+
+
+def _encoded_asset(name):
+    return base64.b64encode((ASSET_ROOT / name).read_bytes()).decode("ascii")
+
+
+def lxc_bootstrap_command(vmid, public_key):
+    vmid = int(vmid)
+    quoted_key = shlex.quote(str(public_key).strip())
+    return f"""pct exec {vmid} -- sh -s <<'PCC_BOOTSTRAP'
+set -eu
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y --no-install-recommends openssh-server sudo
+getent group pcc-bootstrap >/dev/null || groupadd --system pcc-bootstrap
+id pcc-bootstrap >/dev/null 2>&1 || useradd --system --create-home --shell /bin/sh --gid pcc-bootstrap pcc-bootstrap
+install -d -o pcc-bootstrap -g pcc-bootstrap -m 0700 /home/pcc-bootstrap/.ssh
+printf '%s\\n' {quoted_key} > /home/pcc-bootstrap/.ssh/authorized_keys
+chown pcc-bootstrap:pcc-bootstrap /home/pcc-bootstrap/.ssh/authorized_keys
+chmod 0600 /home/pcc-bootstrap/.ssh/authorized_keys
+printf '%s\\n' 'pcc-bootstrap ALL=(root) NOPASSWD: /bin/sh -s' > /etc/sudoers.d/pcc-bootstrap
+chmod 0440 /etc/sudoers.d/pcc-bootstrap
+visudo -cf /etc/sudoers.d/pcc-bootstrap
+systemctl enable --now ssh
+PCC_BOOTSTRAP
+"""
+
+
+def preparation_script(public_key, storage_root):
+    quoted_key = shlex.quote(str(public_key).strip())
+    quoted_root = shlex.quote(str(storage_root).rstrip("/"))
+    install_asset = _encoded_asset("controlcenter-install")
+    compose_asset = _encoded_asset("controlcenter-compose")
+    compose_file_asset = _encoded_asset("controlcenter-compose-file")
+    rsa_asset = _encoded_asset("controlcenter-rsa-jwk")
+    return f"""set -eu
+if [ "$(id -u)" -ne 0 ]; then exec sudo -n sh -s; fi
+. /etc/os-release
+case "${{ID:-}}" in debian|ubuntu) ;; *) echo 'Unsupported guest OS' >&2; exit 3 ;; esac
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y --no-install-recommends ca-certificates curl gpg python3-yaml python3-cryptography sudo
+if ! docker compose version >/dev/null 2>&1; then
+  install -d -m 0755 /etc/apt/keyrings
+  curl --fail --silent --show-error --location "https://download.docker.com/linux/${{ID}}/gpg" -o /etc/apt/keyrings/docker.asc
+  fingerprint=$(gpg --show-keys --with-colons /etc/apt/keyrings/docker.asc | awk -F: '$1=="fpr" {{print $10; exit}}')
+  test "$fingerprint" = "9DC858229FC7DD38854AE2D88D81803C0EBFCD88"
+  chmod 0644 /etc/apt/keyrings/docker.asc
+  arch=$(dpkg --print-architecture)
+  codename=${{VERSION_CODENAME:-}}
+  test -n "$codename"
+  printf 'deb [arch=%s signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/%s %s stable\\n' "$arch" "$ID" "$codename" > /etc/apt/sources.list.d/docker.list
+  apt-get update
+  apt-get install -y --no-install-recommends docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+fi
+systemctl enable --now docker
+getent group controlcenter >/dev/null || groupadd --system controlcenter
+id controlcenter >/dev/null 2>&1 || useradd --system --create-home --shell /bin/sh --gid controlcenter controlcenter
+install -d -o controlcenter -g controlcenter -m 0700 /home/controlcenter/.ssh
+touch /home/controlcenter/.ssh/authorized_keys
+grep -qxF {quoted_key} /home/controlcenter/.ssh/authorized_keys || printf '%s\\n' {quoted_key} >> /home/controlcenter/.ssh/authorized_keys
+chown controlcenter:controlcenter /home/controlcenter/.ssh/authorized_keys
+chmod 0600 /home/controlcenter/.ssh/authorized_keys
+install -d -o root -g root -m 0755 /usr/local/libexec/proxmox-control-center
+printf '%s' '{install_asset}' | base64 -d > /usr/local/sbin/controlcenter-install
+printf '%s' '{compose_asset}' | base64 -d > /usr/local/sbin/controlcenter-compose
+printf '%s' '{compose_file_asset}' | base64 -d > /usr/local/sbin/controlcenter-compose-file
+printf '%s' '{rsa_asset}' | base64 -d > /usr/local/libexec/proxmox-control-center/controlcenter-rsa-jwk
+chmod 0755 /usr/local/sbin/controlcenter-install /usr/local/sbin/controlcenter-compose /usr/local/sbin/controlcenter-compose-file /usr/local/libexec/proxmox-control-center/controlcenter-rsa-jwk
+install -d -o controlcenter -g controlcenter -m 0750 {quoted_root}
+install -d -o root -g root -m 0755 /etc/proxmox-control-center
+printf 'PCC_MANAGED_STORAGE_ROOT=%s\\n' {quoted_root} > /etc/proxmox-control-center/managed-host.env
+chmod 0644 /etc/proxmox-control-center/managed-host.env
+cat > /etc/sudoers.d/proxmox-control-center <<'EOF'
+controlcenter ALL=(root) NOPASSWD: /usr/local/sbin/controlcenter-install *, /usr/local/sbin/controlcenter-compose *, /usr/local/sbin/controlcenter-compose-file *
+EOF
+chmod 0440 /etc/sudoers.d/proxmox-control-center
+visudo -cf /etc/sudoers.d/proxmox-control-center
+/usr/local/sbin/controlcenter-install host-ready
+"""
+
+
+def rollback_script(public_key, storage_root):
+    quoted_key = shlex.quote(str(public_key).strip())
+    quoted_root = shlex.quote(str(storage_root).rstrip("/"))
+    return f"""set -eu
+if [ "$(id -u)" -ne 0 ]; then exec sudo -n sh -s; fi
+if [ -f /home/controlcenter/.ssh/authorized_keys ]; then
+  temporary=$(mktemp)
+  grep -vxF {quoted_key} /home/controlcenter/.ssh/authorized_keys > "$temporary" || true
+  install -o controlcenter -g controlcenter -m 0600 "$temporary" /home/controlcenter/.ssh/authorized_keys
+  rm -f "$temporary"
+fi
+rm -f /etc/sudoers.d/proxmox-control-center
+rm -f /usr/local/sbin/controlcenter-install /usr/local/sbin/controlcenter-compose /usr/local/sbin/controlcenter-compose-file
+rm -f /usr/local/libexec/proxmox-control-center/controlcenter-rsa-jwk
+rmdir /usr/local/libexec/proxmox-control-center 2>/dev/null || true
+rm -f /etc/proxmox-control-center/managed-host.env
+rmdir /etc/proxmox-control-center 2>/dev/null || true
+rmdir {quoted_root} 2>/dev/null || true
+"""
+
+
+def apply_preparation(access, public_key, storage_root):
+    return run_with_password(
+        access.get("address"),
+        access.get("user"),
+        access.get("password"),
+        "sh -s",
+        expected_fingerprint=access.get("host_key_fingerprint"),
+        port=access.get("port") or 22,
+        timeout=900,
+        input_text=preparation_script(public_key, storage_root),
+    )
+
+
+def apply_preparation_with_private_key(
+    access,
+    bootstrap_private_key,
+    known_hosts,
+    public_key,
+    storage_root,
+):
+    return _run_private_script(
+        access,
+        "pcc-bootstrap",
+        bootstrap_private_key,
+        known_hosts,
+        preparation_script(public_key, storage_root),
+        timeout=900,
+    )
+
+
+def cleanup_bootstrap_with_private_key(access, managed_private_key, known_hosts):
+    return run_with_private_key(
+        access.get("address"),
+        "controlcenter",
+        managed_private_key,
+        known_hosts,
+        "sudo -n /usr/local/sbin/controlcenter-install cleanup-bootstrap",
+        port=access.get("port") or 22,
+        timeout=60,
+    )
+
+
+def _run_private_script(access, user, private_key, known_hosts, script, *, timeout):
+    return run_with_private_key(
+        access.get("address"),
+        user,
+        private_key,
+        known_hosts,
+        "sudo -n /bin/sh -s",
+        port=access.get("port") or 22,
+        timeout=timeout,
+        input_text=script,
+    )
+
+
+def rollback_preparation(access, public_key, storage_root):
+    return run_with_password(
+        access.get("address"),
+        access.get("user"),
+        access.get("password"),
+        "sh -s",
+        expected_fingerprint=access.get("host_key_fingerprint"),
+        port=access.get("port") or 22,
+        timeout=120,
+        input_text=rollback_script(public_key, storage_root),
+    )
+
+
+def rollback_preparation_with_private_key(
+    access,
+    private_key,
+    known_hosts,
+    public_key,
+    storage_root,
+):
+    return _run_private_script(
+        access,
+        "controlcenter",
+        private_key,
+        known_hosts,
+        rollback_script(public_key, storage_root),
+        timeout=120,
+    )
+
+
+def rollback_preparation_with_bootstrap_key(
+    access,
+    bootstrap_private_key,
+    known_hosts,
+    public_key,
+    storage_root,
+):
+    return _run_private_script(
+        access,
+        "pcc-bootstrap",
+        bootstrap_private_key,
+        known_hosts,
+        rollback_script(public_key, storage_root),
+        timeout=120,
+    )

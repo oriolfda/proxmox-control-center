@@ -21,6 +21,28 @@ let overviewDraft=null;
 let overviewDraftDirty=false;
 let overviewResize=null;
 let overviewSettingsTab="system";
+let managedHostWorkspaceOpen=false;
+let managedHostSetup={
+  loading:false,
+  candidates:null,
+  selected:null,
+  preflight:null,
+  plan:null,
+  session:null,
+  bootstrap:null,
+  bootstrapVerification:null,
+  bootstrapCopied:false,
+  assistedVerification:null,
+  assistedCopied:false,
+  copyFeedback:null,
+  restartVerification:null,
+  restartRequested:false,
+  restartPollTimer:null,
+  restartPollToken:0,
+  sessionPollTimer:null,
+  sessionPollToken:0,
+  error:null
+};
 
 function esc(value){
   const div=document.createElement("div");
@@ -8719,7 +8741,8 @@ window.addEventListener("pointerup",async ()=>{
 
 window.addEventListener("keydown",event=>{
   if(event.key==="Escape"){
-    if(overviewResize)cancelOverviewResize();
+    if(managedHostWorkspaceOpen)closeManagedHostWorkspace();
+    else if(overviewResize)cancelOverviewResize();
     else cancelOverviewDrag();
   }
 });
@@ -8962,6 +8985,10 @@ function updateSystemSetupIndicator(journey){
 }
 
 async function openSystemSetup(featureId=null){
+  if(featureId==="apps"){
+    openManagedHostWorkspace();
+    return;
+  }
   systemSetupFocus=featureId;
   overviewSettingsTab="system";
   currentPage="settings";
@@ -8973,6 +9000,9 @@ async function openSystemSetup(featureId=null){
 function bindSystemSetupLinks(){
   document.querySelectorAll("[data-open-system-setup]").forEach(button=>{
     button.onclick=()=>openSystemSetup(button.dataset.openSystemSetup||null);
+  });
+  document.querySelectorAll("[data-open-managed-host-workspace]").forEach(button=>{
+    button.onclick=openManagedHostWorkspace;
   });
 }
 
@@ -9324,33 +9354,921 @@ function systemSetupHtml(journey,{embedded=false,focus=null}={}){
           </div>`).join("")}
       </div>
       ${setupRequired?`<div class="overview-proxmox-setup">${proxmoxSetupPanelHtml()}</div>`:""}
-      ${focus==="apps"?managedAppHostSetupHtml({inSetup:true}):""}
     </section>`;
 }
 
 function managedAppHostSetupAction({inSetup=false}={}){
-  return `<button class="action-btn managed-host-cta" ${inSetup?"disabled":'data-open-system-setup="apps"'}
-                  title="El flux de preparació arribarà en la fase següent">
-            Preparar Apps → <small>Pendent</small>
+  return `<button class="action-btn managed-host-cta" data-open-managed-host-workspace>
+            Preparar Apps →
           </button>`;
 }
 
-function managedAppHostSetupHtml({inSetup=false}={}){
-  return `<section class="managed-host-state">
-    <div>
-      <div class="setup-kicker">Managed App Host</div>
-      <h2>Apps necessita un host gestionat</h2>
-      <p>
-        PCC prepararà explícitament Docker, Compose, accés restringit,
-        permisos i emmagatzematge. No convertirà automàticament cap CT o VM descoberta.
-        Els hosts limited, readonly o protegits mai seran candidats de placement.
-      </p>
-    </div>
-    ${managedAppHostSetupAction({inSetup})}
+function managedHostCurrentStep(setup=managedHostSetup){
+  if(setup.session?.status==="completed")return 5;
+  if(setup.session)return 4;
+  if(setup.plan)return 3;
+  if(setup.preflight)return 2;
+  return 1;
+}
+
+function managedHostStepsHtml(setup=managedHostSetup){
+  const current=managedHostCurrentStep(setup);
+  return `<div class="managed-host-steps" aria-label="Passos de preparació">
+    ${["Host","Preflight","Pla","Preparació","Validació"].map((label,index)=>{
+      const step=index+1;
+      return `<span class="${step===current?"active":step<current?"done":""}" ${step===current?'aria-current="step"':""}>${step} · ${label}</span>`;
+    }).join("")}
+  </div>`;
+}
+
+function managedHostWorkspaceFooterHtml(setup=managedHostSetup){
+  const selected=(setup.candidates||[]).find(item=>item.id===setup.selected);
+  if(setup.loading || setup.candidates===null)
+    return `<span class="managed-host-footer-status">Carregant recursos…</span><button class="action-btn primary" disabled>Continua</button>`;
+  if(!selected)
+    return `<span class="managed-host-footer-status">Selecciona un host preparable.</span><button class="action-btn primary" disabled>Continua</button>`;
+  if(!setup.preflight)
+    return `<span class="managed-host-footer-status">La primera comprovació és read-only.</span><button class="action-btn primary" data-managed-host-preflight>Executar preflight read-only</button>`;
+  const nextAction=setup.preflight.next_action||{};
+  if(managedHostActionLivesInline(nextAction))
+    return `<span class="managed-host-footer-status">${esc(managedHostInlineActionStatus(setup,nextAction))}</span>`;
+  if(!setup.plan && nextAction.id==="review_plan")
+    return `<span class="managed-host-footer-status">La inspecció ha acabat; encara no s'ha modificat res.</span><button class="action-btn primary" data-managed-host-plan>Revisar pla de preparació →</button>`;
+  if(setup.plan && !setup.session && setup.plan.executable)
+    return `<span class="managed-host-footer-status">La preparació només començarà amb confirmació explícita.</span><button class="action-btn primary" data-managed-host-prepare>Confirmar i preparar</button>`;
+  if(setup.plan && !setup.plan.executable)
+    return `<span class="managed-host-footer-status">El preflight conté incompatibilitats.</span><button class="action-btn primary" disabled>Preparació bloquejada</button>`;
+  if(setup.session?.status==="completed")
+    return `<span class="managed-host-footer-status success">Host validat i registrat.</span><button class="action-btn primary" data-close-managed-host-workspace>Finalitzar</button>`;
+  if(setup.session)
+    return `<span class="managed-host-footer-status">Preparació en curs. No tanquis PCC.</span><button class="action-btn primary" disabled>Preparant…</button>`;
+  return `<span class="managed-host-footer-status">Preflight complet.</span><button class="action-btn" data-managed-host-preflight>Repetir preflight</button>`;
+}
+
+function managedHostActionLivesInline(nextAction={}){
+  return nextAction.tone==="attention"&&nextAction.actor==="user";
+}
+
+function managedHostInlineActionStatus(setup,nextAction){
+  if(nextAction.id==="restart_required"&&setup.restartVerification?.status==="checking")
+    return `Reiniciant i esperant que ${nextAction.restart?.name||"el contenidor"} torni a estar disponible…`;
+  if(nextAction.id==="temporary_access"&&setup.bootstrapVerification?.status==="checking")
+    return "Comprovant el canal temporal i completant la inspecció…";
+  if(nextAction.id==="assisted_step"&&setup.assistedVerification?.status==="checking")
+    return "Tornant a consultar Proxmox i verificant el canvi…";
+  return "Completa l'acció destacada per continuar; el footer no iniciarà cap canvi.";
+}
+
+function managedHostInlineActionButtonsHtml(setup,nextAction){
+  if(!managedHostActionLivesInline(nextAction))return "";
+  if(nextAction.id==="temporary_access"&&!setup.bootstrap&&setup.accessMode!=="existing")return `
+    <div class="managed-host-current-actions">
+      <button class="action-btn primary" data-managed-host-bootstrap>Generar instruccions</button>
+      <button class="action-btn" data-managed-host-existing-access>Ja tinc accés administratiu</button>
+    </div>`;
+  if(nextAction.id==="temporary_access"&&setup.bootstrap){
+    const checking=setup.bootstrapVerification?.status==="checking";
+    return `<div class="managed-host-current-actions">
+      <button class="action-btn primary" data-managed-host-bootstrap-inspect ${checking?"disabled":""}>${checking?"Comprovant…":setup.bootstrapVerification?.status==="failed"?"Tornar a comprovar":"Ja he executat l'ordre · Verificar i continuar"}</button>
+    </div>`;
+  }
+  if(nextAction.id==="assisted_step"){
+    const checking=setup.assistedVerification?.status==="checking";
+    return `<div class="managed-host-current-actions">
+      <button class="action-btn primary" data-managed-host-assisted-verify ${checking?"disabled":""}>${checking?"Comprovant…":setup.assistedVerification?.status==="failed"?"Tornar a comprovar":"Ja he executat l'ordre · Verificar i continuar"}</button>
+    </div>`;
+  }
+  if(nextAction.id==="restart_required"){
+    const checking=setup.restartVerification?.status==="checking";
+    const label=setup.restartVerification?.status==="failed"
+      ? "Tornar a comprovar"
+      : nextAction.restart?.mode==="automatic"
+        ? "Reiniciar i continuar"
+        : "Ja he reiniciat el contenidor · Verificar i continuar";
+    return `<div class="managed-host-current-actions">
+      <button class="action-btn primary" data-managed-host-restart ${checking?"disabled":""}>${checking?"Reiniciant i comprovant…":label}</button>
+    </div>`;
+  }
+  return "";
+}
+
+function managedAppHostSetupHtml(){
+  const setup=managedHostSetup;
+  const selected=(setup.candidates||[]).find(item=>item.id===setup.selected);
+  const selecting=!selected||!setup.preflight;
+  return `<section class="managed-host-wizard">
+    ${selecting?`<div class="managed-host-intro">
+        <h2>Apps necessita un host gestionat</h2>
+        <p>
+          PCC prepararà explícitament Docker, Compose, accés restringit,
+          permisos i emmagatzematge. No convertirà automàticament cap CT o VM descoberta.
+          Els hosts limited, readonly o protegits mai seran candidats de placement.
+        </p>
+      </div>`:""}
+    ${setup.error?`<div class="setup-feedback error">${esc(setup.error)}</div>`:""}
+    ${setup.candidates===null?`
+      <div class="managed-host-loading">Carregant recursos descoberts…</div>
+    `:selecting?`
+      <div class="managed-host-candidates">
+        ${(setup.candidates||[]).map(item=>`
+          <button class="managed-host-candidate ${item.id===setup.selected?"selected":""} ${item.selectable?"":"blocked"}"
+                  data-managed-host-select="${esc(item.id)}" ${item.selectable?"":"disabled"}>
+            <span><strong>${esc(item.name)}</strong><small>${esc(item.resource.node)} · ${esc(item.resource.type.toUpperCase())} ${item.resource.vmid}</small></span>
+            <em>${item.recommended?"Recomanat · ":""}${esc(managedHostClassLabel(item.classification))}</em>
+            ${item.reasons?.length?`<small>${esc(item.reasons.join(" "))}</small>`:""}
+          </button>`).join("") || `<div class="overview-muted">No hi ha cap CT/VM descobert.</div>`}
+      </div>
+      ${selected?managedHostPreflightHtml(setup,selected):""}
+    `:`
+      ${managedHostSelectedSummaryHtml(setup,selected)}
+      ${setup.session?managedHostSessionHtml(setup.session,selected):managedHostPreflightHtml(setup,selected)}
+    `}
   </section>`;
 }
 
+function managedHostCanChangeSelection(setup=managedHostSetup){
+  return !setup.plan&&!setup.session&&!setup.bootstrap
+    &&setup.bootstrapVerification?.status!=="checking"
+    &&setup.assistedVerification?.status!=="checking"
+    &&setup.restartVerification?.status!=="checking";
+}
+
+function managedHostSelectedSummaryHtml(setup,selected){
+  const system=(setup.preflight?.checks||[]).find(item=>item.id==="guest_system")?.detail;
+  const resource=selected.resource||{};
+  const resourceLabel=resource.type==="lxc"?`CT${Number(resource.vmid)||""}`:`VM${Number(resource.vmid)||""}`;
+  return `<div class="managed-host-selected-summary">
+    <div><span class="setup-kicker">Host seleccionat</span><strong>${esc(selected.name)}</strong><small>${esc(resourceLabel)} · ${esc(resource.type?.toUpperCase()||"")}${system?` · ${esc(system)}`:""}</small></div>
+    ${managedHostCanChangeSelection(setup)?`<button class="mini-btn" data-managed-host-change>Canviar host</button>`:""}
+  </div>`;
+}
+
+function closeManagedHostWorkspace(){
+  cancelManagedHostRestartPolling({pause:true});
+  cancelManagedHostSessionPolling();
+  managedHostWorkspaceOpen=false;
+  document.body.classList.remove("managed-host-workspace-open");
+  document.getElementById("managedHostWorkspace")?.remove();
+}
+
+function renderManagedHostWorkspace(){
+  if(!managedHostWorkspaceOpen)return;
+  let overlay=document.getElementById("managedHostWorkspace");
+  if(!overlay){
+    overlay=document.createElement("div");
+    overlay.id="managedHostWorkspace";
+    overlay.className="managed-host-workspace-overlay";
+    document.body.appendChild(overlay);
+  }
+  overlay.innerHTML=`
+    <div class="managed-host-workspace" role="dialog" aria-modal="true" aria-labelledby="managedHostWorkspaceTitle" tabindex="-1">
+      <header class="managed-host-workspace-header">
+        <div><div class="setup-kicker">Configuració d'Apps</div><h2 id="managedHostWorkspaceTitle">Managed App Host</h2></div>
+        <button class="discover-dialog-close" type="button" data-close-managed-host-workspace aria-label="Tancar" title="Tancar">×</button>
+      </header>
+      <div class="managed-host-workspace-steps">${managedHostStepsHtml()}</div>
+      <div class="managed-host-workspace-body">${managedAppHostSetupHtml()}</div>
+      <footer class="managed-host-workspace-footer">${managedHostWorkspaceFooterHtml()}</footer>
+    </div>`;
+  document.body.classList.add("managed-host-workspace-open");
+  overlay.onclick=event=>{if(event.target===overlay)closeManagedHostWorkspace()};
+  overlay.querySelectorAll("[data-close-managed-host-workspace]").forEach(button=>button.onclick=closeManagedHostWorkspace);
+  bindManagedHostInteractions(renderManagedHostWorkspace);
+}
+
+function openManagedHostWorkspace(){
+  managedHostWorkspaceOpen=true;
+  renderManagedHostWorkspace();
+  loadManagedHostCandidates(renderManagedHostWorkspace);
+  if(managedHostSetup.session&&["created","running"].includes(managedHostSetup.session.status))
+    pollManagedHostPreparation(managedHostSetup.session.id,renderManagedHostWorkspace);
+  setTimeout(()=>document.querySelector(".managed-host-workspace")?.focus(),0);
+}
+
+function managedHostClassLabel(value){
+  return ({candidate:"Candidat",managed:"Managed",limited:"Limited",readonly:"Readonly",protected:"Protegit",incompatible:"No preparable"})[value]||value;
+}
+
+function managedHostGuidanceClass(nextAction={}){
+  const tones=new Set(["attention","success","danger"]);
+  const tone=tones.has(nextAction.tone)?` tone-${nextAction.tone}`:"";
+  return `managed-host-guidance ${esc(nextAction.id||"")}${tone}`;
+}
+
+function managedHostPreflightProgressHtml(preflight){
+  const checks=preflight.checks||[];
+  const action=preflight.next_action?.id;
+  const access=checks.find(item=>item.id==="restricted_access");
+  const features=checks.find(item=>item.id==="lxc_features");
+  const deferred=checks.some(item=>item.status==="deferred");
+  const accessDone=access?.status==="ok"||!deferred;
+  const featuresDone=!features||(features.status==="ok"&&action!=="restart_required");
+  const inspectionDone=accessDone&&featuresDone&&!deferred
+    &&!["temporary_access","assisted_step","restart_required"].includes(action);
+  const items=[
+    {label:"Accés",state:accessDone?"done":action==="temporary_access"?"active":"pending"},
+    {label:features?"Features LXC":"Requisits",state:featuresDone?"done":["assisted_step","restart_required"].includes(action)?"active":"pending"},
+    {label:"Inspecció",state:inspectionDone?"done":accessDone&&featuresDone?"active":"pending"},
+  ];
+  return `<div class="managed-host-micro-progress" aria-label="Progrés del preflight">
+    ${items.map(item=>`<span class="${item.state}" ${item.state==="active"?'aria-current="step"':""}><i></i>${esc(item.label)}<em>${item.state==="done"?"✓":item.state==="active"?"●":""}</em></span>`).join("")}
+  </div>`;
+}
+
+function managedHostPreflightHtml(setup,selected){
+  if(!setup.preflight)return `
+    <div class="managed-host-access">
+      <h3>Inspecció read-only</h3>
+      <p>Primer PCC comprovarà Proxmox sense modificar res. L'adreça és opcional: en un LXC, PCC intentarà descobrir-la automàticament.</p>
+      <div class="setup-form">
+        <label>Adreça SSH<input id="managedHostAddress" value="${esc(setup.address||"")}" autocomplete="off" placeholder="IP o hostname"></label>
+        <label>Port<input id="managedHostPort" type="number" value="${Number(setup.port||22)}" min="1" max="65535"></label>
+        <label class="setup-wide">Directori d'apps<input id="managedHostStorageRoot" value="${esc(setup.storageRoot||"/srv/pcc/apps")}" autocomplete="off"></label>
+      </div>
+    </div>`;
+  const preflight=setup.preflight;
+  const manualAccess=(preflight.checks||[]).find(item=>item.id==="restricted_access"&&item.resolution==="manual");
+  const deferred=(preflight.checks||[]).filter(item=>(item.blocked_by||[]).includes("restricted_access"));
+  const passed=(preflight.checks||[]).filter(item=>item.status==="ok");
+  const blockers=(preflight.checks||[]).filter(item=>item.resolution==="blocker");
+  const automatic=(preflight.checks||[]).filter(item=>item.resolution==="automatic");
+  const nextAction=preflight.next_action||{};
+  if(manualAccess&&selected.resource.type==="lxc"&&setup.bootstrap)return `
+    <div class="managed-host-preflight managed-host-bootstrap-stage">
+      ${managedHostPreflightProgressHtml(preflight)}
+      ${managedHostBootstrapHtml(setup,preflight)}
+      ${managedHostTechnicalPreflightHtml(preflight)}
+    </div>`;
+  if(nextAction.id==="assisted_step")return `
+    <div class="managed-host-preflight managed-host-bootstrap-stage">
+      ${managedHostPreflightProgressHtml(preflight)}
+      ${managedHostAssistedActionHtml(setup,preflight)}
+      ${managedHostTechnicalPreflightHtml(preflight)}
+    </div>`;
+  if(nextAction.id==="restart_required")return `
+    <div class="managed-host-preflight managed-host-bootstrap-stage">
+      ${managedHostPreflightProgressHtml(preflight)}
+      ${managedHostRestartActionHtml(setup,preflight)}
+      ${managedHostTechnicalPreflightHtml(preflight)}
+    </div>`;
+  return `
+    <div class="managed-host-preflight">
+      ${managedHostPreflightProgressHtml(preflight)}
+      <div class="${managedHostGuidanceClass(nextAction)}">
+        <div class="setup-kicker">Què he de fer ara?</div>
+        <div class="managed-host-result-head"><h3>${esc(nextAction.title||"Revisar el preflight")}</h3>${managedHostPreflightBadge(preflight)}</div>
+        <p>${esc(nextAction.detail||"")}</p>
+        ${managedHostInlineActionButtonsHtml(setup,nextAction)}
+        ${manualAccess&&!setup.bootstrap&&setup.accessMode==="existing"?managedHostExistingAccessHtml():""}
+      </div>
+      ${deferred.length?`<div class="managed-host-deferred-summary"><strong>${deferred.length} comprovacions es faran automàticament després</strong><span>Arquitectura, sistema, Docker, Compose, lifecycle, storage, permisos i espai depenen d'aquest únic accés.</span></div>`:""}
+      ${nextAction.id==="review_plan"?`<div class="managed-host-deferred-summary ready"><strong>${automatic.length} ${automatic.length===1?"canvi preparable detectat":"canvis preparables detectats"}</strong><span>PCC els explicarà al pla abans de demanar cap confirmació.</span></div>`:""}
+      ${passed.length?`<div class="managed-host-passed-summary">✓ ${passed.length} ${passed.length===1?"comprovació superada":"comprovacions superades"}</div>`:""}
+      ${blockers.length?`<div class="managed-host-real-blockers"><strong>${blockers.length} incompatibilitat(s) real(s)</strong>${blockers.map(item=>`<span>${esc(item.label)} · ${esc(item.detail)}</span>`).join("")}</div>`:""}
+      ${manualAccess&&selected.resource.type==="lxc"?managedHostBootstrapHtml(setup,preflight):""}
+      ${managedHostTechnicalPreflightHtml(preflight)}
+      ${setup.plan?managedHostPlanHtml(setup.plan):""}
+    </div>`;
+}
+
+function managedHostExistingAccessHtml(){
+  return `<div class="managed-host-access embedded">
+    <h3>Accés administratiu existent</h3>
+    <p>PCC l'usarà només per completar la inspecció i el descartarà immediatament.</p>
+    <div class="setup-form">
+      <label>Usuari administrador<input id="managedHostAdminUser" autocomplete="username" placeholder="root"></label>
+      <label>Password temporal<input id="managedHostAdminPassword" type="password" autocomplete="current-password"></label>
+      <label class="setup-wide">Fingerprint confirmada<input id="managedHostFingerprint" autocomplete="off" placeholder="SHA256:…"></label>
+    </div>
+    <div class="managed-host-current-actions"><button class="action-btn" data-managed-host-access-back>Enrere</button><button class="action-btn primary" data-managed-host-inspect>Inspeccionar i continuar</button></div>
+  </div>`;
+}
+
+function managedHostTechnicalPreflightHtml(preflight){
+  return `<details class="managed-host-technical">
+    <summary>Detall tècnic del preflight</summary>
+    ${preflight.host_key?.fingerprints?.length?`<div class="feature-state-detail">Fingerprint SSH: <code>${esc(preflight.host_key.fingerprints.join(", "))}</code></div>`:""}
+    <div class="managed-host-checks">
+      ${(preflight.checks||[]).map(item=>`<div class="managed-host-check ${esc(item.status)}">
+        <span></span><div><strong>${esc(item.label)}</strong><small>${esc(item.detail)}</small>
+        ${managedHostTechnicalDetailHtml(item)}</div><em>${esc(managedHostResolutionLabel(item.resolution,item.status))}</em>
+      </div>`).join("")}
+    </div>
+  </details>`;
+}
+
+function managedHostTechnicalDetailHtml(item){
+  const detail=String(item.detail||"").trim().replace(/\s+/g," ");
+  const technical=String(item.technical_detail||"").trim().replace(/\s+/g," ");
+  return technical&&technical!==detail?`<small>${esc(item.technical_detail)}</small>`:"";
+}
+
+function managedHostResolutionLabel(resolution,status){
+  return ({ready:"Preparat",automatic:"Automàtic",manual:"Pas assistit",blocker:"Incompatible"})[resolution]
+    ||({warning:"Pendent d'inspecció",needs_prepare:"Preparació pendent"})[status]
+    ||status;
+}
+
+function managedHostPreflightBadge(preflight){
+  const action=preflight.next_action?.id;
+  const label=({temporary_access:"Acció necessària",assisted_step:"Acció necessària",restart_required:"Reinici pendent",review_plan:"Preparat per revisar",resolve_incompatibility:"Incompatible",complete:"Preparat"})[action]
+    ||({ready:"Preparat",needs_prepare:"Preparació pendent",blocked:"Incompatible"})[preflight.status]||preflight.status;
+  return `<span class="overview-badge ${esc(action||preflight.status||"")}">${esc(label)}</span>`;
+}
+
+function managedHostBootstrapHtml(setup,preflight){
+  if(!setup.bootstrap)return "";
+  const verification=setup.bootstrapVerification;
+  const selected=(setup.candidates||[]).find(item=>item.id===setup.selected);
+  return `<div class="${managedHostGuidanceClass(preflight.next_action)} managed-host-bootstrap-guidance">
+    <div class="setup-kicker">Què he de fer ara?</div>
+    <div class="managed-host-result-head"><h3>Pas manual necessari</h3><span class="overview-badge temporary_access">Requereix la teva acció</span></div>
+    <p>PCC ha preparat l'ordre, però encara no s'ha modificat <strong>${esc(selected?.name||"el guest")}</strong>.</p>
+    <ol class="managed-host-manual-steps">
+      <li>Obre el Shell del node Proxmox <strong>${esc(setup.bootstrap.node)}</strong>.</li>
+      <li>Copia i executa aquesta ordre:</li>
+    </ol>
+    <pre class="managed-host-command">${esc(setup.bootstrap.command)}</pre>
+    <div class="managed-host-bootstrap-actions">
+      <button class="action-btn primary" data-managed-host-copy-bootstrap>Copiar ordre</button>
+      ${managedHostCopyFeedbackHtml(setup,"bootstrap")}
+    </div>
+    <div class="managed-host-manual-return"><strong>3.</strong><span>Quan l'ordre hagi acabat, torna aquí i prem «Ja he executat l'ordre · Verificar i continuar».</span></div>
+    <div class="managed-host-passed-summary">✓ Preflight read-only completat</div>
+    ${verification?.status==="checking"?`<div class="setup-feedback info" role="status">Comprovant si PCC ja pot connectar i executant la inspecció dependent…</div>`:""}
+    ${verification?.status==="failed"?`<div class="setup-feedback error" role="alert"><strong>${esc(verification.message)}</strong>${verification.detail?`<small>${esc(verification.detail)}</small>`:""}</div>`:""}
+    ${managedHostInlineActionButtonsHtml(setup,preflight.next_action||{})}
+    <details class="managed-host-technical">
+      <summary>Detall tècnic i verificació</summary>
+      <p>Node <strong>${esc(setup.bootstrap.node)}</strong>. Es crea una clau efímera i un usuari temporal restringit a l'script de preparació; la clau privada no surt del backend.</p>
+      <div class="setup-form">
+        <label>Adreça SSH<input id="managedHostBootstrapAddress" value="${esc(setup.address||preflight.suggested_addresses?.[0]||"")}" autocomplete="off"></label>
+        <label>Port<input id="managedHostBootstrapPort" type="number" value="${Number(setup.port||22)}" min="1" max="65535"></label>
+        <label class="setup-wide">Fingerprint SSH fixada<input id="managedHostBootstrapFingerprint" value="${esc(setup.bootstrapFingerprint||setup.bootstrap.host_key_fingerprint||"")}" autocomplete="off" placeholder="SHA256:…"></label>
+      </div>
+    </details>
+  </div>`;
+}
+
+function managedHostAssistedActionHtml(setup,preflight){
+  const nextAction=preflight.next_action||{};
+  const action=nextAction.assisted_action||{};
+  const verification=setup.assistedVerification;
+  return `<div class="${managedHostGuidanceClass(nextAction)} managed-host-bootstrap-guidance">
+    <div class="setup-kicker">Què he de fer ara?</div>
+    <div class="managed-host-result-head"><h3>${esc(nextAction.title)}</h3><span class="overview-badge temporary_access">Requereix la teva acció</span></div>
+    <p>${esc(nextAction.detail)}</p>
+    <ol class="managed-host-manual-steps">
+      <li>Obre el Shell del node Proxmox <strong>${esc(action.node)}</strong>.</li>
+      <li>Copia i executa aquesta ordre:</li>
+    </ol>
+    <pre class="managed-host-command">${esc(action.command||"")}</pre>
+    <div class="managed-host-bootstrap-actions">
+      <button class="action-btn primary" data-managed-host-copy-assisted>Copiar ordre</button>
+      ${managedHostCopyFeedbackHtml(setup,"assisted")}
+    </div>
+    <div class="managed-host-manual-return"><strong>3.</strong><span>Torna aquí i prem «Ja he executat l'ordre · Verificar i continuar».</span></div>
+    ${verification?.status==="checking"?`<div class="setup-feedback info" role="status">Tornant a consultar Proxmox…</div>`:""}
+    ${verification?.status==="failed"?`<div class="setup-feedback error" role="alert"><strong>${esc(verification.message)}</strong>${verification.detail?`<small>${esc(verification.detail)}</small>`:""}</div>`:""}
+    ${managedHostInlineActionButtonsHtml(setup,nextAction)}
+    <details class="managed-host-technical">
+      <summary>Detall / Fer-ho manualment</summary>
+      <p>L'ordre llegeix les features actuals, modifica només les requerides i verifica el resultat. Les altres features es conserven.</p>
+      ${(action.manual_alternative||[]).length?`<ol>${action.manual_alternative.map(item=>`<li>${esc(item)}</li>`).join("")}</ol>`:""}
+    </details>
+  </div>`;
+}
+
+function managedHostRestartActionHtml(setup,preflight){
+  const nextAction=preflight.next_action||{};
+  const restart=nextAction.restart||{};
+  const verification=setup.restartVerification;
+  const automatic=restart.mode==="automatic";
+  return `<div class="${managedHostGuidanceClass(nextAction)} managed-host-bootstrap-guidance">
+    <div class="setup-kicker">Què he de fer ara?</div>
+    <div class="managed-host-result-head"><h3>${esc(nextAction.title)}</h3><span class="overview-badge temporary_access">Reinici pendent</span></div>
+    <p>${esc(nextAction.detail)}</p>
+    ${automatic?`<div class="managed-host-deferred-summary"><strong>PCC pot executar el reinici</strong><span>No es repetirà el canvi de features; després PCC esperarà que el contenidor torni a estar running.</span></div>`:`
+      <ol class="managed-host-manual-steps"><li>Obre el Shell del node Proxmox <strong>${esc(restart.node)}</strong>.</li><li>Copia i executa aquesta ordre:</li></ol>
+      <pre class="managed-host-command">${esc(restart.command||"")}</pre>
+      <div class="managed-host-bootstrap-actions"><button class="action-btn primary" data-managed-host-copy-restart>Copiar ordre</button>${managedHostCopyFeedbackHtml(setup,"restart")}</div>
+      <div class="managed-host-manual-return"><strong>3.</strong><span>Torna aquí quan el contenidor estigui running.</span></div>`}
+    ${verification?.status==="checking"?`<div class="setup-feedback info managed-host-live-status" role="status"><span></span><strong>${esc(verification.message||`Reiniciant ${restart.name||"el contenidor"}…`)}</strong><small>PCC comprova Proxmox i continuarà automàticament quan el guest estigui preparat.</small></div>`:""}
+    ${verification?.status==="failed"?`<div class="setup-feedback error" role="alert"><strong>${esc(verification.message)}</strong>${verification.detail?`<small>${esc(verification.detail)}</small>`:""}</div>`:""}
+    ${managedHostInlineActionButtonsHtml(setup,nextAction)}
+  </div>`;
+}
+
+function managedHostCopyFeedbackHtml(setup,target){
+  const feedback=setup.copyFeedback;
+  if(!feedback||feedback.target!==target)return "";
+  if(feedback.status==="copied")return `<span class="managed-host-copy-status" role="status">✓ Copiat</span>`;
+  return `<span class="managed-host-copy-status error" role="alert">${esc(feedback.message||"No s'ha pogut copiar. Selecciona l'ordre manualment.")}</span>`;
+}
+
+function managedHostPlanHtml(plan){
+  return `<div class="managed-host-plan">
+    <h3>Pla de preparació</h3>
+    ${managedHostPlanDetailsHtml(plan)}
+    ${plan.executable?`
+      <div class="setup-form">
+        ${managedHostSetup.bootstrap?`<div class="setup-feedback success setup-wide">Accés efímer preparat. PCC no necessita cap password.</div>`:`
+          <label>Usuari administrador temporal<input id="managedHostPrepareUser" autocomplete="username" placeholder="root"></label>
+          <label>Password temporal<input id="managedHostPreparePassword" type="password" autocomplete="current-password"></label>
+          <label class="setup-wide">Fingerprint SSH confirmada<input id="managedHostPrepareFingerprint" autocomplete="off" placeholder="SHA256:…"></label>`}
+        <label class="setup-check"><input id="managedHostConfirm" type="checkbox"><span>He revisat el pla i autoritzo explícitament els canvis automàtics indicats.<small>Inclou canvis PVE/LXC i un reinici només quan apareixen al pla.</small></span></label>
+      </div>
+    `:""}
+  </div>`;
+}
+
+function managedHostPlanDetailsHtml(plan){
+  return `${(plan.actions||[]).map(item=>`<div class="managed-host-plan-action"><span>${item.scope==="proxmox"?"PVE/LXC":"Guest"}</span><div><strong>${esc(item.label)}</strong><small>${esc(item.detail)}</small></div></div>`).join("")}
+    ${(plan.manual_steps||[]).map(item=>`<div class="setup-feedback warning"><strong>${esc(item.label)} · Pas assistit</strong><br>${esc(item.detail)}<ul>${(item.instructions||[]).map(step=>`<li>${esc(step)}</li>`).join("")}</ul></div>`).join("")}
+    ${(plan.blockers||[]).length?`<div class="setup-feedback error">Hi ha ${plan.blockers.length} incompatibilitat(s). PCC no improvisarà canvis host-level.</div>`:""}
+    <div class="managed-host-rollback"><strong>Rollback</strong><ul>${(plan.rollback||[]).map(item=>`<li>${esc(item)}</li>`).join("")}</ul></div>`;
+}
+
+function managedHostSessionStatusLabel(status){
+  return ({pending:"Pendent",running:"En curs",completed:"Completat",failed:"Error"})[status]||status;
+}
+
+function managedHostSessionHtml(session,selected){
+  const name=selected?.name||"el host";
+  const running=["created","running"].includes(session.status);
+  const title=session.status==="completed"
+    ? `${name} ja és Managed App Host`
+    : session.status==="failed"
+      ? `La preparació de ${name} ha fallat`
+      : `Preparant ${name}…`;
+  return `<div class="managed-host-session ${esc(session.status)}">
+    <div class="managed-host-operation-head">
+      <div><span class="setup-kicker">Operació de preparació</span><h3>${esc(title)}</h3><p>${running?"PCC està treballant. No cal fer res ni buscar el progrés més avall.":session.status==="completed"?"Validació final i registre managed completats.":"Revisa la fase marcada i el missatge d'error."}</p></div>
+      ${overviewBadge(session.status)}
+    </div>
+    <div class="managed-host-operation-progress">${(session.progress||[]).map(item=>`
+      <div class="managed-host-operation-phase ${esc(item.status)}">
+        <span class="managed-host-phase-indicator"></span><div><strong>${esc(item.label)}</strong><small>${esc(item.detail||"")}</small></div><em>${esc(managedHostSessionStatusLabel(item.status))}</em>
+      </div>`).join("")}</div>
+    ${session.error?`<div class="setup-feedback error" role="alert"><strong>La fase no s'ha pogut completar.</strong><small>${esc(session.error)}</small></div>`:""}
+    ${session.status==="completed"?`<div class="setup-feedback success"><strong>Managed App Host validat i registrat.</strong><small>Apps ja reconeix ${esc(name)} com a host managed.</small></div>`:""}
+    ${managedHostSetup.plan?`<details class="managed-host-technical managed-host-operation-plan"><summary>Pla i rollback</summary>${managedHostPlanDetailsHtml(managedHostSetup.plan)}</details>`:""}
+  </div>`;
+}
+
+async function loadManagedHostCandidates(rerender){
+  if(managedHostSetup.loading || managedHostSetup.candidates!==null)return;
+  managedHostSetup.loading=true;
+  try{
+    const response=await fetch("/api/managed-app-hosts/candidates",{cache:"no-store"});
+    const data=await response.json();
+    if(!data.ok)throw new Error(data.error||"No s'han pogut carregar els candidats");
+    managedHostSetup.candidates=data.candidates||[];
+    managedHostSetup.selected=data.recommended||null;
+  }catch(error){managedHostSetup.error=error.message}
+  finally{managedHostSetup.loading=false;rerender()}
+}
+
+async function runManagedHostPreflight(rerender,{withCredentials=false}={}){
+  const address=document.getElementById("managedHostAddress")?.value
+    || managedHostSetup.address||"";
+  const port=Number(document.getElementById("managedHostPort")?.value||managedHostSetup.port||22);
+  managedHostSetup.address=address;
+  managedHostSetup.port=port;
+  managedHostSetup.storageRoot=document.getElementById("managedHostStorageRoot")?.value
+    || managedHostSetup.storageRoot||"/srv/pcc/apps";
+  const access={address,port,storage_root:managedHostSetup.storageRoot};
+  if(withCredentials==="bootstrap"){
+    access.address=document.getElementById("managedHostBootstrapAddress")?.value||address;
+    access.port=Number(document.getElementById("managedHostBootstrapPort")?.value||port);
+    access.bootstrap_id=managedHostSetup.bootstrap?.id;
+    access.host_key_fingerprint=document.getElementById("managedHostBootstrapFingerprint")?.value
+      ||managedHostSetup.bootstrapFingerprint
+      ||managedHostSetup.bootstrap?.host_key_fingerprint||"";
+    managedHostSetup.address=access.address;
+    managedHostSetup.port=access.port;
+    managedHostSetup.bootstrapFingerprint=access.host_key_fingerprint;
+  }else if(withCredentials){
+    access.user=document.getElementById("managedHostAdminUser")?.value||"";
+    access.password=document.getElementById("managedHostAdminPassword")?.value||"";
+    access.host_key_fingerprint=document.getElementById("managedHostFingerprint")?.value||"";
+  }
+  managedHostSetup.error=null;
+  if(withCredentials==="bootstrap"){
+    managedHostSetup.bootstrapVerification={status:"checking"};
+    rerender();
+  }
+  try{
+    const response=await fetch("/api/managed-app-hosts/preflight",{
+      method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({resource_id:managedHostSetup.selected,temporary_access:access})
+    });
+    const data=await response.json().catch(()=>{throw new Error(`Resposta invàlida del servidor (${response.status})`)});
+    if(!response.ok||!data.ok)throw new Error(data.error||`Preflight fallit (${response.status})`);
+    managedHostSetup.preflight=data.preflight;
+    managedHostSetup.plan=null;
+    managedHostSetup.accessMode=null;
+    if(!managedHostSetup.address&&data.preflight.suggested_addresses?.length)managedHostSetup.address=data.preflight.suggested_addresses[0];
+    if(withCredentials==="bootstrap"){
+      if(data.preflight.next_action?.id==="temporary_access"){
+        const selected=(managedHostSetup.candidates||[]).find(item=>item.id===managedHostSetup.selected);
+        managedHostSetup.bootstrapVerification={
+          status:"failed",
+          message:`Encara no podem connectar amb ${selected?.name||"el contenidor"}. Executa l'ordre indicada al Shell de Proxmox i torna-ho a provar.`,
+          detail:data.preflight.guest_inspection_error||"El canal temporal encara no respon."
+        };
+      }else managedHostSetup.bootstrapVerification={status:"completed"};
+    }
+  }catch(error){
+    if(withCredentials==="bootstrap"){
+      const selected=(managedHostSetup.candidates||[]).find(item=>item.id===managedHostSetup.selected);
+      managedHostSetup.bootstrapVerification={
+        status:"failed",
+        message:`No hem pogut comprovar l'accés a ${selected?.name||"el contenidor"}. Torna-ho a provar.`,
+        detail:error.message
+      };
+    }else managedHostSetup.error=error.message||"Preflight fallit";
+  }finally{
+    access.password="";
+    rerender();
+  }
+}
+
+async function generateManagedHostBootstrap(rerender){
+  managedHostSetup.error=null;
+  const address=managedHostSetup.address||managedHostSetup.preflight?.suggested_addresses?.[0]||"";
+  try{
+    const response=await fetch("/api/managed-app-hosts/bootstrap-guidance",{
+      method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({resource_id:managedHostSetup.selected,address,port:managedHostSetup.port||22})
+    });
+    const data=await response.json().catch(()=>{throw new Error(`Resposta invàlida del servidor (${response.status})`)});
+    if(!response.ok||!data.ok)throw new Error(data.error||"No s'ha pogut generar el pas assistit");
+    managedHostSetup.bootstrap=data.bootstrap;
+    managedHostSetup.bootstrapFingerprint=data.bootstrap.host_key_fingerprint||"";
+    managedHostSetup.bootstrapVerification=null;
+    managedHostSetup.bootstrapCopied=false;
+    managedHostSetup.copyFeedback=null;
+    managedHostSetup.address=address;
+    managedHostSetup.accessMode="bootstrap";
+  }catch(error){managedHostSetup.error=error.message||"No s'ha pogut generar el pas assistit"}
+  rerender();
+}
+
+async function loadManagedHostPlan(rerender){
+  const response=await fetch("/api/managed-app-hosts/plan",{
+    method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({resource_id:managedHostSetup.selected,address:managedHostSetup.address,storage_root:managedHostSetup.storageRoot})
+  });
+  const data=await response.json();
+  if(!data.ok)managedHostSetup.error=data.error||"No s'ha pogut generar el pla";
+  else managedHostSetup.plan=data.plan;
+  rerender();
+}
+
+async function startManagedHostPreparation(rerender){
+  if(!document.getElementById("managedHostConfirm")?.checked){
+    managedHostSetup.error="Cal confirmar explícitament el pla.";
+    rerender();
+    return;
+  }
+  const password=document.getElementById("managedHostPreparePassword")?.value||"";
+  managedHostSetup.error=null;
+  try{
+    const data=await managedHostJsonRequest("/api/managed-app-hosts/preparation-sessions",{
+      resource_id:managedHostSetup.selected,
+      plan_id:managedHostSetup.plan.plan_id,
+      confirmation:managedHostSetup.plan.plan_id,
+      temporary_access:{
+        address:managedHostSetup.address,port:managedHostSetup.port||22,
+        user:document.getElementById("managedHostPrepareUser")?.value||"",
+        password,
+        host_key_fingerprint:document.getElementById("managedHostPrepareFingerprint")?.value||"",
+        bootstrap_id:managedHostSetup.bootstrap?.id||null
+      }
+    });
+    managedHostSetup.session=data.session;
+    rerender();
+    pollManagedHostPreparation(data.session_id,rerender);
+  }catch(error){
+    managedHostSetup.error=error.message||"No s'ha pogut iniciar la preparació";
+    rerender();
+  }
+}
+
+function cancelManagedHostSessionPolling(){
+  if(managedHostSetup.sessionPollTimer)clearTimeout(managedHostSetup.sessionPollTimer);
+  managedHostSetup.sessionPollTimer=null;
+  managedHostSetup.sessionPollToken+=1;
+}
+
+function pollManagedHostPreparation(sessionId,rerender){
+  cancelManagedHostSessionPolling();
+  const token=managedHostSetup.sessionPollToken;
+  const tick=async()=>{
+    if(token!==managedHostSetup.sessionPollToken||!managedHostWorkspaceOpen)return;
+    try{
+      const response=await fetch(`/api/managed-app-hosts/preparation-sessions/${encodeURIComponent(sessionId)}`,{cache:"no-store"});
+      const data=await response.json().catch(()=>{throw new Error(`Resposta invàlida del servidor (${response.status})`)});
+      if(!response.ok||!data.ok)throw new Error(data.error||"Sessió no disponible");
+      managedHostSetup.session=data.session;
+      managedHostSetup.error=null;
+      rerender();
+      if(["created","running"].includes(data.session.status)){
+        managedHostSetup.sessionPollTimer=setTimeout(tick,1000);
+      }else if(data.session.status==="completed"){
+        onboardingJourneyCache=null;
+        overviewCache=null;
+      }
+    }catch(error){
+      managedHostSetup.error=`No s'ha pogut actualitzar el progrés: ${error.message||"error desconegut"}`;
+      rerender();
+    }
+  };
+  tick();
+}
+
+function managedHostTemporaryAccess(){
+  return {
+    address:managedHostSetup.address||"",
+    port:Number(managedHostSetup.port||22),
+    storage_root:managedHostSetup.storageRoot||"/srv/pcc/apps",
+    bootstrap_id:managedHostSetup.bootstrap?.id||null,
+    host_key_fingerprint:managedHostSetup.bootstrapFingerprint
+      ||managedHostSetup.bootstrap?.host_key_fingerprint||""
+  };
+}
+
+async function managedHostJsonRequest(url,body){
+  const response=await fetch(url,{
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify(body)
+  });
+  const data=await response.json().catch(()=>{
+    throw new Error(`Resposta invàlida del servidor (${response.status})`);
+  });
+  if(!response.ok||!data.ok)throw new Error(data.error||`Operació fallida (${response.status})`);
+  return data;
+}
+
+async function writeManagedHostClipboard(value){
+  const text=String(value||"");
+  if(navigator.clipboard?.writeText){
+    try{
+      await navigator.clipboard.writeText(text);
+      return;
+    }catch(_error){
+      // HTTP/insecure contexts and some browser policies require the legacy path.
+    }
+  }
+  const previous=document.activeElement;
+  const field=document.createElement("textarea");
+  field.value=text;
+  field.setAttribute("readonly","");
+  field.setAttribute("aria-hidden","true");
+  field.style.position="fixed";
+  field.style.left="-9999px";
+  field.style.top="0";
+  field.style.opacity="0";
+  document.body.appendChild(field);
+  try{
+    field.focus();
+    field.select();
+    field.setSelectionRange(0,field.value.length);
+    if(typeof document.execCommand!=="function"||!document.execCommand("copy"))
+      throw new Error("El navegador no permet copiar automàticament en aquest context HTTP.");
+  }finally{
+    field.remove();
+    previous?.focus?.();
+  }
+}
+
+async function copyManagedHostCommand(command,target,rerender){
+  try{
+    await writeManagedHostClipboard(command);
+    managedHostSetup.copyFeedback={target,status:"copied"};
+    managedHostSetup.error=null;
+  }catch(error){
+    managedHostSetup.copyFeedback={
+      target,
+      status:"error",
+      message:error.message||"No s'ha pogut copiar. Selecciona l'ordre manualment."
+    };
+  }
+  rerender();
+}
+
+async function verifyManagedHostAssistedAction(rerender){
+  const nextAction=managedHostSetup.preflight?.next_action||{};
+  managedHostSetup.assistedVerification={status:"checking"};
+  managedHostSetup.error=null;
+  rerender();
+  try{
+    const data=await managedHostJsonRequest(
+      "/api/managed-app-hosts/assisted-actions/verify",
+      {
+        resource_id:managedHostSetup.selected,
+        check_id:nextAction.check_id,
+        temporary_access:managedHostTemporaryAccess()
+      }
+    );
+    managedHostSetup.preflight=data.preflight||managedHostSetup.preflight;
+    managedHostSetup.plan=null;
+    if(!data.verified){
+      managedHostSetup.assistedVerification={
+        status:"failed",
+        message:`Proxmox encara no confirma el canvi a ${(managedHostSetup.candidates||[]).find(item=>item.id===managedHostSetup.selected)?.name||"el contenidor"}.`,
+        detail:data.error||"Executa o revisa l'ordre i torna-ho a provar."
+      };
+    }else{
+      managedHostSetup.assistedVerification=null;
+      managedHostSetup.assistedCopied=false;
+      managedHostSetup.copyFeedback=null;
+      managedHostSetup.restartVerification=null;
+      managedHostSetup.restartRequested=false;
+    }
+  }catch(error){
+    managedHostSetup.assistedVerification={
+      status:"failed",
+      message:"No hem pogut verificar el canvi a Proxmox. Torna-ho a provar.",
+      detail:error.message||"Error desconegut"
+    };
+  }
+  rerender();
+}
+
+function cancelManagedHostRestartPolling({pause=false}={}){
+  if(managedHostSetup.restartPollTimer)clearTimeout(managedHostSetup.restartPollTimer);
+  managedHostSetup.restartPollTimer=null;
+  managedHostSetup.restartPollToken+=1;
+  if(pause&&managedHostSetup.restartVerification?.status==="checking")
+    managedHostSetup.restartVerification={status:"paused"};
+}
+
+async function pollManagedHostRestart(rerender,{maxAttempts=30}={}){
+  cancelManagedHostRestartPolling();
+  const token=managedHostSetup.restartPollToken;
+  const selected=(managedHostSetup.candidates||[]).find(item=>item.id===managedHostSetup.selected);
+  let attempt=0;
+  let lastError="";
+  const tick=async()=>{
+    if(token!==managedHostSetup.restartPollToken||!managedHostWorkspaceOpen)return;
+    attempt+=1;
+    try{
+      const data=await managedHostJsonRequest(
+        "/api/managed-app-hosts/assisted-actions/restart/verify",
+        {
+          resource_id:managedHostSetup.selected,
+          temporary_access:managedHostTemporaryAccess()
+        }
+      );
+      if(data.verified){
+        managedHostSetup.preflight=data.preflight||managedHostSetup.preflight;
+        managedHostSetup.plan=null;
+        managedHostSetup.restartVerification=null;
+        managedHostSetup.restartRequested=false;
+        managedHostSetup.copyFeedback=null;
+        managedHostSetup.restartPollTimer=null;
+        rerender();
+        return;
+      }
+      lastError=data.error||lastError;
+      managedHostSetup.restartVerification={
+        status:"checking",
+        phase:data.phase||"proxmox",
+        attempt,
+        message:data.phase==="guest_readiness"
+          ? `${selected?.name||"El contenidor"} ja està running; esperant SSH i readiness…`
+          : `Reiniciant ${selected?.name||"el contenidor"}…`
+      };
+    }catch(error){
+      lastError=error.message||"Error temporal de verificació";
+      managedHostSetup.restartVerification={
+        status:"checking",
+        phase:"retrying",
+        attempt,
+        message:`Reiniciant ${selected?.name||"el contenidor"}…`
+      };
+    }
+    rerender();
+    if(attempt>=maxAttempts){
+      managedHostSetup.restartVerification={
+        status:"failed",
+        message:`No hem pogut confirmar que ${selected?.name||"el contenidor"} estigui disponible.`,
+        detail:lastError||"Comprova l'estat a Proxmox i torna-ho a provar."
+      };
+      managedHostSetup.restartPollTimer=null;
+      rerender();
+      return;
+    }
+    const delay=Math.min(2000+attempt*250,5000);
+    managedHostSetup.restartPollTimer=setTimeout(tick,delay);
+  };
+  await tick();
+}
+
+async function restartManagedHostAssistedAction(rerender){
+  const restart=managedHostSetup.preflight?.next_action?.restart||{};
+  managedHostSetup.restartVerification={
+    status:"checking",
+    phase:"starting",
+    message:`Reiniciant ${restart.name||(managedHostSetup.candidates||[]).find(item=>item.id===managedHostSetup.selected)?.name||"el contenidor"}…`
+  };
+  managedHostSetup.error=null;
+  rerender();
+  try{
+    if(restart.mode==="automatic"&&!managedHostSetup.restartRequested){
+      await managedHostJsonRequest(
+        "/api/managed-app-hosts/assisted-actions/restart",
+        {resource_id:managedHostSetup.selected}
+      );
+      managedHostSetup.restartRequested=true;
+    }
+    await pollManagedHostRestart(rerender);
+  }catch(error){
+    cancelManagedHostRestartPolling();
+    managedHostSetup.restartVerification={
+      status:"failed",
+      message:"No hem pogut iniciar el reinici automàtic.",
+      detail:error.message||"Error desconegut"
+    };
+  }
+  rerender();
+}
+
+function resetManagedHostFlow({keepSelection=false}={}){
+  cancelManagedHostRestartPolling();
+  cancelManagedHostSessionPolling();
+  if(!keepSelection)managedHostSetup.selected=null;
+  managedHostSetup.preflight=null;
+  managedHostSetup.plan=null;
+  managedHostSetup.session=null;
+  managedHostSetup.bootstrap=null;
+  managedHostSetup.bootstrapVerification=null;
+  managedHostSetup.bootstrapCopied=false;
+  managedHostSetup.bootstrapFingerprint=null;
+  managedHostSetup.assistedVerification=null;
+  managedHostSetup.assistedCopied=false;
+  managedHostSetup.copyFeedback=null;
+  managedHostSetup.restartVerification=null;
+  managedHostSetup.restartRequested=false;
+  managedHostSetup.accessMode=null;
+  managedHostSetup.error=null;
+}
+
+function bindManagedHostInteractions(rerender){
+  document.querySelectorAll("[data-managed-host-select]").forEach(button=>{
+    button.onclick=()=>{
+      resetManagedHostFlow();
+      managedHostSetup.selected=button.dataset.managedHostSelect;
+      rerender();
+    };
+  });
+  document.querySelector("[data-managed-host-change]")?.addEventListener("click",()=>{
+    if(!managedHostCanChangeSelection())return;
+    resetManagedHostFlow();
+    rerender();
+  });
+  document.querySelector("[data-managed-host-preflight]")?.addEventListener("click",()=>runManagedHostPreflight(rerender));
+  document.querySelector("[data-managed-host-inspect]")?.addEventListener("click",()=>runManagedHostPreflight(rerender,{withCredentials:true}));
+  document.querySelector("[data-managed-host-bootstrap]")?.addEventListener("click",()=>generateManagedHostBootstrap(rerender));
+  document.querySelector("[data-managed-host-existing-access]")?.addEventListener("click",()=>{
+    managedHostSetup.accessMode="existing";
+    rerender();
+  });
+  document.querySelector("[data-managed-host-access-back]")?.addEventListener("click",()=>{
+    managedHostSetup.accessMode=null;
+    rerender();
+  });
+  document.querySelector("[data-managed-host-bootstrap-inspect]")?.addEventListener("click",()=>runManagedHostPreflight(rerender,{withCredentials:"bootstrap"}));
+  document.querySelector("[data-managed-host-copy-bootstrap]")?.addEventListener("click",async()=>{
+    await copyManagedHostCommand(managedHostSetup.bootstrap?.command,"bootstrap",rerender);
+  });
+  document.querySelector("[data-managed-host-copy-assisted]")?.addEventListener("click",async()=>{
+    await copyManagedHostCommand(
+      managedHostSetup.preflight?.next_action?.assisted_action?.command,
+      "assisted",
+      rerender
+    );
+  });
+  document.querySelector("[data-managed-host-assisted-verify]")?.addEventListener("click",()=>verifyManagedHostAssistedAction(rerender));
+  document.querySelector("[data-managed-host-copy-restart]")?.addEventListener("click",async()=>{
+    await copyManagedHostCommand(
+      managedHostSetup.preflight?.next_action?.restart?.command,
+      "restart",
+      rerender
+    );
+  });
+  document.querySelector("[data-managed-host-restart]")?.addEventListener("click",()=>restartManagedHostAssistedAction(rerender));
+  document.querySelector("[data-managed-host-plan]")?.addEventListener("click",()=>loadManagedHostPlan(rerender));
+  document.querySelector("[data-managed-host-prepare]")?.addEventListener("click",()=>startManagedHostPreparation(rerender));
+}
+
 function bindSystemSetupInteractions(rerender){
+  document.querySelectorAll("[data-open-managed-host-workspace]").forEach(button=>{
+    button.onclick=openManagedHostWorkspace;
+  });
   document.querySelectorAll("[data-setup-mode]").forEach(button=>{
     button.onclick=()=>{
       onboardingMode=button.dataset.setupMode;
@@ -9375,8 +10293,12 @@ function bindSystemSetupInteractions(rerender){
   if(automatic)automatic.onclick=bootstrapOnboardingProxmox;
   document.querySelectorAll("[data-focus-system-setup]").forEach(button=>{
     button.onclick=()=>{
-      systemSetupFocus=button.dataset.focusSystemSetup;
-      rerender();
+      const featureId=button.dataset.focusSystemSetup;
+      if(featureId==="apps")openManagedHostWorkspace();
+      else{
+        systemSetupFocus=featureId;
+        rerender();
+      }
     };
   });
   document.querySelectorAll("[data-skip-guidance]").forEach(button=>{

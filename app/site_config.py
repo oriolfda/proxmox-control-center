@@ -91,6 +91,7 @@ class SiteHost:
         default_factory=lambda: HostPolicy(POLICY_READONLY)
     )
     credential_refs: dict[str, str] = field(default_factory=dict)
+    managed_app_host: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self):
         host_id = str(self.id or "").strip()
@@ -164,7 +165,19 @@ class SiteHost:
 
     @property
     def install_placement_allowed(self):
-        return self.policy.install_placement_allowed
+        if not self.policy.install_placement_allowed:
+            return False
+
+        managed = self.managed_app_host
+        if not managed:
+            # Compatibility hosts predate the Managed App Host document.
+            return True
+
+        return (
+            managed.get("schema_version") == 1
+            and managed.get("readiness") == "ready"
+            and bool(managed.get("validated_at"))
+        )
 
     def to_dict(self):
         data = {
@@ -180,6 +193,7 @@ class SiteHost:
             "preferred_categories": list(self.preferred_categories),
             "policy": self.policy.to_dict(),
             "credential_refs": dict(self.credential_refs),
+            "managed_app_host": dict(self.managed_app_host),
         }
 
         if self.vmid is not None:
@@ -214,6 +228,7 @@ class SiteHost:
                 data.get("policy") or {"mode": POLICY_READONLY}
             ),
             credential_refs=dict(data.get("credential_refs") or {}),
+            managed_app_host=dict(data.get("managed_app_host") or {}),
         )
 
     def to_legacy_docker_host(self):
@@ -236,6 +251,8 @@ class SiteHost:
             "protected": self.policy.protected,
             "protected_reason": self.policy.reason,
             "credential_refs": dict(self.credential_refs),
+            "endpoints": dict(self.endpoints),
+            "managed_app_host": dict(self.managed_app_host),
         }
 
 
@@ -292,6 +309,29 @@ class SiteConfig:
     def provider_config(self, provider):
         return dict(self.providers.get(provider) or {})
 
+    def resource_policy(self, resource_id):
+        policies = self.metadata.get("resource_policies") or {}
+        data = policies.get(str(resource_id or "").strip())
+        return HostPolicy.from_dict(data) if data else None
+
+    def with_resource_policy(self, resource_id, policy):
+        resource_id = str(resource_id or "").strip()
+        if not resource_id:
+            raise ValueError("Resource identity is required.")
+        if not isinstance(policy, HostPolicy):
+            raise ValueError("Host policy is required.")
+        metadata = dict(self.metadata)
+        policies = dict(metadata.get("resource_policies") or {})
+        policies[resource_id] = policy.to_dict()
+        metadata["resource_policies"] = policies
+        return SiteConfig(
+            site_id=self.site_id,
+            hosts=self.hosts,
+            providers=dict(self.providers),
+            metadata=metadata,
+            schema_version=self.schema_version,
+        )
+
     def with_provider_config(self, provider, config):
         provider = str(provider or "").strip()
         if not provider:
@@ -306,6 +346,20 @@ class SiteConfig:
             site_id=self.site_id,
             hosts=self.hosts,
             providers=providers,
+            metadata=dict(self.metadata),
+            schema_version=self.schema_version,
+        )
+
+    def with_host(self, host):
+        if not isinstance(host, SiteHost):
+            raise ValueError("Site host is required.")
+
+        hosts = [item for item in self.hosts if item.id != host.id]
+        hosts.append(host)
+        return SiteConfig(
+            site_id=self.site_id,
+            hosts=tuple(hosts),
+            providers=dict(self.providers),
             metadata=dict(self.metadata),
             schema_version=self.schema_version,
         )

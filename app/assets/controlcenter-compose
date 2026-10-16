@@ -1,0 +1,29 @@
+#!/bin/sh
+set -eu
+
+action=${1:-}
+compose=${2:-}
+shift 2 || true
+
+case "$compose" in
+  /opt/*/compose.yml) ;;
+  *) echo "Compose path is outside /opt/<app>/compose.yml" >&2; exit 2 ;;
+esac
+
+app=${compose#/opt/}
+app=${app%/compose.yml}
+case "$app" in
+  ""|*[!a-zA-Z0-9_.-]*) echo "Invalid app name" >&2; exit 2 ;;
+esac
+
+test -f "$compose"
+test ! -L "$compose"
+
+case "$action" in
+  pull) docker compose -f "$compose" pull "$@" ;;
+  up) docker compose -f "$compose" up -d --remove-orphans "$@" ;;
+  config-quiet) docker compose -f "$compose" config --quiet ;;
+  config-images) docker compose -f "$compose" config --images ;;
+  ps-q) docker compose -f "$compose" ps -q "$@" ;;
+  *) echo "Unsupported compose operation" >&2; exit 2 ;;
+esac

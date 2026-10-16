@@ -12,6 +12,7 @@ PCC_PRIVILEGES = (
     "Datastore.Audit",
     "Sys.Audit",
     "VM.Audit",
+    "VM.Config.Options",
     "VM.PowerMgmt",
 )
 

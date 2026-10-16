@@ -252,6 +252,11 @@ print(json.dumps({{
         self.assertIn("només es mostra una vegada", js)
         self.assertIn("self-signed", js)
         self.assertIn("function managedAppHostSetupHtml", js)
+        self.assertIn("function openManagedHostWorkspace", js)
+        self.assertIn('role="dialog" aria-modal="true"', js)
+        self.assertIn("managed-host-workspace-footer", js)
+        self.assertIn("managed-host-workspace-body", js)
+        self.assertIn("data-open-managed-host-workspace", js)
         self.assertIn("Preparar Apps →", js)
         self.assertNotIn("Sense hosts Docker", js)
 
@@ -277,6 +282,9 @@ print(json.dumps({{
         self.assertIn("function openSystemSetup(featureId=null)", js)
         self.assertIn("pending_optional_count", js)
         self.assertIn("has-setup-pending", css)
+        self.assertIn("grid-template-rows:auto auto minmax(0,1fr) auto", css)
+        self.assertIn("max-height:230px;overflow:auto", css)
+        self.assertIn("height:min(920px,calc(100dvh - 32px))", css)
 
     def test_pending_apps_zone_preserves_geometry_and_connections(self):
         result = self._run_script("""

@@ -1,0 +1,45 @@
+#!/usr/bin/python3
+import pathlib
+import shutil
+import sys
+
+import yaml
+
+
+def compose_path(value):
+    path = pathlib.Path(value)
+    parts = path.parts
+    if len(parts) != 4 or parts[0] != "/" or parts[1] != "opt" or parts[3] != "compose.yml":
+        raise SystemExit("Compose path is outside /opt/<app>/compose.yml")
+    if not parts[2] or any(ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-" for ch in parts[2]):
+        raise SystemExit("Invalid app name")
+    if path.is_symlink() or not path.is_file():
+        raise SystemExit("Compose file is unavailable")
+    return path
+
+
+action = sys.argv[1] if len(sys.argv) > 1 else ""
+path = compose_path(sys.argv[2] if len(sys.argv) > 2 else "")
+
+if action == "replace-image" and len(sys.argv) == 5:
+    old, new = sys.argv[3:5]
+    data = yaml.safe_load(path.read_text())
+    changed = False
+    for service in (data.get("services") or {}).values():
+        if service.get("image") == old:
+            service["image"] = new
+            changed = True
+    if not changed:
+        raise SystemExit("Configured image was not found")
+    backup = path.with_suffix(".yml.pcc-backup")
+    shutil.copy2(path, backup)
+    temporary = path.with_suffix(".yml.tmp")
+    temporary.write_text(yaml.safe_dump(data, sort_keys=False))
+    temporary.replace(path)
+elif action == "restore" and len(sys.argv) == 3:
+    backup = path.with_suffix(".yml.pcc-backup")
+    if not backup.is_file():
+        raise SystemExit("Compose backup is unavailable")
+    shutil.copy2(backup, path)
+else:
+    raise SystemExit("Unsupported compose-file operation")

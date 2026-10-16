@@ -1,0 +1,154 @@
+#!/bin/sh
+set -eu
+
+if [ -r /etc/proxmox-control-center/managed-host.env ]; then
+  . /etc/proxmox-control-center/managed-host.env
+fi
+storage_root=${PCC_MANAGED_STORAGE_ROOT:-/srv/pcc/apps}
+action=${1:-}
+app=${2:-}
+
+valid_app() {
+  case "$1" in
+    ""|*[!a-zA-Z0-9_.-]*) echo "Invalid app name" >&2; exit 2 ;;
+  esac
+}
+
+if [ "$action" = "host-ready" ]; then
+  command -v docker >/dev/null
+  docker compose version >/dev/null
+  test -d "$storage_root"
+  test -x /usr/local/sbin/controlcenter-compose
+  exit 0
+fi
+
+if [ "$action" = "inventory" ]; then
+  docker ps -a --format '{{json .}}'
+  echo '__STATS__'
+  docker stats --no-stream --format '{{json .}}'
+  exit 0
+fi
+
+if [ "$action" = "cleanup-bootstrap" ]; then
+  rm -f /etc/sudoers.d/pcc-bootstrap
+
+  if id pcc-bootstrap >/dev/null 2>&1; then
+    attempts=0
+    while [ "$attempts" -lt 10 ]; do
+      if ! pgrep -u pcc-bootstrap >/dev/null 2>&1; then
+        break
+      fi
+      attempts=$((attempts + 1))
+      sleep 1
+    done
+
+    if pgrep -u pcc-bootstrap >/dev/null 2>&1; then
+      echo "Bootstrap cleanup blocked: pcc-bootstrap still has running processes." >&2
+      exit 20
+    fi
+
+    if ! userdel -r pcc-bootstrap; then
+      echo "Bootstrap cleanup failed: could not remove pcc-bootstrap user." >&2
+      exit 21
+    fi
+  fi
+
+  if getent group pcc-bootstrap >/dev/null 2>&1; then
+    if ! groupdel pcc-bootstrap; then
+      echo "Bootstrap cleanup failed: could not remove pcc-bootstrap group." >&2
+      exit 22
+    fi
+  fi
+
+  if [ -e /etc/sudoers.d/pcc-bootstrap ]; then
+    echo "Bootstrap cleanup failed: sudoers entry remains." >&2
+    exit 23
+  fi
+  if [ -e /home/pcc-bootstrap ]; then
+    echo "Bootstrap cleanup failed: bootstrap home remains." >&2
+    exit 24
+  fi
+  if id pcc-bootstrap >/dev/null 2>&1; then
+    echo "Bootstrap cleanup failed: bootstrap user remains." >&2
+    exit 25
+  fi
+  if getent group pcc-bootstrap >/dev/null 2>&1; then
+    echo "Bootstrap cleanup failed: bootstrap group remains." >&2
+    exit 26
+  fi
+  exit 0
+fi
+
+valid_app "$app"
+project="/opt/$app"
+storage="$storage_root/$app"
+marker="$project/.pcc-managed"
+
+case "$action" in
+  state)
+    test -d "$project" && echo PROJECT_EXISTS=yes || echo PROJECT_EXISTS=no
+    test -d "$storage" && echo STORAGE_EXISTS=yes || echo STORAGE_EXISTS=no
+    ;;
+  prepare)
+    install -d -o controlcenter -g controlcenter -m 0750 "$project" "$storage"
+    : > "$marker"
+    chown controlcenter:controlcenter "$marker"
+    chmod 0640 "$marker"
+    ;;
+  mkdir-storage)
+    relative=${3:-}
+    case "$relative" in ""|/*|*..*) echo "Invalid storage path" >&2; exit 2 ;; esac
+    install -d -o controlcenter -g controlcenter -m 0750 "$storage/$relative"
+    ;;
+  install-compose)
+    test -f "$marker"
+    temporary="$project/.compose.yml.tmp"
+    umask 027
+    cat > "$temporary"
+    docker compose -f "$temporary" config --quiet
+    chown controlcenter:controlcenter "$temporary"
+    chmod 0640 "$temporary"
+    mv "$temporary" "$project/compose.yml"
+    ;;
+  validate-service)
+    service=${3:-}
+    case "$service" in ""|*[!a-zA-Z0-9_.-]*) echo "Invalid service" >&2; exit 2 ;; esac
+    cid=$(docker compose -f "$project/compose.yml" ps -q "$service")
+    test -n "$cid"
+    test "$(docker inspect -f '{{.State.Running}}' "$cid")" = true
+    ;;
+  is-managed) test -f "$marker" ;;
+  down) test -f "$marker"; docker compose -f "$project/compose.yml" down ;;
+  delete-storage) test -f "$marker"; rm -rf -- "$storage" ;;
+  cleanup-project) test -f "$marker"; rm -f -- "$project/compose.yml" "$marker"; rmdir "$project" 2>/dev/null || true ;;
+  diagnose)
+    echo "project=$project"
+    docker compose -f "$project/compose.yml" ps 2>&1 || true
+    ;;
+  compose-restart) test -f "$marker"; docker compose -f "$project/compose.yml" restart ;;
+  inspect)
+    shift 2
+    test "$#" -gt 0
+    for name in "$@"; do case "$name" in ""|*[!a-zA-Z0-9_.-]*) exit 2 ;; esac; done
+    docker inspect --format '{{json .}}' "$@"
+    ;;
+  project-action)
+    operation=${3:-}
+    case "$operation" in start|stop) ;; *) exit 2 ;; esac
+    ids=$(docker ps -aq --filter "label=com.docker.compose.project=$app")
+    test -n "$ids"
+    docker "$operation" $ids
+    ;;
+  logs)
+    component=${3:-}
+    tail=${4:-200}
+    case "$component" in ""|*[!a-zA-Z0-9_.-]*) exit 2 ;; esac
+    case "$tail" in ""|*[!0-9]*) exit 2 ;; esac
+    test "$tail" -ge 20 && test "$tail" -le 1000
+    docker logs --tail "$tail" --timestamps "$component"
+    ;;
+  generate-rsa-jwk)
+    /usr/local/libexec/proxmox-control-center/controlcenter-rsa-jwk
+    ;;
+  *) echo "Unsupported lifecycle operation" >&2; exit 2 ;;
+esac

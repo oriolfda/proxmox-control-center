@@ -15,7 +15,9 @@ import app.feature_config as feature_config_store
 import app.overview_config as overview_config_store
 from app.credential_store import (
     delete_credential,
+    make_secret_ref,
     restore_credential_snapshot,
+    set_credential,
     snapshot_credential,
 )
 from app.feature_config import (
@@ -47,6 +49,14 @@ from app.catalog_intelligence import (
 )
 from app.update_pipeline import build_plan
 from app.install_planner import build_install_plan
+from app.managed_app_hosts import (
+    HostPolicyDeniedError,
+    assert_preparation_authorized,
+    build_candidates as build_managed_host_candidates,
+    build_preflight as build_managed_host_preflight,
+    build_preparation_plan,
+    resource_identity as managed_host_resource_identity,
+)
 from app.install_catalog import load_install_artifacts, load_install_bundle
 from app.install_requirements import extract_requirements
 from app.install_defaults import resolve_install_defaults
@@ -79,6 +89,18 @@ state = {
     "pve_last_refresh": None,
     "pve_error": None
 }
+managed_host_preflights = {}
+managed_host_plans = {}
+managed_host_host_keys = {}
+managed_host_sessions = {}
+managed_host_bootstraps = {}
+managed_host_pending_restarts = {}
+
+
+def reload_docker_hosts():
+    global DOCKER_HOSTS
+    DOCKER_HOSTS = site_config_store.SITE_CONFIG.legacy_docker_hosts()
+    return DOCKER_HOSTS
 
 def provider_state(
     *,
@@ -147,7 +169,8 @@ def proxmox_status():
 
 
 def docker_status():
-    if not DOCKER_HOSTS:
+    managed_hosts = site_config_store.SITE_CONFIG.install_placement_hosts("docker")
+    if not managed_hosts:
         return provider_state(
             configured=False,
             status="not_configured",
@@ -155,7 +178,11 @@ def docker_status():
             online=0,
         )
 
-    hosts = list(state.get("hosts", {}).values())
+    managed_vmids = {host.vmid for host in managed_hosts if host.vmid is not None}
+    hosts = [
+        host for host in (state.get("hosts", {}) or {}).values()
+        if host.get("ct") in managed_vmids
+    ]
     online = sum(1 for host in hosts if host.get("online"))
     errors = [
         host.get("error")
@@ -702,7 +729,7 @@ def pve_headers():
         site_config_store.SITE_CONFIG
     ).headers()
 
-async def pve_get(path):
+async def pve_get(path, params=None):
     credentials = resolve_proxmox_credentials(
         site_config_store.SITE_CONFIG
     )
@@ -713,7 +740,8 @@ async def pve_get(path):
     ) as client:
         r = await client.get(
             f"{credentials.url.rstrip('/')}/api2/json{path}",
-            headers=credentials.headers()
+            headers=credentials.headers(),
+            params=params,
         )
         r.raise_for_status()
         return r.json()["data"]
@@ -742,6 +770,23 @@ async def pve_post(path, data=None):
         r.raise_for_status()
         return r.json()["data"]
 
+
+async def pve_put(path, data=None):
+    credentials = resolve_proxmox_credentials(
+        site_config_store.SITE_CONFIG
+    )
+    async with httpx.AsyncClient(
+        verify=credentials.verify_tls,
+        timeout=30,
+    ) as client:
+        response = await client.put(
+            f"{credentials.url.rstrip('/')}/api2/json{path}",
+            headers=credentials.headers(),
+            data=data,
+        )
+        response.raise_for_status()
+        return response.json()["data"]
+
 def normalize_resource(r):
     return {
         "id": r.get("id"),
@@ -750,6 +795,7 @@ def normalize_resource(r):
         "type": r.get("type"),
         "node": r.get("node"),
         "status": r.get("status"),
+        "tags": r.get("tags"),
         "cpu": r.get("cpu", 0),
         "maxcpu": r.get("maxcpu", 0),
         "mem": r.get("mem", 0),
@@ -1033,41 +1079,47 @@ def discover_local(host):
 
     return make_projects(host, containers)
 
-def discover_remote(host):
-    remote_script = r"""
-docker ps -a --format '{{json .}}'
-echo '__STATS__'
-docker stats --no-stream --format '{{json .}}'
-"""
 
-    cmd = [
-        "ssh",
-        "-i", host.get("ssh_key_path", SSH_KEY),
-        "-o", "BatchMode=yes",
-        "-o", "ConnectTimeout=3",
-        "-o", "StrictHostKeyChecking=yes",
-        "-o", "UpdateHostKeys=no",
-        f"controlcenter@{host['ip']}",
-        remote_script
-    ]
-
-    r = subprocess.run(
-        cmd,
+def _legacy_docker_remote(host, command, timeout=20):
+    result = subprocess.run(
+        [
+            "ssh", "-i", host.get("ssh_key_path", SSH_KEY),
+            "-o", "BatchMode=yes", "-o", "ConnectTimeout=3",
+            "-o", "StrictHostKeyChecking=yes", "-o", "UpdateHostKeys=no",
+            f"controlcenter@{host['ip']}", command,
+        ],
         capture_output=True,
         text=True,
-        timeout=12
+        timeout=timeout,
     )
-
-    if r.returncode != 0:
+    if result.returncode != 0:
         raise RuntimeError(
-            r.stderr.strip() or "SSH failed"
+            result.stderr.strip() or result.stdout.strip() or "SSH failed"
+        )
+    return result.stdout.strip()
+
+def discover_remote(host):
+    if host.get("managed_app_host"):
+        from app.remote import run as remote_run
+        output = remote_run(
+            host,
+            "sudo -n /usr/local/sbin/controlcenter-install inventory",
+            20,
+        )
+    else:
+        output = _legacy_docker_remote(
+            host,
+            "docker ps -a --format '{{json .}}'; "
+            "echo '__STATS__'; "
+            "docker stats --no-stream --format '{{json .}}'",
+            12,
         )
 
     ps_lines = []
     stats_lines = []
     target = ps_lines
 
-    for line in r.stdout.splitlines():
+    for line in output.splitlines():
         if line.strip() == "__STATS__":
             target = stats_lines
             continue
@@ -1662,6 +1714,833 @@ async def delete_proxmox_credential():
 async def containers():
     return state["resources"]
 
+
+def _managed_host_resource(resource_id):
+    for resource in state.get("resources") or []:
+        try:
+            if managed_host_resource_identity(resource) == resource_id:
+                return resource
+        except (TypeError, ValueError):
+            continue
+    return None
+
+
+def _managed_host_existing_guest(resource):
+    identity = managed_host_resource_identity(resource)
+    return next(
+        (
+            host.to_legacy_docker_host()
+            for host in site_config_store.SITE_CONFIG.hosts
+            if host.id == identity and host.credential_refs.get("ssh")
+        ),
+        None,
+    )
+
+
+async def _inspect_managed_host_guest(resource):
+    host = _managed_host_existing_guest(resource)
+    if not host:
+        return {}
+
+    from app.remote import run as remote_run
+    import shlex
+    storage_root = host.get("managed_storage_root") or "/srv/pcc/apps"
+    quoted_storage = shlex.quote(storage_root)
+
+    command = "\n".join((
+        "set -eu",
+        "printf 'architecture=%s\\n' \"$(uname -m)\"",
+        ". /etc/os-release; printf 'os_id=%s\\n' \"${ID:-unknown}\"; printf 'os_version=%s\\n' \"${VERSION_ID:-unknown}\"",
+        "command -v docker >/dev/null 2>&1 && printf 'docker=yes\\n' || printf 'docker=no\\n'",
+        "docker compose version >/dev/null 2>&1 && printf 'compose_v2=yes\\n' || printf 'compose_v2=no\\n'",
+        "test -x /usr/local/sbin/controlcenter-install && test -x /usr/local/sbin/controlcenter-compose && printf 'lifecycle_wrapper=yes\\n' || printf 'lifecycle_wrapper=no\\n'",
+        "sudo -n /usr/local/sbin/controlcenter-install host-ready >/dev/null 2>&1 && printf 'permissions_ready=yes\\n' || printf 'permissions_ready=no\\n'",
+        f"test -d {quoted_storage} && printf 'storage_ready=yes\\n' || printf 'storage_ready=no\\n'",
+        f"df -PB1 {quoted_storage} 2>/dev/null | awk 'NR==2 {{print \"free_bytes=\"$4}}'",
+    ))
+    try:
+        output = await asyncio.to_thread(remote_run, host, command, 20)
+    except Exception:
+        return {}
+
+    values = {}
+    for line in str(output or "").splitlines():
+        key, separator, value = line.partition("=")
+        if separator:
+            values[key.strip()] = value.strip()
+    return {
+        "accessible": True,
+        "restricted_access": True,
+        "architecture": values.get("architecture"),
+        "os_id": values.get("os_id"),
+        "os_version": values.get("os_version"),
+        "docker": values.get("docker") == "yes",
+        "compose_v2": values.get("compose_v2") == "yes",
+        "lifecycle_wrapper": values.get("lifecycle_wrapper") == "yes",
+        "permissions_ready": values.get("permissions_ready") == "yes",
+        "storage_ready": values.get("storage_ready") == "yes",
+        "free_bytes": int(values["free_bytes"])
+        if str(values.get("free_bytes") or "").isdigit()
+        else None,
+        "storage_root": host.get("managed_storage_root"),
+    }
+
+
+async def _managed_host_preflight_payload(resource, transient_access=None):
+    pve_config = {}
+    config_error = None
+    try:
+        pve_config = await pve_get(
+            f"/nodes/{resource.get('node')}/{resource.get('type')}/{resource.get('vmid')}/config"
+        )
+    except Exception as exc:
+        config_error = type(exc).__name__
+
+    permission_path = f"/vms/{resource.get('vmid')}"
+    effective_privileges = []
+    try:
+        permissions = await pve_get(
+            "/access/permissions",
+            params={"path": permission_path},
+        )
+        effective_privileges = list(
+            permissions.get(permission_path)
+            or permissions.get("/")
+            or []
+        )
+    except Exception:
+        pass
+
+    suggested_addresses = []
+    if resource.get("type") == "lxc":
+        try:
+            interfaces = await pve_get(
+                f"/nodes/{resource.get('node')}/lxc/{resource.get('vmid')}/interfaces"
+            )
+            for interface in interfaces or []:
+                for key in ("inet", "inet6"):
+                    address = str(interface.get(key) or "").split("/", 1)[0]
+                    if address and address not in {"127.0.0.1", "::1"}:
+                        suggested_addresses.append(address)
+        except Exception:
+            pass
+
+    guest = await _inspect_managed_host_guest(resource)
+    access = dict(transient_access or {})
+    host_key = None
+    if access.get("address"):
+        from app.managed_host_ssh import (
+            ManagedHostSshError,
+            inspect_with_password,
+            scan_host_key,
+        )
+        try:
+            scan = await asyncio.to_thread(
+                scan_host_key,
+                access.get("address"),
+                access.get("port") or 22,
+            )
+            host_key = {"fingerprints": scan["fingerprints"]}
+            managed_host_host_keys[
+                managed_host_resource_identity(resource)
+            ] = scan["records"]
+            bootstrap = managed_host_bootstraps.get(access.get("bootstrap_id"))
+            if (
+                bootstrap
+                and bootstrap.get("resource_id") == managed_host_resource_identity(resource)
+                and bootstrap.get("expires_at", 0) > int(time.time())
+                and access.get("host_key_fingerprint")
+            ):
+                from app.managed_host_ssh import inspect_with_private_key
+                if access.get("host_key_fingerprint") not in scan["fingerprints"]:
+                    raise ManagedHostSshError("La fingerprint SSH no coincideix amb la confirmada.")
+                guest = await asyncio.to_thread(
+                    inspect_with_private_key,
+                    access,
+                    bootstrap["private_key"],
+                    scan["records"],
+                    user="pcc-bootstrap",
+                )
+            elif access.get("password"):
+                guest = await asyncio.to_thread(inspect_with_password, access)
+        except ManagedHostSshError as exc:
+            guest = {"inspection_error": str(exc)}
+    result = build_managed_host_preflight(
+        resource,
+        site_config_store.SITE_CONFIG,
+        guest=guest,
+        pve_config=pve_config,
+        provider_capabilities={
+            "configure_lxc_features": "VM.Config.Options" in effective_privileges,
+            "power_management": "VM.PowerMgmt" in effective_privileges,
+            "qemu_guest_exec": "VM.GuestAgent.Unrestricted" in effective_privileges,
+        },
+    )
+    result["proxmox_config_inspected"] = config_error is None
+    result["proxmox_config_error"] = config_error
+    result["host_key"] = host_key
+    result["guest_inspection_error"] = guest.get("inspection_error")
+    result["provider_capabilities"] = {
+        "configure_lxc_features": "VM.Config.Options" in effective_privileges,
+        "power_management": "VM.PowerMgmt" in effective_privileges,
+        "qemu_guest_exec": "VM.GuestAgent.Unrestricted" in effective_privileges,
+    }
+    result["suggested_addresses"] = sorted(set(suggested_addresses))
+    return result
+
+
+def _managed_host_restart_guidance(preflight, restart):
+    preflight["next_action"] = {
+        "id": "restart_required",
+        "title": f"Cal reiniciar {restart['name']}",
+        "detail": "Les features ja estan configurades. Ara cal reiniciar el contenidor perquè siguin efectives.",
+        "primary_label": (
+            "Reiniciar i continuar"
+            if restart["mode"] == "automatic"
+            else "Ja he reiniciat el contenidor · Verificar i continuar"
+        ),
+        "tone": "attention",
+        "actor": "user",
+        "restart": restart,
+    }
+    return preflight
+
+
+@app.get("/api/managed-app-hosts/candidates")
+async def managed_app_host_candidates():
+    candidates = build_managed_host_candidates(
+        state.get("resources") or [],
+        site_config_store.SITE_CONFIG,
+    )
+    return {
+        "ok": True,
+        "candidates": candidates,
+        "recommended": next(
+            (item["id"] for item in candidates if item.get("recommended")),
+            None,
+        ),
+    }
+
+
+@app.post("/api/managed-app-hosts/bootstrap-guidance")
+async def managed_app_host_bootstrap_guidance(request: Request):
+    body = await request.json()
+    resource_id = str(body.get("resource_id") or "")
+    resource = _managed_host_resource(resource_id)
+    if not resource or resource.get("type") != "lxc":
+        return {"ok": False, "error": "El bootstrap assistit només està disponible per LXC."}
+    candidate = next(
+        (
+            item for item in build_managed_host_candidates(
+                state.get("resources") or [],
+                site_config_store.SITE_CONFIG,
+            )
+            if item.get("id") == resource_id
+        ),
+        None,
+    )
+    if not candidate or not candidate.get("selectable"):
+        return {"ok": False, "error": "La policy del recurs no permet preparar-lo."}
+
+    from app.managed_host_runtime import generate_ssh_keypair, lxc_bootstrap_command
+    address = str(body.get("address") or "").strip()
+    port = int(body.get("port") or 22)
+    host_key_fingerprint = None
+    if address:
+        from app.managed_host_ssh import ManagedHostSshError, scan_host_key
+        try:
+            scan = await asyncio.to_thread(scan_host_key, address, port)
+        except ManagedHostSshError as exc:
+            return {
+                "ok": False,
+                "error": f"No s'ha pogut fixar la host key SSH abans de generar l'accés: {exc}",
+            }
+        if scan.get("fingerprints"):
+            host_key_fingerprint = scan["fingerprints"][0]
+    private_key, public_key = await asyncio.to_thread(generate_ssh_keypair)
+    for expired_id, expired in list(managed_host_bootstraps.items()):
+        if expired.get("expires_at", 0) <= int(time.time()):
+            managed_host_bootstraps.pop(expired_id, None)
+    bootstrap_id = "bootstrap-" + os.urandom(12).hex()
+    expires_at = int(time.time()) + 30 * 60
+    managed_host_bootstraps[bootstrap_id] = {
+        "resource_id": resource_id,
+        "private_key": private_key,
+        "public_key": public_key,
+        "expires_at": expires_at,
+        "host_key_fingerprint": host_key_fingerprint,
+    }
+    return {
+        "ok": True,
+        "bootstrap": {
+            "id": bootstrap_id,
+            "expires_at": expires_at,
+            "node": resource.get("node"),
+            "command": lxc_bootstrap_command(resource.get("vmid"), public_key),
+            "host_key_fingerprint": host_key_fingerprint,
+            "purpose": (
+                "Crea un usuari temporal pcc-bootstrap amb una clau efímera i "
+                "sudo limitat a l'script de preparació. PCC l'elimina en acabar."
+            ),
+        },
+    }
+
+
+@app.put("/api/managed-app-hosts/policies/{resource_id:path}")
+async def set_managed_app_host_policy(resource_id: str, request: Request):
+    resource = _managed_host_resource(resource_id)
+    if not resource:
+        return {"ok": False, "error": "El recurs Proxmox no està disponible."}
+    body = await request.json()
+    mode = str(body.get("mode") or "").strip().lower()
+    if mode not in {"limited", "readonly"}:
+        return {
+            "ok": False,
+            "error": "La policy managed només s'atorga després de validació completa.",
+        }
+    from app.site_config import HostPolicy
+    policy = HostPolicy(mode, reason=str(body.get("reason") or "").strip() or None)
+    updated = site_config_store.SITE_CONFIG.with_resource_policy(resource_id, policy)
+    path = site_config_store.save_site_config(updated)
+    site_config_store.activate_site_config(updated, path=path)
+    candidates = build_managed_host_candidates(
+        state.get("resources") or [],
+        site_config_store.SITE_CONFIG,
+    )
+    candidate = next(item for item in candidates if item["id"] == resource_id)
+    return {"ok": True, "candidate": candidate}
+
+
+@app.post("/api/managed-app-hosts/preflight")
+async def managed_app_host_preflight(request: Request):
+    body = await request.json()
+    resource = _managed_host_resource(str(body.get("resource_id") or ""))
+    if not resource:
+        return {"ok": False, "error": "El recurs Proxmox ja no està disponible."}
+    try:
+        preflight = await _managed_host_preflight_payload(
+            resource,
+            body.get("temporary_access"),
+        )
+    except HostPolicyDeniedError as exc:
+        return {"ok": False, "error": str(exc), "code": "policy_denied"}
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc), "code": "invalid_plan"}
+    pending_restart = managed_host_pending_restarts.get(preflight["resource_id"])
+    if pending_restart:
+        _managed_host_restart_guidance(preflight, pending_restart)
+    managed_host_preflights[preflight["resource_id"]] = preflight
+    return {"ok": True, "preflight": preflight}
+
+
+@app.post("/api/managed-app-hosts/assisted-actions/verify")
+async def verify_managed_host_assisted_action(request: Request):
+    body = await request.json()
+    resource_id = str(body.get("resource_id") or "")
+    check_id = str(body.get("check_id") or "")
+    resource = _managed_host_resource(resource_id)
+    previous = managed_host_preflights.get(resource_id)
+    if not resource or not previous:
+        return {"ok": False, "error": "El preflight assistit ja no està disponible; repeteix-lo."}
+    previous_check = next(
+        (item for item in previous.get("checks") or [] if item.get("id") == check_id),
+        None,
+    )
+    assisted = dict((previous_check or {}).get("assisted_action") or {})
+    if not assisted or assisted.get("check_id") != check_id:
+        return {"ok": False, "error": "El pas assistit no coincideix amb el preflight actual."}
+
+    preflight = await _managed_host_preflight_payload(
+        resource,
+        body.get("temporary_access"),
+    )
+    current_check = next(
+        (item for item in preflight.get("checks") or [] if item.get("id") == check_id),
+        None,
+    )
+    verified = bool(current_check and current_check.get("status") == "ok")
+    if not verified:
+        managed_host_preflights[resource_id] = preflight
+        return {
+            "ok": True,
+            "verified": False,
+            "error": "Proxmox encara no informa de les capacitats requerides. Executa o revisa l'ordre i torna-ho a provar.",
+            "preflight": preflight,
+        }
+
+    if assisted.get("restart_required"):
+        baseline_uptime = int(resource.get("uptime") or 0)
+        if baseline_uptime <= 0:
+            try:
+                baseline_status = await pve_get(
+                    f"/nodes/{resource.get('node')}/{resource.get('type')}/{resource.get('vmid')}/status/current"
+                )
+                baseline_uptime = int(baseline_status.get("uptime") or 0)
+            except Exception:
+                pass
+        restart = {
+            "resource_id": resource_id,
+            "node": resource.get("node"),
+            "type": resource.get("type"),
+            "vmid": int(resource.get("vmid")),
+            "name": resource.get("name") or f"{resource.get('type')} {resource.get('vmid')}",
+            "mode": "automatic" if assisted.get("can_restart") else "copy_paste",
+            "command": f"pct reboot {int(resource.get('vmid'))}",
+            "baseline_uptime": baseline_uptime,
+            "requested_at": None,
+        }
+        managed_host_pending_restarts[resource_id] = restart
+        _managed_host_restart_guidance(preflight, restart)
+    managed_host_preflights[resource_id] = preflight
+    return {"ok": True, "verified": True, "preflight": preflight}
+
+
+@app.post("/api/managed-app-hosts/assisted-actions/restart")
+async def restart_managed_host_assisted_action(request: Request):
+    body = await request.json()
+    resource_id = str(body.get("resource_id") or "")
+    restart = managed_host_pending_restarts.get(resource_id)
+    if not restart or restart.get("mode") != "automatic":
+        return {"ok": False, "error": "El reinici automàtic no està disponible per a aquest pas."}
+    if restart.get("requested_at"):
+        return {"ok": True, "already_requested": True}
+    try:
+        upid = await pve_post(
+            f"/nodes/{restart['node']}/{restart['type']}/{restart['vmid']}/status/reboot"
+        )
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+    restart["requested_at"] = int(time.time())
+    return {"ok": True, "upid": upid}
+
+
+@app.post("/api/managed-app-hosts/assisted-actions/restart/verify")
+async def verify_managed_host_assisted_restart(request: Request):
+    body = await request.json()
+    resource_id = str(body.get("resource_id") or "")
+    resource = _managed_host_resource(resource_id)
+    restart = managed_host_pending_restarts.get(resource_id)
+    if not resource or not restart:
+        return {"ok": False, "error": "No hi ha cap reinici assistit pendent."}
+    try:
+        status = await pve_get(
+            f"/nodes/{restart['node']}/{restart['type']}/{restart['vmid']}/status/current"
+        )
+    except Exception as exc:
+        return {"ok": True, "verified": False, "error": str(exc)}
+    uptime = int(status.get("uptime") or 0)
+    baseline = int(restart.get("baseline_uptime") or 0)
+    requested_at = int(restart.get("requested_at") or 0)
+    recently_restarted = (
+        status.get("status") == "running"
+        and (
+            (baseline > 0 and uptime < baseline)
+            or (requested_at > 0 and uptime < max(300, int(time.time()) - requested_at + 120))
+        )
+    )
+    if not recently_restarted:
+        return {
+            "ok": True,
+            "verified": False,
+            "error": "El reinici encara no s'ha completat. Espera que el contenidor torni a estar running i torna-ho a provar.",
+        }
+    preflight = await _managed_host_preflight_payload(
+        resource,
+        body.get("temporary_access"),
+    )
+    if preflight.get("guest_inspection_error") or preflight.get("summary", {}).get("deferred"):
+        managed_host_preflights[resource_id] = preflight
+        return {
+            "ok": True,
+            "verified": False,
+            "phase": "guest_readiness",
+            "error": "El contenidor ja torna a estar running, però SSH o la inspecció del guest encara no estan preparats.",
+        }
+    managed_host_pending_restarts.pop(resource_id, None)
+    managed_host_preflights[resource_id] = preflight
+    return {"ok": True, "verified": True, "preflight": preflight}
+
+
+@app.post("/api/managed-app-hosts/plan")
+async def managed_app_host_plan(request: Request):
+    body = await request.json()
+    resource = _managed_host_resource(str(body.get("resource_id") or ""))
+    if not resource:
+        return {"ok": False, "error": "El recurs Proxmox ja no està disponible."}
+    try:
+        resource_id = managed_host_resource_identity(resource)
+        preflight = managed_host_preflights.get(resource_id)
+        if managed_host_pending_restarts.get(resource_id):
+            return {
+                "ok": False,
+                "error": "Cal completar i verificar el reinici pendent abans de revisar el pla.",
+            }
+        if not preflight:
+            preflight = await _managed_host_preflight_payload(
+                resource,
+                body.get("temporary_access"),
+            )
+        plan = build_preparation_plan(
+            preflight,
+            address=body.get("address"),
+            storage_root=body.get("storage_root"),
+        )
+    except HostPolicyDeniedError as exc:
+        return {"ok": False, "error": str(exc), "code": "policy_denied"}
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc), "code": "invalid_plan"}
+    managed_host_plans[plan["plan_id"]] = plan
+    return {"ok": True, "preflight": preflight, "plan": plan}
+
+
+def _public_managed_host_session(session):
+    allowed = {
+        "id", "status", "phase", "created_at", "updated_at", "completed_at",
+        "resource_id", "progress", "error", "postflight", "host", "rollback",
+    }
+    return {key: value for key, value in session.items() if key in allowed}
+
+
+@app.post("/api/managed-app-hosts/preparation-sessions")
+async def create_managed_host_preparation_session(request: Request):
+    body = await request.json()
+    resource_id = str(body.get("resource_id") or "")
+    resource = _managed_host_resource(resource_id)
+    plan = managed_host_plans.get(str(body.get("plan_id") or ""))
+    access = dict(body.get("temporary_access") or {})
+    confirmation = str(body.get("confirmation") or "")
+    if not resource or not plan or plan.get("resource_id") != resource_id:
+        return {"ok": False, "error": "El pla ha caducat; repeteix el preflight."}
+    bootstrap = managed_host_bootstraps.get(access.get("bootstrap_id"))
+    bootstrap_valid = bool(
+        bootstrap
+        and bootstrap.get("resource_id") == resource_id
+        and bootstrap.get("expires_at", 0) > int(time.time())
+    )
+    if not access.get("password") and not bootstrap_valid:
+        return {"ok": False, "error": "Cal l'accés administratiu temporal."}
+
+    try:
+        assert_preparation_authorized(
+            resource,
+            site_config_store.SITE_CONFIG,
+            plan,
+            confirmation,
+        )
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+    from app.managed_host_prepare import new_progress, run_preparation
+    from app.managed_host_runtime import (
+        apply_preparation,
+        apply_preparation_with_private_key,
+        cleanup_bootstrap_with_private_key,
+        generate_ssh_keypair,
+        rollback_preparation,
+        rollback_preparation_with_bootstrap_key,
+        rollback_preparation_with_private_key,
+    )
+    from app.managed_host_ssh import inspect_with_private_key
+    from app.managed_app_hosts import managed_site_host
+
+    private_key, public_key = await asyncio.to_thread(generate_ssh_keypair)
+    host_key_records = managed_host_host_keys.get(resource_id)
+    if not host_key_records:
+        return {"ok": False, "error": "La host key SSH ja no està disponible; repeteix el preflight."}
+
+    now = int(time.time())
+    session_id = f"managed-host-{time.strftime('%Y%m%d-%H%M%S', time.localtime())}-{os.urandom(4).hex()}"
+    session = {
+        "id": session_id,
+        "status": "created",
+        "phase": "authorize",
+        "created_at": now,
+        "updated_at": now,
+        "completed_at": None,
+        "resource_id": resource_id,
+        "progress": new_progress(),
+        "error": None,
+    }
+    managed_host_sessions[session_id] = session
+    from app.managed_host_sessions import save_session as save_managed_host_session
+    save_managed_host_session(_public_managed_host_session(session))
+    storage_root = plan.get("storage_root")
+    guest_preparation_attempted = False
+    guest_preparation_completed = False
+    applied_pve = []
+    pve_restarted = False
+    credential_ref = make_secret_ref(
+        "ssh",
+        "managed-" + __import__("hashlib").sha256(resource_id.encode()).hexdigest()[:16],
+    )
+
+    async def on_change(changed):
+        managed_host_sessions[session_id] = changed
+        save_managed_host_session(_public_managed_host_session(changed))
+        if changed.get("status") in {"completed", "failed"} and access.get("bootstrap_id"):
+            managed_host_bootstraps.pop(access.get("bootstrap_id"), None)
+
+    async def apply_action(action):
+        nonlocal guest_preparation_attempted, guest_preparation_completed, pve_restarted
+        action_spec = dict(action.get("action") or {})
+        if action_spec.get("type") == "proxmox_lxc_features":
+            node = resource.get("node")
+            vmid = resource.get("vmid")
+            await pve_put(
+                f"/nodes/{node}/lxc/{vmid}/config",
+                {
+                    "features": action_spec.get("after"),
+                    "digest": action_spec.get("digest"),
+                },
+            )
+            applied_pve.append(action_spec)
+            if action_spec.get("restart_required"):
+                upid = await pve_post(
+                    f"/nodes/{node}/lxc/{vmid}/status/reboot",
+                    {"timeout": 60},
+                )
+                await pve_wait_task(node, upid, timeout_seconds=120)
+                pve_restarted = True
+            return True
+        if guest_preparation_completed:
+            return False
+        if pve_restarted:
+            from app.managed_host_ssh import ManagedHostSshError, scan_host_key
+            expected_records = {
+                line.strip() for line in str(host_key_records or "").splitlines()
+                if line.strip()
+            }
+            last_error = None
+            for _attempt in range(20):
+                try:
+                    scanned = await asyncio.to_thread(
+                        scan_host_key,
+                        access.get("address"),
+                        access.get("port") or 22,
+                    )
+                    actual_records = {
+                        line.strip() for line in scanned["records"].splitlines()
+                        if line.strip()
+                    }
+                    if not expected_records.intersection(actual_records):
+                        raise ManagedHostSshError(
+                            "La host key SSH ha canviat després del reinici."
+                        )
+                    break
+                except ManagedHostSshError as exc:
+                    last_error = exc
+                    await asyncio.sleep(3)
+            else:
+                raise last_error or RuntimeError("El guest no ha tornat a estar disponible.")
+        if bootstrap_valid:
+            guest_preparation_attempted = True
+            await asyncio.to_thread(
+                apply_preparation_with_private_key,
+                access,
+                bootstrap["private_key"],
+                host_key_records,
+                public_key,
+                storage_root,
+            )
+            guest_preparation_completed = True
+            _set_phase = __import__(
+                "app.managed_host_prepare",
+                fromlist=["_set_phase"],
+            )._set_phase
+            _set_phase(
+                session,
+                "runtime",
+                "completed",
+                "Runtime PCC preparat",
+            )
+            _set_phase(
+                session,
+                "cleanup",
+                "running",
+                "Retirant l'accés temporal pcc-bootstrap",
+            )
+            await on_change(session)
+            await asyncio.to_thread(
+                cleanup_bootstrap_with_private_key,
+                access,
+                private_key,
+                host_key_records,
+            )
+            _set_phase(
+                session,
+                "cleanup",
+                "completed",
+                "Accés temporal retirat",
+            )
+            await on_change(session)
+        else:
+            guest_preparation_attempted = True
+            await asyncio.to_thread(
+                apply_preparation,
+                access,
+                public_key,
+                storage_root,
+            )
+            guest_preparation_completed = True
+        return True
+
+    async def validate():
+        guest = await asyncio.to_thread(
+            inspect_with_private_key,
+            {**access, "storage_root": storage_root},
+            private_key,
+            host_key_records,
+        )
+        pve_config = await pve_get(
+            f"/nodes/{resource.get('node')}/{resource.get('type')}/{resource.get('vmid')}/config"
+        )
+        return build_managed_host_preflight(
+            resource,
+            site_config_store.SITE_CONFIG,
+            guest=guest,
+            pve_config=pve_config,
+        )
+
+    async def register(postflight):
+        previous_config = site_config_store.SITE_CONFIG
+        previous_load = site_config_store.SITE_CONFIG_LOAD_RESULT
+        set_credential(
+            credential_ref,
+            {"private_key": private_key},
+            kind="ssh-private-key",
+            label=f"Managed App Host {resource_id}",
+            validation_status="valid",
+            validated_at=int(time.time()),
+        )
+        host = managed_site_host(
+            resource,
+            postflight,
+            address=access.get("address"),
+            credential_ref=credential_ref,
+            host_key_records=host_key_records,
+            storage_root=storage_root,
+        )
+        try:
+            updated = previous_config.with_host(host)
+            path = site_config_store.save_site_config(updated)
+            site_config_store.activate_site_config(updated, path=path)
+            reload_docker_hosts()
+        except Exception:
+            delete_credential(credential_ref)
+            rollback_path = site_config_store.save_site_config(previous_config)
+            site_config_store.activate_site_config(
+                previous_config,
+                status=previous_load.status,
+                path=rollback_path,
+                mode=previous_load.mode,
+            )
+            reload_docker_hosts()
+            raise
+        try:
+            await refresh_host(host.to_legacy_docker_host())
+        except Exception:
+            pass
+        return {
+            "id": host.id,
+            "display_name": host.display_name,
+            "policy": host.policy.mode,
+            "readiness": host.managed_app_host.get("readiness"),
+        }
+
+    async def rollback(_applied):
+        delete_credential(credential_ref)
+        errors = []
+        try:
+            if guest_preparation_attempted:
+                if bootstrap_valid:
+                    if guest_preparation_completed:
+                        await asyncio.to_thread(
+                            rollback_preparation_with_private_key,
+                            access,
+                            private_key,
+                            host_key_records,
+                            public_key,
+                            storage_root,
+                        )
+                    else:
+                        await asyncio.to_thread(
+                            rollback_preparation_with_bootstrap_key,
+                            access,
+                            bootstrap["private_key"],
+                            host_key_records,
+                            public_key,
+                            storage_root,
+                        )
+                else:
+                    await asyncio.to_thread(
+                        rollback_preparation,
+                        access,
+                        public_key,
+                        storage_root,
+                    )
+        except Exception:
+            errors.append("Retira la clau PCC, wrappers i sudoers segons el pla mostrat.")
+        for action_spec in reversed(applied_pve):
+            try:
+                node = resource.get("node")
+                vmid = resource.get("vmid")
+                current = await pve_get(f"/nodes/{node}/lxc/{vmid}/config")
+                if str(current.get("features") or "") != str(action_spec.get("after") or ""):
+                    raise RuntimeError("LXC features changed after the PCC plan.")
+                restore = (
+                    {"features": action_spec.get("before")}
+                    if action_spec.get("before")
+                    else {"delete": "features"}
+                )
+                if current.get("digest"):
+                    restore["digest"] = current.get("digest")
+                await pve_put(
+                    f"/nodes/{node}/lxc/{vmid}/config",
+                    restore,
+                )
+                if action_spec.get("restart_required"):
+                    upid = await pve_post(
+                        f"/nodes/{node}/lxc/{vmid}/status/reboot",
+                        {"timeout": 60},
+                    )
+                    await pve_wait_task(node, upid, timeout_seconds=120)
+            except Exception:
+                errors.append("Restaura manualment les features LXC anteriors mostrades al pla.")
+        return {
+            "ok": not errors,
+            "changed": bool(guest_preparation_attempted or applied_pve),
+            "manual_action": " ".join(errors) if errors else None,
+        }
+
+    asyncio.create_task(run_preparation(
+        session,
+        resource=resource,
+        site_config=site_config_store.SITE_CONFIG,
+        plan=plan,
+        confirmation=confirmation,
+        apply_action=apply_action,
+        validate=validate,
+        register=register,
+        rollback=rollback,
+        on_change=on_change,
+    ))
+    return {
+        "ok": True,
+        "session_id": session_id,
+        "session": _public_managed_host_session(session),
+    }
+
+
+@app.get("/api/managed-app-hosts/preparation-sessions/{session_id}")
+async def get_managed_host_preparation_session(session_id: str):
+    session = managed_host_sessions.get(session_id)
+    if not session:
+        from app.managed_host_sessions import load_session as load_managed_host_session
+        session = load_managed_host_session(session_id)
+    if not session:
+        return {"ok": False, "error": "Sessió de preparació no trobada."}
+    return {"ok": True, "session": _public_managed_host_session(session)}
+
 @app.get("/api/resources/{resource_type}/{vmid}")
 async def resource_status(resource_type: str, vmid: int):
     if resource_type not in {"qemu", "lxc"}:
@@ -1864,43 +2743,20 @@ def restart_compose_app(item):
     if not host:
         raise RuntimeError("Unknown host")
 
-    command = (
-        f"cd {compose_dir!r} && "
-        "docker compose restart"
+    import shlex
+    if host.get("managed_app_host"):
+        from app.remote import run as remote_run
+        return remote_run(
+            host,
+            "sudo -n /usr/local/sbin/controlcenter-install "
+            f"compose-restart {shlex.quote(item['name'])}",
+            60,
+        )
+    return _legacy_docker_remote(
+        host,
+        f"cd {shlex.quote(compose_dir)} && docker compose restart",
+        60,
     )
-
-    if host.get("local"):
-        r = subprocess.run(
-            ["sh", "-lc", command],
-            capture_output=True,
-            text=True,
-            timeout=60
-        )
-    else:
-        r = subprocess.run(
-            [
-                "ssh",
-                "-i", SSH_KEY,
-                "-o", "BatchMode=yes",
-                "-o", "ConnectTimeout=3",
-                "-o", "StrictHostKeyChecking=yes",
-                "-o", "UpdateHostKeys=no",
-                f"controlcenter@{host['ip']}",
-                command
-            ],
-            capture_output=True,
-            text=True,
-            timeout=60
-        )
-
-    if r.returncode != 0:
-        raise RuntimeError(
-            r.stderr.strip()
-            or r.stdout.strip()
-            or "Restart failed"
-        )
-
-    return r.stdout.strip()
 
 
 def docker_live_app_status(item):
@@ -1924,46 +2780,26 @@ def docker_live_app_status(item):
     if not names:
         raise RuntimeError("No application components")
 
-    command = (
-        "docker inspect "
-        "--format '{{json .}}' "
-        + " ".join(repr(name) for name in names)
-    )
-
-    if host.get("local"):
-        r = subprocess.run(
-            ["sh", "-lc", command],
-            capture_output=True,
-            text=True,
-            timeout=10
+    import shlex
+    if host.get("managed_app_host"):
+        from app.remote import run as remote_run
+        output = remote_run(
+            host,
+            "sudo -n /usr/local/sbin/controlcenter-install inspect app "
+            + " ".join(shlex.quote(name) for name in names),
+            15,
         )
     else:
-        r = subprocess.run(
-            [
-                "ssh",
-                "-i", SSH_KEY,
-                "-o", "BatchMode=yes",
-                "-o", "ConnectTimeout=3",
-                "-o", "StrictHostKeyChecking=yes",
-                "-o", "UpdateHostKeys=no",
-                f"controlcenter@{host['ip']}",
-                command
-            ],
-            capture_output=True,
-            text=True,
-            timeout=10
-        )
-
-    if r.returncode != 0:
-        raise RuntimeError(
-            r.stderr.strip()
-            or r.stdout.strip()
-            or "Unable to inspect application"
+        output = _legacy_docker_remote(
+            host,
+            "docker inspect --format '{{json .}}' "
+            + " ".join(shlex.quote(name) for name in names),
+            10,
         )
 
     inspected = {}
 
-    for line in r.stdout.splitlines():
+    for line in output.splitlines():
         line = line.strip()
         if not line:
             continue
@@ -3505,38 +4341,23 @@ def docker_project_action(item, action):
     if not host:
         raise RuntimeError("Unknown host")
 
-    # Només containers descoberts com a part d'aquest Compose project.
-    command = (
-        "ids=$(docker ps -aq "
-        f"--filter label=com.docker.compose.project={project!r}); "
-        '[ -n "$ids" ] || { echo "No containers found"; exit 1; }; '
-        f"docker {action} $ids"
+    import shlex
+    if host.get("managed_app_host"):
+        from app.remote import run as remote_run
+        return remote_run(
+            host,
+            "sudo -n /usr/local/sbin/controlcenter-install "
+            f"project-action {shlex.quote(project)} {shlex.quote(action)}",
+            90,
+        )
+    return _legacy_docker_remote(
+        host,
+        "ids=$(docker ps -aq --filter "
+        f"{shlex.quote('label=com.docker.compose.project=' + project)}); "
+        '[ -n "$ids" ] || exit 1; '
+        f"docker {shlex.quote(action)} $ids",
+        90,
     )
-
-    if host.get("local"):
-        r = subprocess.run(
-            ["sh", "-lc", command],
-            capture_output=True,
-            text=True,
-            timeout=90
-        )
-    else:
-        r = subprocess.run([
-            "ssh", "-i", SSH_KEY,
-            "-o", "BatchMode=yes",
-            "-o", "ConnectTimeout=3",
-            "-o", "StrictHostKeyChecking=yes",
-            "-o", "UpdateHostKeys=no",
-            f"controlcenter@{host['ip']}",
-            command
-        ], capture_output=True, text=True, timeout=90)
-
-    if r.returncode != 0:
-        raise RuntimeError(
-            r.stderr.strip() or r.stdout.strip() or f"{action} failed"
-        )
-
-    return r.stdout.strip()
 
 
 @app.post("/api/apps/{ct}/{name}/stop")
@@ -3584,36 +4405,20 @@ def docker_component_logs(item, component, tail=200):
 
     tail = max(20, min(int(tail), 1000))
 
-    # component prové exclusivament de l'inventari descobert.
-    command = f"docker logs --tail {tail} --timestamps {component!r}"
-
-    if host.get("local"):
-        r = subprocess.run(
-            ["sh", "-lc", command],
-            capture_output=True,
-            text=True,
-            timeout=20
+    import shlex
+    if host.get("managed_app_host"):
+        from app.remote import run as remote_run
+        return remote_run(
+            host,
+            "sudo -n /usr/local/sbin/controlcenter-install "
+            f"logs app {shlex.quote(component)} {tail}",
+            30,
         )
-    else:
-        r = subprocess.run([
-            "ssh", "-i", SSH_KEY,
-            "-o", "BatchMode=yes",
-            "-o", "ConnectTimeout=3",
-            "-o", "StrictHostKeyChecking=yes",
-            "-o", "UpdateHostKeys=no",
-            f"controlcenter@{host['ip']}",
-            command
-        ], capture_output=True, text=True, timeout=20)
-
-    # docker logs escriu sovint a stderr encara que funcioni.
-    output = "\n".join(
-        x for x in (r.stdout.strip(), r.stderr.strip()) if x
+    return _legacy_docker_remote(
+        host,
+        f"docker logs --tail {tail} --timestamps {shlex.quote(component)} 2>&1",
+        20,
     )
-
-    if r.returncode != 0:
-        raise RuntimeError(output or "Unable to read logs")
-
-    return output
 
 
 @app.get("/api/apps/{ct}/{name}/logs/{component}")

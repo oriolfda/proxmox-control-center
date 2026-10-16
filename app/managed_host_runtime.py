@@ -38,7 +38,23 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y --no-install-recommends openssh-server sudo
 getent group pcc-bootstrap >/dev/null || groupadd --system pcc-bootstrap
-id pcc-bootstrap >/dev/null 2>&1 || useradd --system --create-home --shell /bin/sh --gid pcc-bootstrap pcc-bootstrap
+if ! id pcc-bootstrap >/dev/null 2>&1; then
+  # useradd --system may pick an UID that is absent from /etc/passwd but already
+  # visible in this LXC through container/user namespaces. Such a collision
+  # makes pgrep/userdel mistake unrelated services for bootstrap processes.
+  bootstrap_uid=''
+  candidate=998
+  while [ "$candidate" -ge 700 ]; do
+    if ! getent passwd "$candidate" >/dev/null 2>&1 && \
+       ! awk -v uid="$candidate" '$1 == "Uid:" && $2 == uid {{ found=1; exit }} END {{ exit !found }}' /proc/[0-9]*/status 2>/dev/null; then
+      bootstrap_uid=$candidate
+      break
+    fi
+    candidate=$((candidate - 1))
+  done
+  test -n "$bootstrap_uid" || {{ echo 'No collision-free bootstrap UID available.' >&2; exit 27; }}
+  useradd --system --uid "$bootstrap_uid" --create-home --shell /bin/sh --gid pcc-bootstrap pcc-bootstrap
+fi
 install -d -o pcc-bootstrap -g pcc-bootstrap -m 0700 /home/pcc-bootstrap/.ssh
 printf '%s\\n' {quoted_key} > /home/pcc-bootstrap/.ssh/authorized_keys
 chown pcc-bootstrap:pcc-bootstrap /home/pcc-bootstrap/.ssh/authorized_keys

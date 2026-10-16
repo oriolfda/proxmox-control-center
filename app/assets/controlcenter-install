@@ -33,21 +33,26 @@ if [ "$action" = "cleanup-bootstrap" ]; then
   rm -f /etc/sudoers.d/pcc-bootstrap
 
   if id pcc-bootstrap >/dev/null 2>&1; then
+    bootstrap_uid=$(id -u pcc-bootstrap)
     attempts=0
     while [ "$attempts" -lt 10 ]; do
-      if ! pgrep -u pcc-bootstrap >/dev/null 2>&1; then
+      if ! pgrep -u "$bootstrap_uid" >/dev/null 2>&1; then
         break
       fi
       attempts=$((attempts + 1))
       sleep 1
     done
 
-    if pgrep -u pcc-bootstrap >/dev/null 2>&1; then
-      echo "Bootstrap cleanup blocked: pcc-bootstrap still has running processes." >&2
-      exit 20
-    fi
-
-    if ! userdel -r pcc-bootstrap; then
+    if pgrep -u "$bootstrap_uid" >/dev/null 2>&1; then
+      # Do not kill these processes. In an LXC their numeric UID may belong to
+      # unrelated containerised services. Force only the account database
+      # removal; the processes keep running under the same numeric UID.
+      echo "Bootstrap UID $bootstrap_uid is still visible in running processes; removing only the temporary account without killing processes." >&2
+      if ! userdel -f -r pcc-bootstrap; then
+        echo "Bootstrap cleanup failed: could not remove colliding pcc-bootstrap account." >&2
+        exit 20
+      fi
+    elif ! userdel -r pcc-bootstrap; then
       echo "Bootstrap cleanup failed: could not remove pcc-bootstrap user." >&2
       exit 21
     fi

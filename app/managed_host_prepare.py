@@ -1,4 +1,8 @@
+import logging
 import time
+
+
+logger = logging.getLogger(__name__)
 
 from app.managed_app_hosts import (
     PreparationBlockedError,
@@ -110,6 +114,12 @@ async def run_preparation(
         session["completed_at"] = int(time.time())
         await on_change(session)
     except Exception as exc:
+        logger.exception(
+            "Managed App Host preparation failed: session=%s phase=%s exception=%s",
+            session.get("id"),
+            session.get("phase"),
+            type(exc).__name__,
+        )
         rollback_result = await rollback(applied)
         session["status"] = "failed"
         session["error"] = _public_error(exc)

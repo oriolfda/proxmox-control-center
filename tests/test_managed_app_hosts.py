@@ -432,6 +432,11 @@ class ManagedAppHostModelTests(unittest.TestCase):
         self.assertIn("pct exec 200", bootstrap)
         self.assertIn("pcc-bootstrap", bootstrap)
         self.assertIn("NOPASSWD: /bin/sh -s", bootstrap)
+        self.assertIn("/proc/[0-9]*/status", bootstrap)
+        self.assertIn('useradd --system --uid "$bootstrap_uid"', bootstrap)
+        self.assertIn("userdel -f -r pcc-bootstrap", wrapper)
+        self.assertNotIn("pkill", wrapper)
+        self.assertNotIn("killall", wrapper)
         self.assertNotIn("curl | sh", bootstrap)
 
         with patch(

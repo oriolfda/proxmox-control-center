@@ -247,7 +247,7 @@ def network_status():
 
 
 def renderer_status():
-    socket_path = "/run/renderer/render.sock"
+    socket_path = "/run/renderer/renderer.sock"
     return provider_state(
         configured=True,
         available=os.path.exists(socket_path),

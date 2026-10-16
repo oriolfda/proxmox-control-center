@@ -97,6 +97,15 @@ asyncio.run(run())
         ):
             self.assertIn(required, compose)
 
+    def test_renderer_health_uses_runtime_socket_name(self):
+        main = (ROOT / "app" / "main.py").read_text(encoding="utf-8")
+        renderer = (ROOT / "renderer" / "Dockerfile").read_text(encoding="utf-8")
+
+        socket_path = "/run/renderer/renderer.sock"
+        self.assertIn(socket_path, main)
+        self.assertIn(socket_path, renderer)
+        self.assertNotIn('/run/renderer/render.sock"', main)
+
     def test_docker_compose_config_does_not_require_env_file(self):
         if not shutil.which("docker"):
             self.skipTest("docker CLI is not installed")

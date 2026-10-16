@@ -78,6 +78,10 @@ Limited hosts may be useful for imported existing apps, migration staging or
 read-mostly environments with a small explicit lifecycle allowlist. They are
 not candidates for installing new apps, in either smart placement or Advanced.
 
+The first implementation accepts only `start`, `stop` and `restart` in that
+explicit allowlist. Update, uninstall, installation and host preparation stay
+forbidden for limited hosts.
+
 ### readonly
 
 Readonly hosts allow only read operations:
@@ -89,6 +93,9 @@ Readonly hosts allow only read operations:
 
 Readonly hosts must reject every write operation in the backend. They must not
 appear as smart or Advanced install placement candidates.
+
+Inventory, runtime status and logs are treated as read operations in the first
+implementation so an imported readonly application remains observable.
 
 ## Capability Examples
 
@@ -125,19 +132,21 @@ Every mutating backend endpoint should conceptually follow this order:
 Frontend controls should call an authorization-aware backend. Hiding a button
 is helpful UX but cannot be the only enforcement.
 
+## Implemented Scope
+
+- Host policies and limited-host allowlists are persisted in SiteConfig.
+- Placement consumes policy plus capabilities and excludes limited/readonly.
+- Backend lifecycle endpoints enforce policy before execution.
+- Application payloads expose decisions and denial reasons to the UI.
+- Managed, limited and readonly behavior has regression coverage.
+
 ## Future Work
 
-- Introduce persistent host policy storage.
-- Replace CT-specific placement rules with site policy plus capabilities.
-- Add tests for managed, limited and readonly behavior as required by
-  `AGENTS.md`.
-- Add import flows for existing app hosts without granting install permission.
-- Expose policy reasons to the UI for clear blocked states.
+- Add a guided import flow for existing limited/readonly app hosts.
+- Generalize policy enforcement beyond Docker application lifecycle to future
+  provider-specific write surfaces as they are introduced.
 
 ## Open Questions
 
-- Whether logs should always be considered read access or require an explicit
-  permission on limited/readonly hosts.
-- How granular limited-host allowlists should be in the first implementation.
-- Whether host policy should be inherited from provider, node, group or host
-  level in the first version.
+- Whether later versions need policy inheritance from provider, node or group
+  levels in addition to the current explicit host-level policy.

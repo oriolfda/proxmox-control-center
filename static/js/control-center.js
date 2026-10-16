@@ -677,6 +677,30 @@ function getAppRuntime(app){
   return "problem";
 }
 
+function appOperationDecision(app,operation){
+  return app?.authorization?.[operation] || {
+    allowed:true,
+    operation,
+    policy:"managed",
+    reason:null
+  };
+}
+
+function appOperationAllowed(app,operation){
+  return appOperationDecision(app,operation).allowed!==false;
+}
+
+function blockedAppAction(label,icon,decision,extraClass=""){
+  return `
+    <button class="action-btn disabled ${extraClass}"
+            type="button"
+            title="${esc(decision?.reason||"Operació bloquejada per policy")}" disabled>
+      <span class="action-icon">${icon}</span>
+      ${label}
+    </button>
+  `;
+}
+
 
 let truenasIconIndex={};
 let dashboardIconIndex=[];
@@ -989,9 +1013,15 @@ function renderAppDetail(app,hosts){
   const memory=Number(app.memory||0);
   const appKey=`${app.ct}:${app.name}`;
   const updateAssessment=window.appUpdateAssessments?.[appKey];
+  const lifecyclePolicy=appOperationDecision(app,"restart");
 
   panel.innerHTML=`
     ${offline?`<div class="offline-banner">CT${app.ct} no respon. Es mostren les últimes dades conegudes.</div>`:""}
+    ${lifecyclePolicy.policy && lifecyclePolicy.policy!=="managed"?`
+      <div class="offline-banner">
+        Policy ${esc(lifecyclePolicy.policy)} · ${esc(lifecyclePolicy.reason||"Algunes operacions estan restringides.")}
+      </div>
+    `:""}
     <div class="detail-head">
       <div class="detail-title">
         <div class="detail-app-identity">
@@ -1057,6 +1087,12 @@ function renderAppDetail(app,hosts){
             const action=(window.appActions||{})[key];
             const runtime=getAppRuntime(app);
             const stopped=runtime==="stopped";
+            const startDecision=appOperationDecision(app,"start");
+            const stopDecision=appOperationDecision(app,"stop");
+            const restartDecision=appOperationDecision(app,"restart");
+            const logsDecision=appOperationDecision(app,"logs");
+            const updateDecision=appOperationDecision(app,"update");
+            const uninstallDecision=appOperationDecision(app,"uninstall");
 
             if(action==="stopping"){
               return `
@@ -1087,23 +1123,29 @@ function renderAppDetail(app,hosts){
 
             if(stopped){
               return `
-                <button class="action-btn primary"
-                        onclick="startApp(${app.ct},'${esc(app.name)}')">
-                  <span class="action-icon">▶</span>
-                  Iniciar
-                </button>
+                ${startDecision.allowed
+                  ? `<button class="action-btn primary"
+                             onclick="startApp(${app.ct},'${esc(app.name)}')">
+                       <span class="action-icon">▶</span>
+                       Iniciar
+                     </button>`
+                  : blockedAppAction("Iniciar","▶",startDecision,"primary")}
 
-                <button class="action-btn"
-                        onclick="openLogs(${app.ct},'${esc(app.name)}')">
-                  <span class="action-icon">≡</span>
-                  Logs
-                </button>
+                ${logsDecision.allowed
+                  ? `<button class="action-btn"
+                             onclick="openLogs(${app.ct},'${esc(app.name)}')">
+                       <span class="action-icon">≡</span>
+                       Logs
+                     </button>`
+                  : blockedAppAction("Logs","≡",logsDecision)}
 
-                <button class="action-btn danger"
-                        onclick="openAppUninstall(${app.ct},'${esc(app.name)}')">
-                  <span class="action-icon">×</span>
-                  Desinstal·lar
-                </button>
+                ${uninstallDecision.allowed
+                  ? `<button class="action-btn danger"
+                             onclick="openAppUninstall(${app.ct},'${esc(app.name)}')">
+                       <span class="action-icon">×</span>
+                       Desinstal·lar
+                     </button>`
+                  : blockedAppAction("Desinstal·lar","×",uninstallDecision,"danger")}
               `;
             }
 
@@ -1122,41 +1164,49 @@ function renderAppDetail(app,hosts){
                    </button>`
               }
 
-              <button class="action-btn primary"
-                      onclick="restartApp(${app.ct},'${esc(app.name)}')">
-                <span class="action-icon">↻</span>
-                Reiniciar
-              </button>
+              ${restartDecision.allowed
+                ? `<button class="action-btn primary"
+                           onclick="restartApp(${app.ct},'${esc(app.name)}')">
+                     <span class="action-icon">↻</span>
+                     Reiniciar
+                   </button>`
+                : blockedAppAction("Reiniciar","↻",restartDecision,"primary")}
 
-              <button class="action-btn danger"
-                      onclick="stopApp(${app.ct},'${esc(app.name)}')">
-                <span class="action-icon">■</span>
-                Aturar
-              </button>
+              ${stopDecision.allowed
+                ? `<button class="action-btn danger"
+                           onclick="stopApp(${app.ct},'${esc(app.name)}')">
+                     <span class="action-icon">■</span>
+                     Aturar
+                   </button>`
+                : blockedAppAction("Aturar","■",stopDecision,"danger")}
 
-              <button class="action-btn"
-                      onclick="openLogs(${app.ct},'${esc(app.name)}')">
-                <span class="action-icon">≡</span>
-                Logs
-              </button>
+              ${logsDecision.allowed
+                ? `<button class="action-btn"
+                           onclick="openLogs(${app.ct},'${esc(app.name)}')">
+                     <span class="action-icon">≡</span>
+                     Logs
+                   </button>`
+                : blockedAppAction("Logs","≡",logsDecision)}
 
               ${
                 updateAssessment?.update_available
-                  ? `
-                    <button class="action-btn update-action-btn"
-                            onclick="openAppUpdate('${appKey}')">
-                      <span class="action-icon">↑</span>
-                      Actualitzar
-                    </button>
-                  `
+                  ? updateDecision.allowed
+                    ? `<button class="action-btn update-action-btn"
+                               onclick="openAppUpdate('${appKey}')">
+                         <span class="action-icon">↑</span>
+                         Actualitzar
+                       </button>`
+                    : blockedAppAction("Actualitzar","↑",updateDecision,"update-action-btn")
                   : ""
               }
 
-              <button class="action-btn danger"
-                      onclick="openAppUninstall(${app.ct},'${esc(app.name)}')">
-                <span class="action-icon">×</span>
-                Desinstal·lar
-              </button>
+              ${uninstallDecision.allowed
+                ? `<button class="action-btn danger"
+                           onclick="openAppUninstall(${app.ct},'${esc(app.name)}')">
+                     <span class="action-icon">×</span>
+                     Desinstal·lar
+                   </button>`
+                : blockedAppAction("Desinstal·lar","×",uninstallDecision,"danger")}
             `;
           })()}
         </div>

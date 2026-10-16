@@ -94,6 +94,8 @@ Validation:
 
 ## Phase 3: Capability And Policy Enforcement
 
+Status: implemented for Docker application placement and lifecycle operations.
+
 Goals:
 
 - persist host policies;
@@ -113,6 +115,21 @@ Required tests from `AGENTS.md`:
 - Advanced placement cannot bypass limited or readonly policy;
 - policies survive restart;
 - frontend reflects backend authorization but is not the security layer.
+
+Implemented:
+
+- host policy and explicit limited-host operations persist in SiteConfig;
+- one backend authorization decision covers inventory, status, logs,
+  start/stop/restart, install, update, uninstall and host preparation;
+- readonly hosts retain read access but reject every host write;
+- limited hosts retain read access and only permit explicitly allowlisted
+  start/stop/restart operations;
+- install placement and host preparation remain exclusive to validated managed
+  hosts;
+- application payloads expose operation decisions and reasons so the frontend
+  can disable blocked controls without becoming the security boundary;
+- update, uninstall and lifecycle endpoints revalidate policy immediately
+  before creating or executing work.
 
 ## Phase 4: Managed App Host Preparation
 

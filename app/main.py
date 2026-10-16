@@ -49,6 +49,11 @@ from app.catalog_intelligence import (
 )
 from app.update_pipeline import build_plan
 from app.install_planner import build_install_plan
+from app.host_authorization import (
+    HostOperationDeniedError,
+    assert_host_operation,
+    host_authorization_summary,
+)
 from app.managed_app_hosts import (
     HostPolicyDeniedError,
     assert_preparation_authorized,
@@ -101,6 +106,30 @@ def reload_docker_hosts():
     global DOCKER_HOSTS
     DOCKER_HOSTS = site_config_store.SITE_CONFIG.legacy_docker_hosts()
     return DOCKER_HOSTS
+
+
+def _docker_site_host(vmid):
+    return site_config_store.SITE_CONFIG.host_by_provider_vmid(
+        "docker",
+        vmid,
+    )
+
+
+def _assert_app_operation(vmid, operation):
+    return assert_host_operation(_docker_site_host(vmid), operation)
+
+
+def _policy_denied_response(exc):
+    return {
+        "ok": False,
+        "code": "policy_denied",
+        "error": str(exc),
+        "authorization": exc.decision,
+    }
+
+
+def _app_authorization(vmid):
+    return host_authorization_summary(_docker_site_host(vmid))
 
 def provider_state(
     *,
@@ -2671,6 +2700,7 @@ async def apps():
             item.get("ct"),
             item.get("name"),
         )
+        item["authorization"]=_app_authorization(item.get("ct"))
         items.append(item)
 
     return {
@@ -2859,10 +2889,16 @@ async def live_app_status(ct: int, name: str):
         }
 
     try:
+        _assert_app_operation(ct, "status")
+    except HostOperationDeniedError as exc:
+        return _policy_denied_response(exc)
+
+    try:
         live = await asyncio.to_thread(
             docker_live_app_status,
             item
         )
+        live["authorization"] = _app_authorization(ct)
 
         # Sincronitza també la cache global.
         for i, cached in enumerate(state.get("apps", [])):
@@ -3275,6 +3311,8 @@ async def create_install_session(
                 "error": "No hi ha cap destí compatible disponible",
             }
 
+        _assert_app_operation(target.get("vmid"), "install")
+
         from app.app_config_store import load_app_config
 
         stored_config = {}
@@ -3473,6 +3511,8 @@ async def create_install_session(
             "session": _public_install_session(session),
         }
 
+    except HostOperationDeniedError as exc:
+        return _policy_denied_response(exc)
     except Exception as exc:
         return {
             "ok": False,
@@ -3552,6 +3592,8 @@ async def create_uninstall_session(
                 "ok":False,
                 "error":"Aplicació no trobada",
             }
+
+        _assert_app_operation(ct, "uninstall")
 
         host=next(
             (
@@ -3647,6 +3689,8 @@ async def create_uninstall_session(
             ),
         }
 
+    except HostOperationDeniedError as exc:
+        return _policy_denied_response(exc)
     except Exception as exc:
         return {
             "ok":False,
@@ -4099,6 +4143,11 @@ async def immich_ready_session():
 
 @app.post("/api/update/immich/recover-ready")
 async def immich_recover_ready():
+    try:
+        _assert_app_operation(113, "update")
+    except HostOperationDeniedError as exc:
+        return _policy_denied_response(exc)
+
     host = next(
         (
             h for h in DOCKER_HOSTS
@@ -4222,6 +4271,11 @@ async def immich_execute_update(
             "error": "Prepare session not found"
         }
 
+    try:
+        _assert_app_operation(session.get("vmid"), "update")
+    except HostOperationDeniedError as exc:
+        return _policy_denied_response(exc)
+
     if session.get("status") != "ready":
         return {
             "ok": False,
@@ -4312,6 +4366,11 @@ async def restart_app(ct: int, name: str):
         }
 
     try:
+        _assert_app_operation(ct, "restart")
+    except HostOperationDeniedError as exc:
+        return _policy_denied_response(exc)
+
+    try:
         await asyncio.to_thread(
             restart_compose_app,
             item
@@ -4367,6 +4426,11 @@ async def stop_app(ct: int, name: str):
         return {"ok": False, "error": "Application not found"}
 
     try:
+        _assert_app_operation(ct, "stop")
+    except HostOperationDeniedError as exc:
+        return _policy_denied_response(exc)
+
+    try:
         await asyncio.to_thread(docker_project_action, item, "stop")
         return {"ok": True, "ct": ct, "app": name, "action": "stop"}
     except Exception as exc:
@@ -4378,6 +4442,11 @@ async def start_app(ct: int, name: str):
     item = find_app(ct, name)
     if not item:
         return {"ok": False, "error": "Application not found"}
+
+    try:
+        _assert_app_operation(ct, "start")
+    except HostOperationDeniedError as exc:
+        return _policy_denied_response(exc)
 
     try:
         await asyncio.to_thread(docker_project_action, item, "start")
@@ -4426,6 +4495,11 @@ async def app_logs(ct: int, name: str, component: str, tail: int = 200):
     item = find_app(ct, name)
     if not item:
         return {"ok": False, "error": "Application not found"}
+
+    try:
+        _assert_app_operation(ct, "logs")
+    except HostOperationDeniedError as exc:
+        return _policy_denied_response(exc)
 
     try:
         output = await asyncio.to_thread(
@@ -5000,6 +5074,11 @@ async def create_prepare_session(
             }
 
         try:
+            _assert_app_operation(ct, "update")
+        except HostOperationDeniedError as exc:
+            return _policy_denied_response(exc)
+
+        try:
             assessment = await catalog_assess(item)
             plan = build_plan(item, assessment)
 
@@ -5069,6 +5148,11 @@ async def docker_compose_prepare(
             "ok": False,
             "error": "Invalid or expired prepare session"
         }
+
+    try:
+        _assert_app_operation(112, "update")
+    except HostOperationDeniedError as exc:
+        return _policy_denied_response(exc)
 
     if session.get("provider_completed_at"):
         return {
@@ -5151,6 +5235,11 @@ async def docker_compose_execute(
             "ok": False,
             "error": "Invalid or expired prepare session"
         }
+
+    try:
+        _assert_app_operation(112, "update")
+    except HostOperationDeniedError as exc:
+        return _policy_denied_response(exc)
 
     protection = session.get("provider_protection") or {}
 
@@ -5238,6 +5327,11 @@ async def immich_prepare_database(session_id: str):
             "ok": False,
             "error": "Invalid or expired prepare session"
         }
+
+    try:
+        _assert_app_operation(113, "update")
+    except HostOperationDeniedError as exc:
+        return _policy_denied_response(exc)
 
     if session.get("provider_completed_at"):
         return {
@@ -5369,6 +5463,11 @@ async def protection_prepare(vmid: int, session_id: str):
             "ok": False,
             "error": "Invalid or expired prepare session"
         }
+
+    try:
+        _assert_app_operation(vmid, "update")
+    except HostOperationDeniedError as exc:
+        return _policy_denied_response(exc)
 
     provider_completed_at = session.get(
         "provider_completed_at"
@@ -5623,6 +5722,11 @@ async def generic_update_prepare(ct: int,name: str):
         }
 
     try:
+        _assert_app_operation(ct, "update")
+    except HostOperationDeniedError as exc:
+        return _policy_denied_response(exc)
+
+    try:
         assessment=await catalog_assess(item)
         plan=build_plan(item,assessment)
 
@@ -5834,6 +5938,11 @@ async def generic_prepare_update(session_id: str):
             "error":"Prepare session has no generic update plan",
         }
 
+    try:
+        _assert_app_operation(ct, "update")
+    except HostOperationDeniedError as exc:
+        return _policy_denied_response(exc)
+
     item=find_app(int(ct),name)
 
     if not item:
@@ -6002,6 +6111,11 @@ async def generic_execute_update(session_id: str):
             "session_id":session_id,
             "error":"Update execution state already exists",
         }
+
+    try:
+        _assert_app_operation(session.get("vmid"), "update")
+    except HostOperationDeniedError as exc:
+        return _policy_denied_response(exc)
 
     try:
         result=await asyncio.to_thread(

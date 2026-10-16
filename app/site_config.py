@@ -288,6 +288,21 @@ class SiteConfig:
             if host.provider == provider
         ]
 
+    def host_by_provider_vmid(self, provider, vmid):
+        try:
+            vmid = int(vmid)
+        except (TypeError, ValueError):
+            return None
+
+        return next(
+            (
+                host
+                for host in self.hosts_by_provider(provider)
+                if host.vmid is not None and int(host.vmid) == vmid
+            ),
+            None,
+        )
+
     def install_placement_hosts(self, provider=None):
         hosts = (
             self.hosts_by_provider(provider)

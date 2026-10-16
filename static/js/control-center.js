@@ -7028,7 +7028,10 @@ async function loadApps(){
             </button>
           </div>
 
-          <div id="hostHealth" class="host-health"></div>
+          <div class="apps-host-actions">
+            <button class="action-btn managed-host-cta" data-open-managed-host-workspace>Gestionar hosts</button>
+            <div id="hostHealth" class="host-health"></div>
+          </div>
         </div>
 
         <div class="apps-layout">

@@ -7440,8 +7440,21 @@ body.discover-lightbox-open{
   border-bottom:0;
 }
 
-.apps-tabs-row .host-health{
+.apps-tabs-row .apps-host-actions{
   margin-left:auto;
+  display:flex;
+  align-items:center;
+  gap:10px;
+  min-width:0;
+}
+
+.apps-tabs-row .apps-host-actions .managed-host-cta{
+  flex:0 0 auto;
+  white-space:nowrap;
+}
+
+.apps-tabs-row .host-health{
+  margin-left:0;
   flex-wrap:nowrap;
 }
 
@@ -7450,6 +7463,13 @@ body.discover-lightbox-open{
     align-items:flex-start;
     flex-direction:column;
     gap:6px;
+  }
+
+  .apps-tabs-row .apps-host-actions{
+    width:100%;
+    margin-left:0;
+    align-items:flex-start;
+    flex-wrap:wrap;
   }
 
   .apps-tabs-row .host-health{

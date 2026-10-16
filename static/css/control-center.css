@@ -7638,3 +7638,7 @@ body.discover-lightbox-open{
   font-weight:400;
   line-height:1;
 }
+.managed-host-batch-status{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+.managed-host-batch-status span{border:1px solid var(--line);border-radius:999px;padding:5px 9px;color:var(--muted);font-size:10px}
+.managed-host-batch-status span.active{border-color:var(--amber);color:#fde68a;background:color-mix(in srgb,var(--amber) 7%,#101b2d)}
+.managed-host-batch-status span.done{border-color:#28543e;color:#86efac;background:#10251d}

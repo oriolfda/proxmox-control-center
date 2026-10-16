@@ -26,6 +26,9 @@ let managedHostSetup={
   loading:false,
   candidates:null,
   selected:null,
+  selectedIds:[],
+  batchCompleted:[],
+  batchActive:false,
   preflight:null,
   plan:null,
   session:null,
@@ -9435,8 +9438,12 @@ function managedHostWorkspaceFooterHtml(setup=managedHostSetup){
   const selected=(setup.candidates||[]).find(item=>item.id===setup.selected);
   if(setup.loading || setup.candidates===null)
     return `<span class="managed-host-footer-status">Carregant recursos…</span><button class="action-btn primary" disabled>Continua</button>`;
-  if(!selected)
-    return `<span class="managed-host-footer-status">Selecciona un host preparable.</span><button class="action-btn primary" disabled>Continua</button>`;
+  if(!selected){
+    const count=(setup.selectedIds||[]).length;
+    return count
+      ? `<span class="managed-host-footer-status">${count} host${count===1?"":"s"} seleccionat${count===1?"":"s"}.</span><button class="action-btn primary" data-managed-host-batch-start>Preparar ${count} host${count===1?"":"s"} →</button>`
+      : `<span class="managed-host-footer-status">Selecciona un o més hosts preparables.</span><button class="action-btn primary" disabled>Continua</button>`;
+  }
   if(!setup.preflight)
     return `<span class="managed-host-footer-status">La primera comprovació és read-only.</span><button class="action-btn primary" data-managed-host-preflight>Executar preflight read-only</button>`;
   const nextAction=setup.preflight.next_action||{};
@@ -9448,8 +9455,12 @@ function managedHostWorkspaceFooterHtml(setup=managedHostSetup){
     return `<span class="managed-host-footer-status">La preparació només començarà amb confirmació explícita.</span><button class="action-btn primary" data-managed-host-prepare>Confirmar i preparar</button>`;
   if(setup.plan && !setup.plan.executable)
     return `<span class="managed-host-footer-status">El preflight conté incompatibilitats.</span><button class="action-btn primary" disabled>Preparació bloquejada</button>`;
-  if(setup.session?.status==="completed")
-    return `<span class="managed-host-footer-status success">Host validat i registrat.</span><button class="action-btn primary" data-close-managed-host-workspace>Finalitzar</button>`;
+  if(setup.session?.status==="completed"){
+    const remaining=managedHostBatchRemaining(setup);
+    if(setup.batchActive&&remaining.length)
+      return `<span class="managed-host-footer-status success">Host validat. Queden ${remaining.length} host${remaining.length===1?"":"s"}.</span><button class="action-btn primary" data-managed-host-batch-next>Continuar amb el següent →</button>`;
+    return `<span class="managed-host-footer-status success">${setup.batchActive?"Hosts seleccionats validats i registrats.":"Host validat i registrat."}</span><button class="action-btn primary" data-close-managed-host-workspace>Finalitzar</button>`;
+  }
   if(setup.session)
     return `<span class="managed-host-footer-status">Preparació en curs. No tanquis PCC.</span><button class="action-btn primary" disabled>Preparant…</button>`;
   return `<span class="managed-host-footer-status">Preflight complet.</span><button class="action-btn" data-managed-host-preflight>Repetir preflight</button>`;
@@ -9502,38 +9513,59 @@ function managedHostInlineActionButtonsHtml(setup,nextAction){
   return "";
 }
 
+function managedHostBatchRemaining(setup=managedHostSetup){
+  const completed=new Set(setup.batchCompleted||[]);
+  return (setup.selectedIds||[]).filter(id=>!completed.has(id)&&id!==setup.selected);
+}
+
 function managedAppHostSetupHtml(){
   const setup=managedHostSetup;
   const selected=(setup.candidates||[]).find(item=>item.id===setup.selected);
   const selecting=!selected||!setup.preflight;
+  const selectedIds=new Set(setup.selectedIds||[]);
   return `<section class="managed-host-wizard">
-    ${selecting?`<div class="managed-host-intro">
-        <h2>Apps necessita un host gestionat</h2>
+    ${selecting&&!setup.batchActive?`<div class="managed-host-intro">
+        <h2>Selecciona els hosts que Apps gestionarà</h2>
         <p>
-          PCC prepararà explícitament Docker, Compose, accés restringit,
-          permisos i emmagatzematge. No convertirà automàticament cap CT o VM descoberta.
-          Els hosts limited, readonly o protegits mai seran candidats de placement.
+          Pots preparar diversos CT/VM en una sola operació. PCC els processarà un a un,
+          reutilitzant el mateix flux segur de Managed App Host. Els hosts ja managed es mantenen intactes.
         </p>
       </div>`:""}
     ${setup.error?`<div class="setup-feedback error">${esc(setup.error)}</div>`:""}
     ${setup.candidates===null?`
       <div class="managed-host-loading">Carregant recursos descoberts…</div>
-    `:selecting?`
+    `:selecting&&!setup.batchActive?`
       <div class="managed-host-candidates">
-        ${(setup.candidates||[]).map(item=>`
-          <button class="managed-host-candidate ${item.id===setup.selected?"selected":""} ${item.selectable?"":"blocked"}"
-                  data-managed-host-select="${esc(item.id)}" ${item.selectable?"":"disabled"}>
-            <span><strong>${esc(item.name)}</strong><small>${esc(item.resource.node)} · ${esc(item.resource.type.toUpperCase())} ${item.resource.vmid}</small></span>
-            <em>${item.recommended?"Recomanat · ":""}${esc(managedHostClassLabel(item.classification))}</em>
+        ${(setup.candidates||[]).map(item=>{
+          const checked=selectedIds.has(item.id);
+          const managed=item.classification==="managed";
+          return `<button class="managed-host-candidate ${checked?"selected":""} ${item.selectable?"":"blocked"} ${managed?"managed":""}"
+                  data-managed-host-toggle="${esc(item.id)}" ${item.selectable?"":"disabled"} aria-pressed="${checked?"true":"false"}">
+            <span><strong>${checked?"☑ ":managed?"✓ ":"☐ "}${esc(item.name)}</strong><small>${esc(item.resource.node)} · ${esc(item.resource.type.toUpperCase())} ${item.resource.vmid}</small></span>
+            <em>${managed?"Ja Managed":esc(managedHostClassLabel(item.classification))}</em>
             ${item.reasons?.length?`<small>${esc(item.reasons.join(" "))}</small>`:""}
-          </button>`).join("") || `<div class="overview-muted">No hi ha cap CT/VM descobert.</div>`}
+          </button>`;
+        }).join("") || `<div class="overview-muted">No hi ha cap CT/VM descobert.</div>`}
       </div>
-      ${selected?managedHostPreflightHtml(setup,selected):""}
     `:`
       ${managedHostSelectedSummaryHtml(setup,selected)}
+      ${setup.batchActive?managedHostBatchStatusHtml(setup):""}
       ${setup.session?managedHostSessionHtml(setup.session,selected):managedHostPreflightHtml(setup,selected)}
     `}
   </section>`;
+}
+
+function managedHostBatchStatusHtml(setup=managedHostSetup){
+  const ids=setup.selectedIds||[];
+  if(ids.length<2)return "";
+  const completed=new Set(setup.batchCompleted||[]);
+  return `<div class="managed-host-batch-status">
+    ${ids.map(id=>{
+      const item=(setup.candidates||[]).find(candidate=>candidate.id===id);
+      const state=completed.has(id)?"done":id===setup.selected?"active":"pending";
+      return `<span class="${state}">${completed.has(id)?"✓":id===setup.selected?"●":"○"} ${esc(item?.name||id)}</span>`;
+    }).join("")}
+  </div>`;
 }
 
 function managedHostCanChangeSelection(setup=managedHostSetup){
@@ -10273,12 +10305,33 @@ function resetManagedHostFlow({keepSelection=false}={}){
 }
 
 function bindManagedHostInteractions(rerender){
-  document.querySelectorAll("[data-managed-host-select]").forEach(button=>{
+  document.querySelectorAll("[data-managed-host-toggle]").forEach(button=>{
     button.onclick=()=>{
-      resetManagedHostFlow();
-      managedHostSetup.selected=button.dataset.managedHostSelect;
+      const id=button.dataset.managedHostToggle;
+      const selected=new Set(managedHostSetup.selectedIds||[]);
+      if(selected.has(id))selected.delete(id);else selected.add(id);
+      managedHostSetup.selectedIds=[...selected];
       rerender();
     };
+  });
+  document.querySelector("[data-managed-host-batch-start]")?.addEventListener("click",()=>{
+    const ids=managedHostSetup.selectedIds||[];
+    if(!ids.length)return;
+    resetManagedHostFlow();
+    managedHostSetup.batchActive=true;
+    managedHostSetup.batchCompleted=[];
+    managedHostSetup.selected=ids[0];
+    rerender();
+  });
+  document.querySelector("[data-managed-host-batch-next]")?.addEventListener("click",()=>{
+    if(managedHostSetup.selected&&!managedHostSetup.batchCompleted.includes(managedHostSetup.selected))
+      managedHostSetup.batchCompleted.push(managedHostSetup.selected);
+    const next=managedHostBatchRemaining(managedHostSetup)[0];
+    if(!next)return;
+    resetManagedHostFlow({keepSelection:true});
+    managedHostSetup.selected=next;
+    managedHostSetup.batchActive=true;
+    rerender();
   });
   document.querySelector("[data-managed-host-change]")?.addEventListener("click",()=>{
     if(!managedHostCanChangeSelection())return;

@@ -1,4 +1,5 @@
 import hashlib
+import ipaddress
 import json
 import re
 import time
@@ -22,6 +23,12 @@ RESOLUTION_AUTOMATIC = "automatic"
 RESOLUTION_MANUAL = "manual"
 RESOLUTION_BLOCKER = "blocker"
 RESOLUTION_READY = "ready"
+
+_INTERNAL_INTERFACE_NAME = re.compile(
+    r"^(?:docker\d*|br-[0-9a-f]+|veth.*|virbr\d*|cni\d*|flannel.*|"
+    r"cali.*|tunl\d*|kube-ipvs\d*|podman\d*|lxcbr\d*)$",
+    re.IGNORECASE,
+)
 
 
 class ManagedAppHostError(RuntimeError):
@@ -47,6 +54,81 @@ def resource_identity(resource):
     if not node or resource_type not in SUPPORTED_RESOURCE_TYPES:
         raise ValueError("Invalid Proxmox resource identity.")
     return f"proxmox:{node}:{resource_type}:{vmid}"
+
+
+def suggested_ssh_addresses(pve_config, interfaces):
+    """Return management addresses, preferring NICs declared by Proxmox.
+
+    LXC's interfaces endpoint also exposes guest-created bridges such as
+    docker0.  The netN definitions are the authoritative description of the
+    guest NICs attached by Proxmox, so their runtime addresses come first and
+    internal container-network interfaces are only considered by the guarded
+    fallback when no configured NIC can be matched.
+    """
+    pve_config = dict(pve_config or {})
+    interfaces = [dict(item or {}) for item in interfaces or []]
+
+    def normalized_mac(value):
+        return re.sub(r"[^0-9a-f]", "", str(value or "").lower())
+
+    def usable_addresses(interface):
+        addresses = []
+        for key in ("inet", "inet6"):
+            raw = str(interface.get(key) or "").split("/", 1)[0].strip()
+            if not raw:
+                continue
+            try:
+                parsed = ipaddress.ip_address(raw.split("%", 1)[0])
+            except ValueError:
+                continue
+            if (
+                parsed.is_loopback
+                or parsed.is_link_local
+                or parsed.is_multicast
+                or parsed.is_unspecified
+            ):
+                continue
+            addresses.append(raw)
+        return addresses
+
+    configured = []
+    net_keys = sorted(
+        (key for key in pve_config if re.fullmatch(r"net\d+", str(key))),
+        key=lambda key: int(str(key)[3:]),
+    )
+    for key in net_keys:
+        values = {}
+        for part in str(pve_config.get(key) or "").split(","):
+            name, separator, value = part.partition("=")
+            if separator:
+                values[name.strip().lower()] = value.strip()
+        configured.append((
+            values.get("name", "").lower(),
+            normalized_mac(values.get("hwaddr")),
+        ))
+
+    preferred = []
+    for configured_name, configured_mac in configured:
+        for interface in interfaces:
+            interface_name = str(interface.get("name") or "").strip().lower()
+            interface_mac = normalized_mac(interface.get("hwaddr"))
+            if not (
+                (configured_name and interface_name == configured_name)
+                or (configured_mac and interface_mac == configured_mac)
+            ):
+                continue
+            preferred.extend(usable_addresses(interface))
+
+    if preferred:
+        return list(dict.fromkeys(preferred))
+
+    fallback = []
+    for interface in interfaces:
+        name = str(interface.get("name") or "").strip()
+        if name == "lo" or _INTERNAL_INTERFACE_NAME.fullmatch(name):
+            continue
+        fallback.extend(usable_addresses(interface))
+    return list(dict.fromkeys(fallback))
 
 
 def _resource_document(resource):
@@ -573,7 +655,7 @@ def build_preflight(
     }
 
 
-def build_preparation_plan(preflight, *, address=None, storage_root=None):
+def build_preparation_plan(preflight, *, address=None, port=22, storage_root=None):
     storage_root = str(storage_root or DEFAULT_STORAGE_ROOT).strip()
     if (
         not storage_root.startswith("/")
@@ -633,6 +715,7 @@ def build_preparation_plan(preflight, *, address=None, storage_root=None):
         "schema_version": MANAGED_APP_HOST_SCHEMA_VERSION,
         "resource_id": preflight.get("resource_id"),
         "address": str(address or "").strip() or None,
+        "port": int(port or 22),
         "storage_root": storage_root,
         "actions": actions,
         "blockers": blockers,
@@ -671,6 +754,7 @@ def managed_site_host(
     *,
     address,
     credential_ref,
+    port=22,
     host_key_records=None,
     storage_root=None,
     now=None,
@@ -689,7 +773,7 @@ def managed_site_host(
         endpoints={
             "ssh": {
                 "user": "controlcenter",
-                "port": 22,
+                "port": int(port or 22),
                 "host_key_records": str(host_key_records or ""),
             },
             "proxmox_resource": _resource_document(resource),

@@ -9754,7 +9754,7 @@ function managedHostBootstrapHtml(setup,preflight){
       <div class="setup-form">
         <label>Adreça SSH<input id="managedHostBootstrapAddress" value="${esc(setup.address||preflight.suggested_addresses?.[0]||"")}" autocomplete="off"></label>
         <label>Port<input id="managedHostBootstrapPort" type="number" value="${Number(setup.port||22)}" min="1" max="65535"></label>
-        <label class="setup-wide">Fingerprint SSH fixada<input id="managedHostBootstrapFingerprint" value="${esc(setup.bootstrapFingerprint||setup.bootstrap.host_key_fingerprint||"")}" autocomplete="off" placeholder="SHA256:…"></label>
+        <label class="setup-wide">Fingerprint SSH fixada<input id="managedHostBootstrapFingerprint" value="${esc(setup.bootstrapFingerprint||setup.bootstrap.host_key_fingerprint||"")}" autocomplete="off" placeholder="SHA256:…" readonly></label>
       </div>
     </details>
   </div>`;
@@ -9959,7 +9959,8 @@ async function generateManagedHostBootstrap(rerender){
     managedHostSetup.bootstrapVerification=null;
     managedHostSetup.bootstrapCopied=false;
     managedHostSetup.copyFeedback=null;
-    managedHostSetup.address=address;
+    managedHostSetup.address=data.bootstrap.address||address;
+    managedHostSetup.port=Number(data.bootstrap.port||managedHostSetup.port||22);
     managedHostSetup.accessMode="bootstrap";
   }catch(error){managedHostSetup.error=error.message||"No s'ha pogut generar el pas assistit"}
   rerender();
@@ -9968,7 +9969,7 @@ async function generateManagedHostBootstrap(rerender){
 async function loadManagedHostPlan(rerender){
   const response=await fetch("/api/managed-app-hosts/plan",{
     method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({resource_id:managedHostSetup.selected,address:managedHostSetup.address,storage_root:managedHostSetup.storageRoot})
+    body:JSON.stringify({resource_id:managedHostSetup.selected,address:managedHostSetup.address,port:managedHostSetup.port||22,storage_root:managedHostSetup.storageRoot})
   });
   const data=await response.json();
   if(!data.ok)managedHostSetup.error=data.error||"No s'ha pogut generar el pla";
@@ -9993,7 +9994,9 @@ async function startManagedHostPreparation(rerender){
         address:managedHostSetup.address,port:managedHostSetup.port||22,
         user:document.getElementById("managedHostPrepareUser")?.value||"",
         password,
-        host_key_fingerprint:document.getElementById("managedHostPrepareFingerprint")?.value||"",
+        host_key_fingerprint:document.getElementById("managedHostPrepareFingerprint")?.value
+          ||managedHostSetup.bootstrapFingerprint
+          ||managedHostSetup.bootstrap?.host_key_fingerprint||"",
         bootstrap_id:managedHostSetup.bootstrap?.id||null
       }
     });
@@ -10264,6 +10267,8 @@ function resetManagedHostFlow({keepSelection=false}={}){
   managedHostSetup.restartVerification=null;
   managedHostSetup.restartRequested=false;
   managedHostSetup.accessMode=null;
+  managedHostSetup.address=null;
+  managedHostSetup.port=22;
   managedHostSetup.error=null;
 }
 
@@ -10292,6 +10297,21 @@ function bindManagedHostInteractions(rerender){
     rerender();
   });
   document.querySelector("[data-managed-host-bootstrap-inspect]")?.addEventListener("click",()=>runManagedHostPreflight(rerender,{withCredentials:"bootstrap"}));
+  const invalidateBootstrapIdentity=()=>{
+    if(!managedHostSetup.bootstrap)return;
+    const address=document.getElementById("managedHostBootstrapAddress")?.value?.trim()||"";
+    const port=Number(document.getElementById("managedHostBootstrapPort")?.value||22);
+    if(address===(managedHostSetup.bootstrap.address||"")&&port===Number(managedHostSetup.bootstrap.port||22))return;
+    managedHostSetup.address=address;
+    managedHostSetup.port=port;
+    managedHostSetup.bootstrap=null;
+    managedHostSetup.bootstrapFingerprint=null;
+    managedHostSetup.bootstrapVerification=null;
+    managedHostSetup.error="L'adreça SSH ha canviat. Genera instruccions noves per fixar i confirmar la nova fingerprint.";
+    rerender();
+  };
+  document.getElementById("managedHostBootstrapAddress")?.addEventListener("change",invalidateBootstrapIdentity);
+  document.getElementById("managedHostBootstrapPort")?.addEventListener("change",invalidateBootstrapIdentity);
   document.querySelector("[data-managed-host-copy-bootstrap]")?.addEventListener("click",async()=>{
     await copyManagedHostCommand(managedHostSetup.bootstrap?.command,"bootstrap",rerender);
   });

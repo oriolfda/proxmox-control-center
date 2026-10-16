@@ -23,6 +23,7 @@ from app.managed_app_hosts import (
     lxc_features_assisted_command,
     merged_lxc_features,
     resource_identity,
+    suggested_ssh_addresses,
 )
 from app.managed_host_prepare import new_progress, run_preparation
 from app.site_config import (
@@ -85,6 +86,47 @@ def ready_guest(**overrides):
 
 
 class ManagedAppHostModelTests(unittest.TestCase):
+    def test_ssh_address_prefers_proxmox_nic_and_excludes_docker_bridge(self):
+        addresses = suggested_ssh_addresses(
+            {
+                "net0": (
+                    "name=eth0,bridge=vmbr0,hwaddr=BC:24:11:FA:4D:A4,"
+                    "ip=dhcp,type=veth"
+                ),
+            },
+            [
+                {
+                    "name": "lo",
+                    "hwaddr": "00:00:00:00:00:00",
+                    "inet": "127.0.0.1/8",
+                    "inet6": "::1/128",
+                },
+                {
+                    "name": "eth0",
+                    "hwaddr": "bc:24:11:fa:4d:a4",
+                    "inet": "192.0.2.10/24",
+                    "inet6": "fe80::be24:11ff:fefa:4da4/64",
+                },
+                {
+                    "name": "docker0",
+                    "hwaddr": "4e:7a:50:40:d2:4e",
+                    "inet": "172.17.0.1/16",
+                },
+            ],
+        )
+        self.assertEqual(addresses, ["192.0.2.10"])
+
+    def test_ssh_address_fallback_filters_internal_guest_interfaces(self):
+        addresses = suggested_ssh_addresses(
+            {},
+            [
+                {"name": "docker0", "inet": "172.17.0.1/16"},
+                {"name": "br-012345abcdef", "inet": "172.18.0.1/16"},
+                {"name": "ens18", "inet": "198.51.100.20/24"},
+            ],
+        )
+        self.assertEqual(addresses, ["198.51.100.20"])
+
     def test_discovered_resource_is_not_managed_or_placement_candidate(self):
         item = resource()
         candidates = build_candidates([item], site())

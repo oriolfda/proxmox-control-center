@@ -61,6 +61,7 @@ from app.managed_app_hosts import (
     build_preflight as build_managed_host_preflight,
     build_preparation_plan,
     resource_identity as managed_host_resource_identity,
+    suggested_ssh_addresses,
 )
 from app.install_catalog import load_install_artifacts, load_install_bundle
 from app.install_requirements import extract_requirements
@@ -100,6 +101,67 @@ managed_host_host_keys = {}
 managed_host_sessions = {}
 managed_host_bootstraps = {}
 managed_host_pending_restarts = {}
+
+
+def _managed_host_ssh_identity(address, port=22):
+    normalized_address = str(address or "").strip().lower()
+    if normalized_address.startswith("[") and normalized_address.endswith("]"):
+        normalized_address = normalized_address[1:-1]
+    return normalized_address, int(port or 22)
+
+
+def _remember_managed_host_key(resource_id, address, port, scan):
+    identity = _managed_host_ssh_identity(address, port)
+    managed_host_host_keys[resource_id] = {
+        "address": identity[0],
+        "port": identity[1],
+        "records": str(scan.get("records") or ""),
+        "fingerprints": tuple(scan.get("fingerprints") or ()),
+    }
+
+
+def _managed_host_key(resource_id, address, port):
+    remembered = managed_host_host_keys.get(resource_id)
+    if not isinstance(remembered, dict):
+        return None
+    if (remembered.get("address"), remembered.get("port")) != _managed_host_ssh_identity(
+        address,
+        port,
+    ):
+        return None
+    return remembered
+
+
+def _managed_host_bootstrap(resource_id, access, *, strict=False):
+    bootstrap = managed_host_bootstraps.get(access.get("bootstrap_id"))
+    error = None
+    if not bootstrap:
+        error = "L'accés temporal ja no està disponible; genera instruccions noves."
+    elif bootstrap.get("resource_id") != resource_id:
+        error = "L'accés temporal no correspon al recurs seleccionat."
+    elif bootstrap.get("expires_at", 0) <= int(time.time()):
+        error = "L'accés temporal ha caducat; genera instruccions noves."
+    elif _managed_host_ssh_identity(bootstrap.get("address"), bootstrap.get("port")) != _managed_host_ssh_identity(
+        access.get("address"),
+        access.get("port"),
+    ):
+        error = (
+            "L'adreça SSH ha canviat des que es va fixar la fingerprint; "
+            "genera instruccions noves per confirmar la nova identitat."
+        )
+    elif not bootstrap.get("host_key_fingerprint"):
+        error = "La identitat SSH temporal no té una fingerprint fixada."
+    elif access.get("host_key_fingerprint") != bootstrap.get("host_key_fingerprint"):
+        error = (
+            "La fingerprint SSH no correspon a l'adreça confirmada; "
+            "genera instruccions noves."
+        )
+    if error:
+        if strict:
+            from app.managed_host_ssh import ManagedHostSshError
+            raise ManagedHostSshError(error)
+        return None
+    return bootstrap
 
 
 def reload_docker_hosts():
@@ -1846,11 +1908,7 @@ async def _managed_host_preflight_payload(resource, transient_access=None):
             interfaces = await pve_get(
                 f"/nodes/{resource.get('node')}/lxc/{resource.get('vmid')}/interfaces"
             )
-            for interface in interfaces or []:
-                for key in ("inet", "inet6"):
-                    address = str(interface.get(key) or "").split("/", 1)[0]
-                    if address and address not in {"127.0.0.1", "::1"}:
-                        suggested_addresses.append(address)
+            suggested_addresses = suggested_ssh_addresses(pve_config, interfaces)
         except Exception:
             pass
 
@@ -1864,24 +1922,25 @@ async def _managed_host_preflight_payload(resource, transient_access=None):
             scan_host_key,
         )
         try:
+            resource_id = managed_host_resource_identity(resource)
+            bootstrap = None
+            if access.get("bootstrap_id"):
+                bootstrap = _managed_host_bootstrap(resource_id, access, strict=True)
             scan = await asyncio.to_thread(
                 scan_host_key,
                 access.get("address"),
                 access.get("port") or 22,
             )
             host_key = {"fingerprints": scan["fingerprints"]}
-            managed_host_host_keys[
-                managed_host_resource_identity(resource)
-            ] = scan["records"]
-            bootstrap = managed_host_bootstraps.get(access.get("bootstrap_id"))
-            if (
-                bootstrap
-                and bootstrap.get("resource_id") == managed_host_resource_identity(resource)
-                and bootstrap.get("expires_at", 0) > int(time.time())
-                and access.get("host_key_fingerprint")
-            ):
+            _remember_managed_host_key(
+                resource_id,
+                access.get("address"),
+                access.get("port") or 22,
+                scan,
+            )
+            if bootstrap:
                 from app.managed_host_ssh import inspect_with_private_key
-                if access.get("host_key_fingerprint") not in scan["fingerprints"]:
+                if bootstrap["host_key_fingerprint"] not in scan["fingerprints"]:
                     raise ManagedHostSshError("La fingerprint SSH no coincideix amb la confirmada.")
                 guest = await asyncio.to_thread(
                     inspect_with_private_key,
@@ -1914,7 +1973,7 @@ async def _managed_host_preflight_payload(resource, transient_access=None):
         "power_management": "VM.PowerMgmt" in effective_privileges,
         "qemu_guest_exec": "VM.GuestAgent.Unrestricted" in effective_privileges,
     }
-    result["suggested_addresses"] = sorted(set(suggested_addresses))
+    result["suggested_addresses"] = suggested_addresses
     return result
 
 
@@ -1974,18 +2033,27 @@ async def managed_app_host_bootstrap_guidance(request: Request):
     from app.managed_host_runtime import generate_ssh_keypair, lxc_bootstrap_command
     address = str(body.get("address") or "").strip()
     port = int(body.get("port") or 22)
-    host_key_fingerprint = None
-    if address:
-        from app.managed_host_ssh import ManagedHostSshError, scan_host_key
-        try:
-            scan = await asyncio.to_thread(scan_host_key, address, port)
-        except ManagedHostSshError as exc:
-            return {
-                "ok": False,
-                "error": f"No s'ha pogut fixar la host key SSH abans de generar l'accés: {exc}",
-            }
-        if scan.get("fingerprints"):
-            host_key_fingerprint = scan["fingerprints"][0]
+    if not address:
+        return {
+            "ok": False,
+            "error": "Cal seleccionar o indicar una adreça SSH abans de generar l'accés.",
+        }
+    from app.managed_host_ssh import ManagedHostSshError, scan_host_key
+    try:
+        scan = await asyncio.to_thread(scan_host_key, address, port)
+    except ManagedHostSshError as exc:
+        return {
+            "ok": False,
+            "error": f"No s'ha pogut fixar la host key SSH abans de generar l'accés: {exc}",
+        }
+    host_key_fingerprint = (
+        scan.get("fingerprints", [None])[0]
+        if scan.get("fingerprints")
+        else None
+    )
+    if not host_key_fingerprint:
+        return {"ok": False, "error": "No s'ha pogut fixar la fingerprint SSH."}
+    _remember_managed_host_key(resource_id, address, port, scan)
     private_key, public_key = await asyncio.to_thread(generate_ssh_keypair)
     for expired_id, expired in list(managed_host_bootstraps.items()):
         if expired.get("expires_at", 0) <= int(time.time()):
@@ -1997,6 +2065,9 @@ async def managed_app_host_bootstrap_guidance(request: Request):
         "private_key": private_key,
         "public_key": public_key,
         "expires_at": expires_at,
+        "address": _managed_host_ssh_identity(address, port)[0],
+        "port": port,
+        "host_key_records": scan["records"],
         "host_key_fingerprint": host_key_fingerprint,
     }
     return {
@@ -2006,6 +2077,8 @@ async def managed_app_host_bootstrap_guidance(request: Request):
             "expires_at": expires_at,
             "node": resource.get("node"),
             "command": lxc_bootstrap_command(resource.get("vmid"), public_key),
+            "address": address,
+            "port": port,
             "host_key_fingerprint": host_key_fingerprint,
             "purpose": (
                 "Crea un usuari temporal pcc-bootstrap amb una clau efímera i "
@@ -2212,6 +2285,7 @@ async def managed_app_host_plan(request: Request):
         plan = build_preparation_plan(
             preflight,
             address=body.get("address"),
+            port=body.get("port") or 22,
             storage_root=body.get("storage_root"),
         )
     except HostPolicyDeniedError as exc:
@@ -2240,14 +2314,24 @@ async def create_managed_host_preparation_session(request: Request):
     confirmation = str(body.get("confirmation") or "")
     if not resource or not plan or plan.get("resource_id") != resource_id:
         return {"ok": False, "error": "El pla ha caducat; repeteix el preflight."}
-    bootstrap = managed_host_bootstraps.get(access.get("bootstrap_id"))
-    bootstrap_valid = bool(
-        bootstrap
-        and bootstrap.get("resource_id") == resource_id
-        and bootstrap.get("expires_at", 0) > int(time.time())
-    )
+    if _managed_host_ssh_identity(access.get("address"), access.get("port")) != _managed_host_ssh_identity(
+        plan.get("address"),
+        plan.get("port"),
+    ):
+        return {
+            "ok": False,
+            "error": "L'adreça o el port SSH no coincideixen amb el pla confirmat; repeteix el preflight.",
+        }
+    bootstrap = _managed_host_bootstrap(resource_id, access)
+    bootstrap_valid = bool(bootstrap)
     if not access.get("password") and not bootstrap_valid:
-        return {"ok": False, "error": "Cal l'accés administratiu temporal."}
+        return {
+            "ok": False,
+            "error": (
+                "Cal un accés temporal vàlid per a aquesta mateixa adreça i fingerprint; "
+                "genera instruccions noves."
+            ),
+        }
 
     try:
         assert_preparation_authorized(
@@ -2273,9 +2357,22 @@ async def create_managed_host_preparation_session(request: Request):
     from app.managed_app_hosts import managed_site_host
 
     private_key, public_key = await asyncio.to_thread(generate_ssh_keypair)
-    host_key_records = managed_host_host_keys.get(resource_id)
-    if not host_key_records:
-        return {"ok": False, "error": "La host key SSH ja no està disponible; repeteix el preflight."}
+    remembered_host_key = _managed_host_key(
+        resource_id,
+        access.get("address"),
+        access.get("port"),
+    )
+    if not remembered_host_key:
+        return {
+            "ok": False,
+            "error": "La host key SSH d'aquesta adreça ja no està disponible; repeteix el preflight.",
+        }
+    if access.get("host_key_fingerprint") not in remembered_host_key.get("fingerprints", ()):
+        return {
+            "ok": False,
+            "error": "La fingerprint SSH no coincideix amb la confirmada per aquesta adreça.",
+        }
+    host_key_records = remembered_host_key["records"]
 
     now = int(time.time())
     session_id = f"managed-host-{time.strftime('%Y%m%d-%H%M%S', time.localtime())}-{os.urandom(4).hex()}"
@@ -2445,6 +2542,7 @@ async def create_managed_host_preparation_session(request: Request):
             resource,
             postflight,
             address=access.get("address"),
+            port=access.get("port") or 22,
             credential_ref=credential_ref,
             host_key_records=host_key_records,
             storage_root=storage_root,

@@ -21,11 +21,19 @@ class ManagedAppHostApiTests(unittest.TestCase):
                     "PCC_OVERVIEW_CONFIG_DIR": site_dir,
                     "PCC_FEATURE_CONFIG_DIR": site_dir,
                     "PCC_CREDENTIAL_STORE_DIR": credential_dir,
+                    "PCC_MANAGED_HOST_SESSION_DIR": site_dir,
                     "PCC_STATIC_ROOT": str(ROOT / "static"),
                     "PCC_ENV_FILE": "/tmp/pcc-managed-host-missing.env",
                     "PYTHONDONTWRITEBYTECODE": "1",
                     "PYTHONPATH": str(ROOT),
                 })
+                script = (
+                    "import os\n"
+                    "import app.managed_host_sessions as _managed_host_sessions\n"
+                    "_managed_host_sessions.SESSION_ROOT = "
+                    "os.environ['PCC_MANAGED_HOST_SESSION_DIR']\n"
+                    + script
+                )
                 return subprocess.run(
                     [sys.executable, "-c", script],
                     cwd=ROOT,
@@ -51,8 +59,14 @@ async def fake_get(path, params=None):
     if path == '/access/permissions':
         return {{'/vms/200': ['VM.Audit', 'VM.PowerMgmt', 'VM.Config.Options']}}
     if path.endswith('/interfaces'):
-        return [{{'name': 'eth0', 'inet': '192.0.2.10/24'}}]
-    return {{'features': 'nesting=1'}}
+        return [
+            {{'name': 'eth0', 'hwaddr': 'BC:24:11:FA:4D:A4', 'inet': '192.0.2.10/24'}},
+            {{'name': 'docker0', 'hwaddr': '4E:7A:50:40:D2:4E', 'inet': '172.17.0.1/16'}},
+        ]
+    return {{
+        'features': 'nesting=1',
+        'net0': 'name=eth0,bridge=vmbr0,hwaddr=BC:24:11:FA:4D:A4,ip=dhcp,type=veth',
+    }}
 
 def fake_scan(address, port=22):
     return {{'records': 'example ssh-ed25519 AAAA\\n', 'fingerprints': ['SHA256:test']}}
@@ -114,8 +128,13 @@ import json
 from fastapi.testclient import TestClient
 import app.main as main
 import app.managed_host_runtime as runtime
+import app.managed_host_ssh as ssh
 
 runtime.generate_ssh_keypair = lambda: ('PRIVATE_BOOTSTRAP_KEY', 'ssh-ed25519 PUBLIC_BOOTSTRAP_KEY pcc')
+ssh.scan_host_key = lambda address, port=22: {
+    'records': f'{address} ssh-ed25519 HOSTKEY\\n',
+    'fingerprints': ['SHA256:pinned'],
+}
 resource = {
     'id': 'lxc/200', 'vmid': 200, 'name': 'fresh', 'type': 'lxc',
     'node': 'pve-a', 'status': 'running', 'maxmem': 8589934592,
@@ -125,6 +144,7 @@ with TestClient(main.app) as client:
     main.state['resources'] = [resource]
     response = client.post('/api/managed-app-hosts/bootstrap-guidance', json={
         'resource_id': 'proxmox:pve-a:lxc:200',
+        'address': '192.0.2.10',
     }).json()
 print(json.dumps(response, sort_keys=True))
 """)
@@ -134,6 +154,7 @@ print(json.dumps(response, sort_keys=True))
         self.assertTrue(data["ok"])
         self.assertIn("pct exec 200", data["bootstrap"]["command"])
         self.assertIn("PUBLIC_BOOTSTRAP_KEY", data["bootstrap"]["command"])
+        self.assertEqual(data["bootstrap"]["address"], "192.0.2.10")
 
     def test_assisted_bootstrap_pins_host_key_for_silent_retry_safe_verification(self):
         result = self._run_script("""
@@ -174,6 +195,53 @@ print(json.dumps({
         self.assertEqual(data["stored_fingerprint"], "SHA256:pinned")
         self.assertFalse(data["private_key_returned"])
 
+    def test_bootstrap_fingerprint_is_rejected_when_address_changes(self):
+        result = self._run_script("""
+import json
+from fastapi.testclient import TestClient
+import app.main as main
+import app.managed_host_runtime as runtime
+import app.managed_host_ssh as ssh
+
+runtime.generate_ssh_keypair = lambda: ('PRIVATE_BOOTSTRAP_KEY', 'ssh-ed25519 PUBLIC_BOOTSTRAP_KEY pcc')
+ssh.scan_host_key = lambda address, port=22: {
+    'records': f'{address} ssh-ed25519 HOSTKEY\\n',
+    'fingerprints': ['SHA256:lan' if address == '192.0.2.10' else 'SHA256:docker'],
+}
+resource = {
+    'id': 'lxc/200', 'vmid': 200, 'name': 'fresh', 'type': 'lxc',
+    'node': 'pve-a', 'status': 'running', 'maxmem': 8589934592,
+    'maxdisk': 68719476736,
+}
+async def fake_get(path, params=None):
+    if path == '/access/permissions':
+        return {'/vms/200': ['VM.Audit']}
+    if path.endswith('/interfaces'):
+        return [{'name': 'eth0', 'inet': '192.0.2.10/24'}]
+    return {'features': 'nesting=1', 'net0': 'name=eth0,bridge=vmbr0'}
+
+main.pve_get = fake_get
+with TestClient(main.app) as client:
+    main.state['resources'] = [resource]
+    bootstrap = client.post('/api/managed-app-hosts/bootstrap-guidance', json={
+        'resource_id': 'proxmox:pve-a:lxc:200',
+        'address': '192.0.2.10', 'port': 22,
+    }).json()['bootstrap']
+    response = client.post('/api/managed-app-hosts/preflight', json={
+        'resource_id': 'proxmox:pve-a:lxc:200',
+        'temporary_access': {
+            'address': '172.17.0.1', 'port': 22,
+            'bootstrap_id': bootstrap['id'],
+            'host_key_fingerprint': bootstrap['host_key_fingerprint'],
+        },
+    }).json()
+print(json.dumps(response, sort_keys=True))
+""")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        self.assertTrue(data["ok"])
+        self.assertIn("L'adreça SSH ha canviat", data["preflight"]["guest_inspection_error"])
+
     def test_bootstrap_ui_replaces_previous_guidance_and_reports_retry_state(self):
         js = (ROOT / "static/js/control-center.js").read_text(encoding="utf-8")
         css = (ROOT / "static/css/control-center.css").read_text(encoding="utf-8")
@@ -186,6 +254,8 @@ print(json.dumps({
         self.assertIn("Comprovant el canal temporal", js)
         self.assertIn("Encara no podem connectar amb", js)
         self.assertIn("bootstrapVerification={status:\"checking\"}", js)
+        self.assertIn("Genera instruccions noves per fixar i confirmar la nova fingerprint", js)
+        self.assertIn('placeholder="SHA256:…" readonly', js)
         self.assertIn("response.json().catch", js)
         self.assertNotIn("✓ Accés temporal generat", js)
         self.assertNotIn("Preparar accés temporal", js)
@@ -379,6 +449,7 @@ resource = {
 resource_id = 'proxmox:pve-a:qemu:200'
 plan = {
     'plan_id': 'partial-bootstrap-plan', 'resource_id': resource_id,
+    'address': 'candidate', 'port': 22,
     'storage_root': '/srv/pcc/apps', 'blockers': [], 'manual_steps': [],
     'executable': True,
     'actions': [{'id': 'runtime_dependencies', 'label': 'Runtime',
@@ -400,16 +471,21 @@ runtime.rollback_preparation_with_private_key = rollback_managed
 with TestClient(main.app) as client:
     main.state['resources'] = [resource]
     main.managed_host_plans[plan['plan_id']] = plan
-    main.managed_host_host_keys[resource_id] = 'candidate ssh-ed25519 HOSTKEY\\n'
+    main._remember_managed_host_key(resource_id, 'candidate', 22, {
+        'records': 'candidate ssh-ed25519 HOSTKEY\\n',
+        'fingerprints': ['SHA256:test'],
+    })
     main.managed_host_bootstraps['bootstrap-test'] = {
         'resource_id': resource_id, 'expires_at': int(time.time()) + 300,
-        'private_key': 'BOOTSTRAP_PRIVATE',
+        'private_key': 'BOOTSTRAP_PRIVATE', 'address': 'candidate', 'port': 22,
+        'host_key_fingerprint': 'SHA256:test',
     }
     created = client.post('/api/managed-app-hosts/preparation-sessions', json={
         'resource_id': resource_id, 'plan_id': plan['plan_id'],
         'confirmation': plan['plan_id'],
         'temporary_access': {'bootstrap_id': 'bootstrap-test',
-                             'address': 'candidate', 'port': 22},
+                             'address': 'candidate', 'port': 22,
+                             'host_key_fingerprint': 'SHA256:test'},
     }).json()
     session = created['session']
     for _ in range(100):
@@ -448,6 +524,7 @@ feature_action = {
 }
 plan = {
     'plan_id': 'partial-password-plan', 'resource_id': resource_id,
+    'address': 'candidate', 'port': 22,
     'storage_root': '/srv/pcc/apps', 'blockers': [], 'manual_steps': [],
     'executable': True,
     'actions': [
@@ -477,7 +554,10 @@ main.pve_get = pve_get
 with TestClient(main.app) as client:
     main.state['resources'] = [resource]
     main.managed_host_plans[plan['plan_id']] = plan
-    main.managed_host_host_keys[resource_id] = 'candidate ssh-ed25519 HOSTKEY\\n'
+    main._remember_managed_host_key(resource_id, 'candidate', 22, {
+        'records': 'candidate ssh-ed25519 HOSTKEY\\n',
+        'fingerprints': ['SHA256:test'],
+    })
     created = client.post('/api/managed-app-hosts/preparation-sessions', json={
         'resource_id': resource_id, 'plan_id': plan['plan_id'],
         'confirmation': plan['plan_id'],
@@ -522,6 +602,7 @@ resource = {
 resource_id = 'proxmox:pve-a:qemu:200'
 plan = {
     'plan_id': 'successful-bootstrap-plan', 'resource_id': resource_id,
+    'address': 'candidate', 'port': 22,
     'storage_root': '/srv/pcc/apps', 'blockers': [], 'manual_steps': [],
     'executable': True,
     'actions': [{'id': 'runtime_dependencies', 'label': 'Runtime',
@@ -548,16 +629,21 @@ main.refresh_host = refresh_host
 with TestClient(main.app) as client:
     main.state['resources'] = [resource]
     main.managed_host_plans[plan['plan_id']] = plan
-    main.managed_host_host_keys[resource_id] = 'candidate ssh-ed25519 HOSTKEY\\n'
+    main._remember_managed_host_key(resource_id, 'candidate', 22, {
+        'records': 'candidate ssh-ed25519 HOSTKEY\\n',
+        'fingerprints': ['SHA256:test'],
+    })
     main.managed_host_bootstraps['bootstrap-test'] = {
         'resource_id': resource_id, 'expires_at': int(time.time()) + 300,
-        'private_key': 'BOOTSTRAP_PRIVATE',
+        'private_key': 'BOOTSTRAP_PRIVATE', 'address': 'candidate', 'port': 22,
+        'host_key_fingerprint': 'SHA256:test',
     }
     created = client.post('/api/managed-app-hosts/preparation-sessions', json={
         'resource_id': resource_id, 'plan_id': plan['plan_id'],
         'confirmation': plan['plan_id'],
         'temporary_access': {'bootstrap_id': 'bootstrap-test',
-                             'address': 'candidate', 'port': 22},
+                             'address': 'candidate', 'port': 22,
+                             'host_key_fingerprint': 'SHA256:test'},
     }).json()
     session = created['session']
     for _ in range(100):

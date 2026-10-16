@@ -9415,7 +9415,7 @@ function systemSetupHtml(journey,{embedded=false,focus=null}={}){
 
 function managedAppHostSetupAction({inSetup=false}={}){
   return `<button class="action-btn managed-host-cta" data-open-managed-host-workspace>
-            Preparar Apps →
+            Gestionar hosts
           </button>`;
 }
 

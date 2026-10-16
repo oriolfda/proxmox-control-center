@@ -7451,6 +7451,12 @@ body.discover-lightbox-open{
 .apps-tabs-row .apps-host-actions .managed-host-cta{
   flex:0 0 auto;
   white-space:nowrap;
+  min-height:0;
+  padding:5px 8px;
+  font-size:11px;
+  border-color:var(--line);
+  background:#111b2c;
+  color:#9eacc0;
 }
 
 .apps-tabs-row .host-health{

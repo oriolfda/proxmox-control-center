@@ -762,9 +762,10 @@ def onboarding_journey_payload():
         else:
             state_name = "attention"
 
-        action = metadata.get("action") if state_name in {
-            "setup_required", "attention"
-        } else None
+        action = metadata.get("action") if (
+            state_name in {"setup_required", "attention"}
+            or (feature_id == "apps" and metadata.get("action") == "managed_app_host")
+        ) else None
         items.append({
             "id": feature_id,
             "label": definition["label"],
@@ -774,7 +775,7 @@ def onboarding_journey_payload():
             "summary": summary,
             "action": action,
             "action_label": (
-                "Preparar Apps"
+                "Gestionar hosts"
                 if action == "managed_app_host"
                 else "Configurar"
                 if action
@@ -2222,8 +2223,39 @@ async def verify_managed_host_assisted_restart(request: Request):
     resource_id = str(body.get("resource_id") or "")
     resource = _managed_host_resource(resource_id)
     restart = managed_host_pending_restarts.get(resource_id)
-    if not resource or not restart:
-        return {"ok": False, "error": "No hi ha cap reinici assistit pendent."}
+    if not resource:
+        return {"ok": False, "error": "El recurs Proxmox ja no està disponible."}
+    if not restart:
+        # A restart can also reboot the PCC host itself. In that case the
+        # in-memory pending-restart record is lost even though the guest has
+        # restarted successfully. Recover by checking the guest directly: if
+        # Proxmox reports it running and the managed-host preflight can inspect
+        # it again, the restart objective has been satisfied.
+        try:
+            status = await pve_get(
+                f"/nodes/{resource.get('node')}/{resource.get('type')}/{resource.get('vmid')}/status/current"
+            )
+        except Exception as exc:
+            return {"ok": True, "verified": False, "error": str(exc)}
+        if status.get("status") != "running":
+            return {
+                "ok": True,
+                "verified": False,
+                "error": "El contenidor encara no està running.",
+            }
+        preflight = await _managed_host_preflight_payload(
+            resource,
+            body.get("temporary_access"),
+        )
+        managed_host_preflights[resource_id] = preflight
+        if preflight.get("guest_inspection_error") or preflight.get("summary", {}).get("deferred"):
+            return {
+                "ok": True,
+                "verified": False,
+                "phase": "guest_readiness",
+                "error": "El contenidor ja torna a estar running, però SSH o la inspecció del guest encara no estan preparats.",
+            }
+        return {"ok": True, "verified": True, "preflight": preflight, "recovered": True}
     try:
         status = await pve_get(
             f"/nodes/{restart['node']}/{restart['type']}/{restart['vmid']}/status/current"

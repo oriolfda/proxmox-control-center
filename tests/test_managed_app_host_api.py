@@ -426,6 +426,42 @@ print(json.dumps({
         self.assertTrue(data["completed"]["verified"])
         self.assertTrue(data["cleared"])
 
+    def test_restart_verification_recovers_after_pcc_reboot_loses_pending_state(self):
+        result = self._run_script("""
+import json
+from fastapi.testclient import TestClient
+import app.main as main
+
+resource = {
+    'id': 'lxc/111', 'vmid': 111, 'name': 'webapps', 'type': 'lxc',
+    'node': 'pve', 'status': 'running', 'uptime': 20,
+}
+async def fake_get(path, params=None):
+    return {'status': 'running', 'uptime': 20}
+async def fake_preflight(item, transient_access=None):
+    return {
+        'resource_id': 'proxmox:pve:lxc:111',
+        'summary': {'deferred': 0},
+        'guest_inspection_error': None,
+        'next_action': {'id': 'review_plan'},
+    }
+main.pve_get = fake_get
+main._managed_host_preflight_payload = fake_preflight
+resource_id = 'proxmox:pve:lxc:111'
+with TestClient(main.app) as client:
+    main.state['resources'] = [resource]
+    main.managed_host_pending_restarts.clear()
+    response = client.post('/api/managed-app-hosts/assisted-actions/restart/verify', json={
+        'resource_id': resource_id,
+    }).json()
+print(json.dumps(response, sort_keys=True))
+""")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        self.assertTrue(data["ok"])
+        self.assertTrue(data["verified"])
+        self.assertTrue(data["recovered"])
+
     def test_preparation_ui_requires_explicit_confirmation_boundary(self):
         js = (ROOT / "static/js/control-center.js").read_text(encoding="utf-8")
         self.assertIn("Confirmar i preparar", js)

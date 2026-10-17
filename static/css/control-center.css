@@ -7751,3 +7751,12 @@ body.proxmox-connection-required .header-settings:disabled{opacity:.35;cursor:no
 .app-policy-option:hover{border-color:#60758d}.app-policy-option.selected{border-color:var(--accent,#e8b84a);background:rgba(232,184,74,.06)}
 .app-policy-option small{display:block;margin-top:2px;color:var(--muted,#8fa0b3);font-size:11px}.app-policy-radio{color:var(--accent,#e8b84a);padding-top:1px}
 .default-install-toggle{display:flex;align-items:center;gap:8px;margin-top:11px;cursor:pointer}.default-install-toggle.disabled{opacity:.55;cursor:not-allowed}.app-policy-note{margin:5px 0 0 23px;font-size:11px}
+
+/* Container app policy compact detail + occasional configuration dialog — dev.10 */
+.app-management-policy-compact{display:flex;align-items:center;justify-content:space-between;gap:14px;padding-top:12px;padding-bottom:12px}
+.app-policy-compact-main{min-width:0}.app-policy-compact-status{margin-top:3px;font-size:13px}.app-policy-default-inline{color:var(--accent,#e8b84a)}
+.app-policy-configure{flex:0 0 auto}
+.container-policy-dialog-backdrop{position:fixed;inset:0;z-index:12000;background:rgba(3,8,15,.72);display:flex;align-items:center;justify-content:center;padding:24px}
+.container-policy-dialog{width:min(560px,calc(100vw - 48px));max-height:calc(100vh - 48px);overflow:auto;background:#101b2d;border:1px solid #31455f;border-radius:12px;box-shadow:0 24px 70px rgba(0,0,0,.45);padding:18px}
+.container-policy-dialog-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin-bottom:16px}.container-policy-dialog-head h3{margin:3px 0 3px;font-size:19px}.container-policy-dialog-head .icon-btn{font-size:22px;line-height:1}
+.container-policy-placement{margin-top:18px;padding-top:15px;border-top:1px solid var(--border,#2c3b4d)}

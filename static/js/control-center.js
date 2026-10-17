@@ -169,6 +169,67 @@ async function setDefaultInstallHost(resourceId,enabled){
   await loadContainers();
 }
 
+
+function appPolicyDescription(mode){
+  if(mode==="readonly") return "Només inventari i monitorització.";
+  if(mode==="limited") return "Inventari, monitorització i actualitzacions.";
+  if(mode==="managed") return "Instal·lacions, actualitzacions i desinstal·lacions.";
+  return "";
+}
+
+function closeContainerAppPolicyDialog(){
+  document.getElementById("containerAppPolicyDialog")?.remove();
+}
+
+function openContainerAppPolicyDialog(resourceId){
+  const x=(window.currentResources||[]).find(item=>item.id===resourceId);
+  const appManagement=x?.app_management||{};
+  if(!x || !appManagement.managed_host) return;
+  closeContainerAppPolicyDialog();
+  const dialog=document.createElement("div");
+  dialog.id="containerAppPolicyDialog";
+  dialog.className="container-policy-dialog-backdrop";
+  dialog.onclick=event=>{ if(event.target===dialog) closeContainerAppPolicyDialog(); };
+  const policy=appManagement.policy;
+  dialog.innerHTML=`
+    <div class="container-policy-dialog" role="dialog" aria-modal="true" aria-labelledby="containerPolicyTitle">
+      <div class="container-policy-dialog-head">
+        <div><div class="detail-label">GESTIÓ D'APLICACIONS</div><h3 id="containerPolicyTitle">${esc(x.name||x.id)}</h3><div class="resource-muted">Defineix què pot fer PCC amb les aplicacions d'aquest CT.</div></div>
+        <button type="button" class="icon-btn" aria-label="Tancar" onclick="closeContainerAppPolicyDialog()">×</button>
+      </div>
+      <div class="app-policy-options">
+        ${[
+          ["readonly","Restringit","Només inventari i monitorització."],
+          ["limited","Només actualitzacions","Inventari, monitorització i actualitzacions."],
+          ["managed","Gestió completa","Instal·lacions, actualitzacions i desinstal·lacions."]
+        ].map(([mode,title,description])=>`
+          <button type="button" class="app-policy-option ${policy===mode?"selected":""}" data-policy="${mode}">
+            <span class="app-policy-radio">${policy===mode?"●":"○"}</span>
+            <span><strong>${title}</strong><small>${description}</small></span>
+          </button>`).join("")}
+      </div>
+      <div class="container-policy-placement">
+        <div class="detail-label">DESTÍ D'INSTAL·LACIONS</div>
+        <label class="default-install-toggle ${policy!=="managed"||!appManagement.install_placement_allowed?"disabled":""}">
+          <input type="checkbox" ${appManagement.default_install_host?"checked":""}
+                 ${policy!=="managed"||!appManagement.install_placement_allowed?"disabled":""}>
+          <span>Host predeterminat per instal·lar aplicacions</span>
+        </label>
+        ${policy==="managed"&&!appManagement.install_placement_allowed?'<div class="resource-muted app-policy-note">Aquest host encara no està preparat com a destí de noves instal·lacions.</div>':""}
+      </div>
+    </div>`;
+  document.body.appendChild(dialog);
+  dialog.querySelectorAll("[data-policy]").forEach(button=>button.onclick=async()=>{
+    try{ await setContainerAppPolicy(appManagement.host_id,button.dataset.policy); closeContainerAppPolicyDialog(); openContainerAppPolicyDialog(resourceId); }
+    catch(error){ alert(error.message); }
+  });
+  const toggle=dialog.querySelector('.default-install-toggle input');
+  if(toggle) toggle.onchange=async()=>{
+    try{ await setDefaultInstallHost(appManagement.host_id,toggle.checked); closeContainerAppPolicyDialog(); openContainerAppPolicyDialog(resourceId); }
+    catch(error){ alert(error.message); }
+  };
+}
+
 function renderResourceDetail(x){
   const panel=document.getElementById("resourceDetail");
   if(!panel)return;
@@ -351,36 +412,16 @@ function renderResourceDetail(x){
       </div>
 
       ${!isVM && appManagement.managed_host ? `
-        <div class="detail-section app-management-policy">
-          <div class="detail-label">Gestió d'aplicacions</div>
-          <div class="app-policy-summary">
-            <div>
+        <div class="detail-section app-management-policy app-management-policy-compact">
+          <div class="app-policy-compact-main">
+            <div class="detail-label">Gestió d'aplicacions</div>
+            <div class="app-policy-compact-status">
               <strong>${appPolicyLabel(appPolicy)}</strong>
-              <div class="resource-muted">Defineix què pot fer PCC amb les aplicacions d'aquest CT.</div>
+              ${appManagement.default_install_host?' · <span class="app-policy-default-inline">Destí predeterminat</span>':""}
             </div>
-            ${appManagement.default_install_host?'<span class="app-policy-default-badge">Destí predeterminat</span>':""}
           </div>
-          <div class="app-policy-options">
-            ${[
-              ["readonly","Restringit","Cap acció d'Apps permesa"],
-              ["limited","Només actualitzacions","Inventari i actualitzacions; sense instal·lar ni esborrar"],
-              ["managed","Gestió completa","Instal·lacions, actualitzacions i esborrat"]
-            ].map(([mode,title,description])=>`
-              <button type="button" class="app-policy-option ${appPolicy===mode?"selected":""}"
-                      onclick="setContainerAppPolicy('${esc(appManagement.host_id)}','${mode}')">
-                <span class="app-policy-radio">${appPolicy===mode?"●":"○"}</span>
-                <span><strong>${title}</strong><small>${description}</small></span>
-              </button>`).join("")}
-          </div>
-          ${appPolicy==="managed" ? `
-            <label class="default-install-toggle ${!appManagement.install_placement_allowed?"disabled":""}">
-              <input type="checkbox" ${appManagement.default_install_host?"checked":""}
-                     ${!appManagement.install_placement_allowed?"disabled":""}
-                     onchange="setDefaultInstallHost('${esc(appManagement.host_id)}',this.checked)">
-              <span>Host predeterminat per instal·lar aplicacions</span>
-            </label>
-            ${!appManagement.install_placement_allowed?'<div class="resource-muted app-policy-note">Aquest host adoptat no té emmagatzematge gestionat per PCC i no pot ser destí de noves instal·lacions.</div>':""}
-          `:""}
+          <button type="button" class="secondary-btn app-policy-configure"
+                  onclick="openContainerAppPolicyDialog('${esc(x.id)}')">Configurar</button>
         </div>
       `:""}
 

@@ -1,30 +1,21 @@
 #!/usr/bin/python3
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
 
-import yaml
-
-
 ALLOWED_NAMES = {"compose.yml", "compose.yaml", "docker-compose.yml", "docker-compose.yaml"}
+IMAGE_LINE = re.compile(r'^(?P<indent>\\s*)image(?P<sep>\\s*:\\s*)(?P<value>[^#\\r\\n]+?)(?P<tail>\\s*(?:#.*)?)$')
 
 
 def discovered_compose_files():
     result = set()
-    listed = subprocess.run(
-        ["docker", "ps", "-aq"], capture_output=True, text=True, check=True
-    ).stdout.split()
+    listed = subprocess.run(["docker", "ps", "-aq"], capture_output=True, text=True, check=True).stdout.split()
     for container_id in listed:
         inspected = subprocess.run(
-            [
-                "docker", "inspect", "-f",
-                '{{ index .Config.Labels "com.docker.compose.project.config_files" }}',
-                container_id,
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
+            ["docker", "inspect", "-f", '{{ index .Config.Labels "com.docker.compose.project.config_files" }}', container_id],
+            capture_output=True, text=True, check=False,
         )
         if inspected.returncode != 0:
             continue
@@ -53,30 +44,73 @@ def compose_path(value):
     if resolved != path:
         raise SystemExit("Compose path must be canonical")
     if resolved not in discovered_compose_files():
-        raise SystemExit(
-            "Compose path is not associated with a discovered Docker Compose project"
-        )
+        raise SystemExit("Compose path is not associated with a discovered Docker Compose project")
     return path
+
+
+def unquote_scalar(value):
+    value = value.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in {'"', "'"}:
+        if value[0] == "'":
+            return value[1:-1].replace("''", "'")
+        # Compose image references normally need no escapes; keep conservative handling.
+        return value[1:-1].replace('\\"', '"').replace('\\\\', '\\')
+    return value
+
+
+def quote_like(original, value):
+    stripped = original.strip()
+    if len(stripped) >= 2 and stripped[0] == stripped[-1] == "'":
+        return "'" + value.replace("'", "''") + "'"
+    if len(stripped) >= 2 and stripped[0] == stripped[-1] == '"':
+        return '"' + value.replace('\\', '\\\\').replace('"', '\\"') + '"'
+    return value
+
+
+def replace_image(path, old, new):
+    # Validate with the host's own Compose runtime, avoiding PyYAML or any PCC-added package.
+    validated = subprocess.run(
+        ["docker", "compose", "-f", str(path), "config", "--images"],
+        capture_output=True, text=True, check=False,
+    )
+    if validated.returncode != 0:
+        raise SystemExit("Docker Compose could not validate the discovered Compose file")
+    images = [line.strip() for line in validated.stdout.splitlines() if line.strip()]
+    if old not in images:
+        raise SystemExit("Configured image was not found by Docker Compose")
+
+    text = path.read_text()
+    lines = text.splitlines(keepends=True)
+    matches = []
+    for index, line in enumerate(lines):
+        ending = "\\n" if line.endswith("\\n") else ""
+        body = line[:-1] if ending else line
+        if body.endswith("\\r"):
+            body = body[:-1]
+            ending = "\\r" + ending
+        match = IMAGE_LINE.match(body)
+        if match and unquote_scalar(match.group("value")) == old:
+            matches.append((index, match, ending))
+    if len(matches) != 1:
+        raise SystemExit(f"Expected exactly one Compose image entry for the installed image; found {len(matches)}")
+
+    index, match, ending = matches[0]
+    lines[index] = (
+        match.group("indent") + "image" + match.group("sep")
+        + quote_like(match.group("value"), new) + match.group("tail") + ending
+    )
+    backup = path.with_name(path.name + ".pcc-backup")
+    shutil.copy2(path, backup)
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text("".join(lines))
+    temporary.replace(path)
 
 
 action = sys.argv[1] if len(sys.argv) > 1 else ""
 path = compose_path(sys.argv[2] if len(sys.argv) > 2 else "")
 
 if action == "replace-image" and len(sys.argv) == 5:
-    old, new = sys.argv[3:5]
-    data = yaml.safe_load(path.read_text())
-    changed = False
-    for service in (data.get("services") or {}).values():
-        if service.get("image") == old:
-            service["image"] = new
-            changed = True
-    if not changed:
-        raise SystemExit("Configured image was not found")
-    backup = path.with_name(path.name + ".pcc-backup")
-    shutil.copy2(path, backup)
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(yaml.safe_dump(data, sort_keys=False))
-    temporary.replace(path)
+    replace_image(path, sys.argv[3], sys.argv[4])
 elif action == "restore" and len(sys.argv) == 3:
     backup = path.with_name(path.name + ".pcc-backup")
     if not backup.is_file():

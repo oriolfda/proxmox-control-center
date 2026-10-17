@@ -9471,7 +9471,6 @@ async function saveOnboardingProxmox(){
       }
     );
     const data=await response.json();
-    clearOnboardingSecret();
 
     if(!response.ok || !data.ok || !data.active){
       onboardingValidatedNonce=null;
@@ -9483,6 +9482,7 @@ async function saveOnboardingProxmox(){
       return;
     }
 
+    clearOnboardingSecret();
     onboardingActive=false;
     onboardingValidatedNonce=null;
     onboardingValidationResult=null;
@@ -9491,7 +9491,6 @@ async function saveOnboardingProxmox(){
     currentPage="overview";
     await render();
   }catch(error){
-    clearOnboardingSecret();
     onboardingValidatedNonce=null;
     onboardingValidationResult=null;
     setOnboardingMessage(
@@ -9525,17 +9524,16 @@ async function bootstrapOnboardingProxmox(){
       body:JSON.stringify(payload)
     });
     const data=await response.json();
-    clearAutomaticAdminSecret();
     if(!response.ok || !data.ok || !data.active){
       setOnboardingMessage("error",validationErrorText(data.error_code,data.error));
       return;
     }
+    clearAutomaticAdminSecret();
     setupStatusCache=await loadSetupStatus();
     systemSetupFocus=null;
     currentPage="overview";
     await render();
   }catch(error){
-    clearAutomaticAdminSecret();
     setOnboardingMessage("error","No s'ha pogut completar el bootstrap de Proxmox.");
   }finally{
     if(submit)submit.disabled=false;
@@ -9801,7 +9799,7 @@ function managedAppHostSetupHtml(){
     ${setup.batchActive&&setup.batchPlans?managedHostBatchReviewHtml(setup):""}
     ${setup.candidates===null?`
       <div class="managed-host-loading">Carregant recursos descoberts…</div>
-    `:setup.batchActive&&setup.batchBootstrap&&!setup.selected?`
+    `:setup.batchActive&&setup.batchBootstrap&&!setup.selected&&!setup.bootstrapCollapsed?`
       <div class="managed-host-guidance temporary_access tone-attention managed-host-bootstrap-guidance">
         <div class="setup-kicker">Accés temporal batch</div>
         <div class="managed-host-result-head"><h3>Una sola ordre per ${(setup.batchBootstrap.entries||[]).filter(item=>item.ok).length} hosts</h3><span class="overview-badge temporary_access">PVE</span></div>

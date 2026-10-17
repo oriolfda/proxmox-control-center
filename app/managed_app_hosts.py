@@ -382,7 +382,10 @@ def build_preflight(
     ))
 
     existing_runtime = bool(guest.get("docker") and guest.get("compose_v2"))
-    adoption_mode = existing_runtime and not bool(guest.get("storage_ready"))
+    adoption_mode = (
+        guest.get("host_mode") == "adopt_existing_runtime"
+        or (existing_runtime and not bool(guest.get("storage_ready")))
+    )
 
     if resource_type == "lxc":
         features = str(pve_config.get("features") or "")

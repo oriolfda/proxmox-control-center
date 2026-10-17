@@ -118,9 +118,13 @@ printf '%s' '{compose_asset}' | base64 -d > /usr/local/sbin/controlcenter-compos
 printf '%s' '{compose_file_asset}' | base64 -d > /usr/local/sbin/controlcenter-compose-file
 printf '%s' '{rsa_asset}' | base64 -d > /usr/local/libexec/proxmox-control-center/controlcenter-rsa-jwk
 chmod 0755 /usr/local/sbin/controlcenter-install /usr/local/sbin/controlcenter-compose /usr/local/sbin/controlcenter-compose-file /usr/local/libexec/proxmox-control-center/controlcenter-rsa-jwk
-install -d -o controlcenter -g controlcenter -m 0750 {quoted_root}
 install -d -o root -g root -m 0755 /etc/proxmox-control-center
-printf 'PCC_MANAGED_STORAGE_ROOT=%s\\n' {quoted_root} > /etc/proxmox-control-center/managed-host.env
+if [ "$adopt_existing_runtime" = yes ]; then
+  printf 'PCC_HOST_MODE=adopt_existing_runtime\\n' > /etc/proxmox-control-center/managed-host.env
+else
+  install -d -o controlcenter -g controlcenter -m 0750 {quoted_root}
+  printf 'PCC_HOST_MODE=prepare_host\\nPCC_MANAGED_STORAGE_ROOT=%s\\n' {quoted_root} > /etc/proxmox-control-center/managed-host.env
+fi
 chmod 0644 /etc/proxmox-control-center/managed-host.env
 cat > /etc/sudoers.d/proxmox-control-center <<'EOF'
 controlcenter ALL=(root) NOPASSWD: /usr/local/sbin/controlcenter-install *, /usr/local/sbin/controlcenter-compose *, /usr/local/sbin/controlcenter-compose-file *

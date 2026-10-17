@@ -423,6 +423,8 @@ class ManagedAppHostModelTests(unittest.TestCase):
         )
         self.assertIn("adopt_existing_runtime=yes", adoption)
         self.assertIn('if [ "$adopt_existing_runtime" = no ]; then', adoption)
+        self.assertIn("PCC_HOST_MODE=adopt_existing_runtime", adoption)
+        self.assertIn('if [ "$adopt_existing_runtime" = yes ]; then', adoption)
         self.assertNotIn("usermod -aG docker", adoption)
         wrapper = (
             Path(__file__).resolve().parents[1]
@@ -641,3 +643,20 @@ class ManagedAppHostAdoptionTests(unittest.TestCase):
         self.assertEqual(host.policy.mode, POLICY_MANAGED)
         self.assertNotIn("managed_storage", host.capabilities)
         self.assertFalse(host.install_placement_allowed)
+
+    def test_adoption_marker_keeps_mode_after_a_storage_directory_exists(self):
+        item = resource(215)
+        preflight = build_preflight(
+            item,
+            site(),
+            guest=ready_guest(
+                host_mode="adopt_existing_runtime",
+                storage_ready=True,
+                free_bytes=6 * 1024 ** 3,
+            ),
+            pve_config={"features": "nesting=1"},
+        )
+        self.assertEqual(preflight["mode"], "adopt_existing_runtime")
+        self.assertTrue(preflight["ready"])
+        free = next(c for c in preflight["checks"] if c["id"] == "free_space")
+        self.assertEqual(free["status"], "warning")

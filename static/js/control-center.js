@@ -246,7 +246,7 @@ async function loadContainerRuntimeHealth(resource){
   const token=++containerRuntimeHealthToken;
   target.innerHTML='<span class="resource-muted">Comprovant components PCC…</span>';
   try{
-    const response=await fetch(`/api/managed-app-hosts/runtime-health/${encodeURIComponent(resource.id)}`,{cache:"no-store"});
+    const response=await fetch(`/api/managed-app-hosts/runtime-health/${encodeURIComponent(resource.app_management?.host_id||resource.id)}`,{cache:"no-store"});
     const data=await response.json();
     if(token!==containerRuntimeHealthToken||selectedResource!==resource.id)return;
     if(!response.ok||data.ok===false)throw new Error(data.error||"No disponible");
@@ -292,7 +292,7 @@ function openPccRuntimeDialog(resource,data){
   dialog.querySelector('[data-verify-runtime]').onclick=async()=>{
     const button=dialog.querySelector('[data-verify-runtime]'); button.disabled=true; button.textContent="Verificant…";
     try{
-      const response=await fetch(`/api/managed-app-hosts/runtime-health/${encodeURIComponent(resource.id)}?refresh=true`,{cache:"no-store"});
+      const response=await fetch(`/api/managed-app-hosts/runtime-health/${encodeURIComponent(resource.app_management?.host_id||resource.id)}?refresh=true`,{cache:"no-store"});
       const fresh=await response.json();
       if(!response.ok||fresh.ok===false||fresh.health?.status!=="current")throw new Error("Els components encara no coincideixen amb aquesta versió de PCC.");
       closePccRuntimeDialog(); loadContainerRuntimeHealth(resource);
@@ -9028,7 +9028,7 @@ async function loadAttentionAlerts(){
 }
 function settingsAttentionHtml(attention){
   const alerts=attention?.alerts||[]; if(!alerts.length)return "";
-  return `<section class="settings-attention"><div class="settings-attention-head"><div><div class="detail-label">ATENCIÓ</div><h3>${alerts.length} ${alerts.length===1?"incidència requereix":"incidències requereixen"} atenció</h3></div></div>${alerts.map(alert=>`<div class="settings-attention-row"><span><strong>${esc(alert.host||"Host")}</strong><small>${esc(alert.title||"")}</small><small>${esc(alert.detail||"")}</small></span><button type="button" class="mini-btn attention" data-attention-resource="${esc(alert.resource_id||"")}">Veure Container</button></div>`).join("")}</section>`;
+  return `<section class="settings-attention"><div class="settings-attention-head"><div><div class="detail-label">ATENCIÓ</div><h3>${alerts.length} ${alerts.length===1?"incidència requereix":"incidències requereixen"} atenció</h3></div></div><div class="settings-attention-list">${alerts.map(alert=>`<div class="settings-attention-row"><span><strong>${esc(alert.host||"Host")}</strong><small>${esc(alert.title||"")}</small><small>${esc(alert.detail||"")}</small></span><button type="button" class="mini-btn attention" data-attention-resource="${esc(alert.resource_id||"")}" data-attention-container-id="${esc(alert.container_id||"")}">Veure Container</button></div>`).join("")}</div></section>`;
 }
 
 async function renderSettings(){
@@ -9048,7 +9048,7 @@ async function renderSettings(){
       <aside class="settings-tabs">
         <button class="${overviewSettingsTab==="system"?"active":""}" data-settings-tab="system">
           Configuració del sistema
-          ${journey.pending_optional_count?`<span class="settings-pending-count">${journey.pending_optional_count}</span>`:""}
+          ${(Number(journey.pending_optional_count||0)+Number(attention?.count||0))?`<span class="settings-pending-count">${Number(journey.pending_optional_count||0)+Number(attention?.count||0)}</span>`:""}
         </button>
         <button class="${overviewSettingsTab==="features"?"active":""}" data-settings-tab="features">Features</button>
         <button class="${overviewSettingsTab==="integrations"?"active":""}" data-settings-tab="integrations">Integrations</button>
@@ -9074,7 +9074,7 @@ async function renderSettings(){
   });
   bindSystemSetupInteractions(()=>renderSettings());
   bindSystemSetupLinks();
-  document.querySelectorAll("[data-attention-resource]").forEach(button=>{ button.onclick=async()=>{ selectedResource=button.dataset.attentionResource; currentPage="containers"; document.querySelectorAll("nav button").forEach(item=>item.classList.toggle("active",item.dataset.page==="containers")); await render(); }; });
+  document.querySelectorAll("[data-attention-resource]").forEach(button=>{ button.onclick=async()=>{ selectedResource=button.dataset.attentionContainerId||button.dataset.attentionResource; currentPage="containers"; document.querySelectorAll("nav button").forEach(item=>item.classList.toggle("active",item.dataset.page==="containers")); await render(); }; });
   document.querySelectorAll("[data-feature-toggle]").forEach(button=>{
     button.onclick=async ()=>{
       const featureId=button.dataset.featureToggle;

@@ -2307,9 +2307,9 @@ async def system_attention():
         health = payload.get("health") or {}; status = health.get("status")
         if status == "current": return None
         if status == "update_available":
-            return {"id": f"managed-runtime:{identity}", "severity": "warning", "kind": "managed_host_runtime_update", "resource_id": identity, "vmid": resource.get("vmid"), "host": resource.get("name") or identity, "title": "Actualització de gestió PCC disponible", "detail": f"CT{resource.get('vmid')} necessita reconciliar els components de gestió PCC.", "action": "container"}
+            return {"id": f"managed-runtime:{identity}", "severity": "warning", "kind": "managed_host_runtime_update", "resource_id": identity, "container_id": resource.get("id") or "", "vmid": resource.get("vmid"), "host": resource.get("name") or identity, "title": "Actualització de gestió PCC disponible", "detail": f"CT{resource.get('vmid')} necessita reconciliar els components de gestió PCC.", "action": "container"}
         if status == "unavailable":
-            return {"id": f"managed-runtime:{identity}", "severity": "warning", "kind": "managed_host_runtime_unavailable", "resource_id": identity, "vmid": resource.get("vmid"), "host": resource.get("name") or identity, "title": "Gestió PCC no disponible", "detail": health.get("detail") or health.get("error") or "No s'ha pogut verificar el runtime del host.", "action": "container"}
+            return {"id": f"managed-runtime:{identity}", "severity": "warning", "kind": "managed_host_runtime_unavailable", "resource_id": identity, "container_id": resource.get("id") or "", "vmid": resource.get("vmid"), "host": resource.get("name") or identity, "title": "Gestió PCC no disponible", "detail": health.get("detail") or health.get("error") or "No s'ha pogut verificar el runtime del host.", "action": "container"}
         return None
     inspected = await asyncio.gather(*(inspect(identity, resource) for identity, resource in resources))
     alerts.extend(item for item in inspected if item)

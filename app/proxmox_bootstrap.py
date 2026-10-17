@@ -147,28 +147,29 @@ async def bootstrap_proxmox_identity(
             token_id = PCC_TOKEN_ID
             token_path = None
             try:
-                # The role and service user are intentionally shared resources. A fresh
-                # PCC instance must never delete/recreate resources that may be in use
-                # by another PCC instance. Reuse compatible resources instead.
-                stage = "inspect_role"
-                role_response = await client.get(
-                    f"{url}/api2/json{role_path}", headers=headers, cookies=cookies
+                # The role and service user are intentionally shared resources.
+                # Query collection endpoints rather than deleting/recreating named
+                # resources: multiple PCC installations may legitimately share them.
+                stage = "inspect_roles"
+                roles_response = await client.get(
+                    f"{url}/api2/json/access/roles", headers=headers, cookies=cookies
                 )
-                if role_response.status_code == 404:
+                roles_response.raise_for_status()
+                roles = (roles_response.json() or {}).get("data") or []
+                role_data = next(
+                    (item for item in roles if str(item.get("roleid") or "") == PCC_ROLE),
+                    None,
+                )
+                if role_data is None:
                     await mutate("POST", "/access/roles", {
                         "roleid": PCC_ROLE,
                         "privs": " ".join(PCC_PRIVILEGES),
                     }, operation="create_role")
                     created_role = True
                 else:
-                    role_response.raise_for_status()
-                    role_data = (role_response.json() or {}).get("data") or {}
                     existing_privs = set(str(role_data.get("privs") or "").split())
                     required_privs = set(PCC_PRIVILEGES)
                     if not required_privs.issubset(existing_privs):
-                        # Never delete/recreate a shared role. Extending it with the
-                        # permissions required by this PCC version is monotonic and
-                        # preserves existing PCC installations using the same role.
                         merged_privs = sorted(existing_privs | required_privs)
                         await mutate(
                             "PUT", role_path,
@@ -176,37 +177,42 @@ async def bootstrap_proxmox_identity(
                             operation="extend_role",
                         )
 
-                stage = "inspect_user"
-                user_response = await client.get(
-                    f"{url}/api2/json/access/users/{user_path}",
-                    headers=headers, cookies=cookies,
+                stage = "inspect_users"
+                users_response = await client.get(
+                    f"{url}/api2/json/access/users", headers=headers, cookies=cookies
                 )
-                if user_response.status_code == 404:
+                users_response.raise_for_status()
+                users = (users_response.json() or {}).get("data") or []
+                user_exists = any(
+                    str(item.get("userid") or "") == PCC_USER for item in users
+                )
+                if not user_exists:
                     await mutate("POST", "/access/users", {
                         "userid": PCC_USER,
                         "enable": 1,
                         "comment": "Proxmox Control Center service identity",
                     }, operation="create_user")
                     created_user = True
-                else:
-                    user_response.raise_for_status()
 
                 # Token secrets cannot be recovered. If the canonical token already
                 # exists, create a new per-installation token instead of replacing it.
-                stage = "inspect_token"
-                canonical_token_path = (
-                    f"/access/users/{user_path}/token/"
-                    f"{quote(PCC_TOKEN_ID, safe='')}"
-                )
+                stage = "inspect_tokens"
+                tokens_path = f"/access/users/{user_path}/token"
                 token_response = await client.get(
-                    f"{url}/api2/json{canonical_token_path}",
+                    f"{url}/api2/json{tokens_path}",
                     headers=headers, cookies=cookies,
                 )
-                if token_response.status_code == 404:
+                token_response.raise_for_status()
+                tokens = (token_response.json() or {}).get("data") or []
+                existing_token_ids = {
+                    str(item.get("tokenid") or "") for item in tokens
+                }
+                if PCC_TOKEN_ID not in existing_token_ids:
                     token_id = PCC_TOKEN_ID
                 else:
-                    token_response.raise_for_status()
                     token_id = f"{PCC_TOKEN_ID}-{secrets.token_hex(3)}"
+                    while token_id in existing_token_ids:
+                        token_id = f"{PCC_TOKEN_ID}-{secrets.token_hex(3)}"
                 token_path = (
                     f"/access/users/{user_path}/token/"
                     f"{quote(token_id, safe='')}"
@@ -257,6 +263,7 @@ async def bootstrap_proxmox_identity(
                     validated_at=int(time.time()),
                 )
             except Exception:
+                failed_stage = stage
                 cleanup = []
                 if acl_created:
                     cleanup.append(("PUT", "/access/acl", {
@@ -276,6 +283,9 @@ async def bootstrap_proxmox_identity(
                         await mutate(method, path, data)
                     except Exception:
                         pass
+                # Cleanup is best-effort and must never overwrite the stage that
+                # actually caused bootstrap to fail.
+                stage = failed_stage
                 raise
     except ProxmoxBootstrapError:
         raise

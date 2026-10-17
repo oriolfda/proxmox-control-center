@@ -7672,13 +7672,18 @@ body.discover-lightbox-open{
 
 /* Fresh setup must remain usable at browser zoom 100%. Keep the setup inside
    the application viewport and compact vertical rhythm on shorter displays. */
-.overview-guidance.prominent.system-setup-view{
-  max-height:calc(100vh - 104px);
+.overview-guidance.prominent.system-setup-view,
+.overview-guidance.prominent.embedded{
+  flex:1 1 auto;
+  min-height:0;
+  max-height:100%;
+  box-sizing:border-box;
   overflow:auto;
   scrollbar-gutter:stable;
 }
 @media (max-height:900px){
-  .overview-guidance.prominent.system-setup-view{padding:12px 16px}
+  .overview-guidance.prominent.system-setup-view,
+  .overview-guidance.prominent.embedded{padding:10px 16px}
   .overview-guidance.prominent .overview-journey-list{margin-top:9px;gap:4px}
   .overview-guidance.prominent .overview-journey-item{padding-top:5px}
   .overview-guidance.prominent .overview-proxmox-setup{margin-top:10px}
@@ -7689,3 +7694,7 @@ body.discover-lightbox-open{
   .overview-guidance.prominent .setup-check{padding:7px 10px}
   .overview-guidance.prominent .setup-actions{margin-top:10px}
 }
+
+/* Fresh onboarding occupies the content viewport; scroll inside the setup card. */
+#content:has(> .overview-guidance.prominent.embedded){overflow:hidden;}
+#content > .overview-guidance.prominent.embedded{width:100%;margin-bottom:0;}

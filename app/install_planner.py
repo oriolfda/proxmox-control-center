@@ -9,11 +9,33 @@ HOST_MOUNT_REQUIREMENTS = {
     "/lib/modules": "kernel_modules",
 }
 
+DEFAULT_MANAGED_STORAGE_ROOT = "/srv/pcc/apps"
+
 
 def _host_profile(host):
     vmid = int(host["ct"])
     policy = str(host.get("policy") or "managed").strip().lower()
     protected = bool(host.get("protected")) or policy != "managed"
+    capabilities = set(host.get("capabilities") or [])
+    managed_storage_root = host.get("managed_storage_root")
+
+    # Adopted hosts intentionally preserve their existing layout, but that must
+    # not make them ineligible for *new* PCC-managed applications.  A ready
+    # Managed App Host already has the restricted controlcenter-install helper;
+    # it creates /srv/pcc/apps lazily only when the user actually installs an
+    # app.  Treat that safe PCC namespace as an install capability without
+    # remodeling any existing Compose project or storage.
+    managed_host = host.get("managed_app_host") or {}
+    ready_managed_host = (
+        policy == "managed"
+        and managed_host.get("readiness") == "ready"
+        and bool(managed_host.get("validated_at"))
+        and "docker" in capabilities
+        and "pcc_lifecycle" in capabilities
+    )
+    if ready_managed_host and not managed_storage_root:
+        managed_storage_root = DEFAULT_MANAGED_STORAGE_ROOT
+        capabilities.add("managed_storage")
 
     return {
         **host,
@@ -21,8 +43,8 @@ def _host_profile(host):
         "role": host.get("role") or host.get("name") or f"ct{vmid}",
         "protected": protected,
         "protected_reason": host.get("protected_reason"),
-        "managed_storage_root": host.get("managed_storage_root"),
-        "capabilities": sorted(host.get("capabilities") or []),
+        "managed_storage_root": managed_storage_root,
+        "capabilities": sorted(capabilities),
         "preferred_categories": sorted(
             host.get("preferred_categories") or []
         ),

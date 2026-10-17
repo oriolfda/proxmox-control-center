@@ -2586,6 +2586,7 @@ async def create_managed_host_preparation_session(request: Request):
         rollback_preparation,
         rollback_preparation_with_bootstrap_key,
         rollback_preparation_with_private_key,
+        verify_runtime_with_private_key,
     )
     from app.managed_host_ssh import inspect_with_private_key
     from app.managed_app_hosts import managed_site_host
@@ -2755,15 +2756,27 @@ async def create_managed_host_preparation_session(request: Request):
             private_key,
             host_key_records,
         )
+        runtime_health = await asyncio.to_thread(
+            verify_runtime_with_private_key,
+            access,
+            private_key,
+            host_key_records,
+        )
+        if not runtime_health.get("current"):
+            raise PreparationBlockedError(
+                "El runtime PCC instal·lat no coincideix amb el runtime canònic d'aquesta versió."
+            )
         pve_config = await pve_get(
             f"/nodes/{resource.get('node')}/{resource.get('type')}/{resource.get('vmid')}/config"
         )
-        return build_managed_host_preflight(
+        postflight = build_managed_host_preflight(
             resource,
             site_config_store.SITE_CONFIG,
             guest=guest,
             pve_config=pve_config,
         )
+        postflight["runtime_health"] = runtime_health
+        return postflight
 
     async def register(postflight):
         previous_config = site_config_store.SITE_CONFIG
@@ -2805,6 +2818,7 @@ async def create_managed_host_preparation_session(request: Request):
             await refresh_host(host.to_legacy_docker_host())
         except Exception:
             pass
+        managed_host_runtime_health_cache.pop(resource_id, None)
         return {
             "id": host.id,
             "display_name": host.display_name,

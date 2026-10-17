@@ -51,6 +51,20 @@ def parse_runtime_health(output):
         "mismatches": mismatches,
     }
 
+def verify_runtime_with_private_key(access, private_key, known_hosts):
+    """Validate the exact canonical PCC runtime installed by preparation/reconcile."""
+    output = run_with_private_key(
+        access.get("address"),
+        "controlcenter",
+        private_key,
+        known_hosts,
+        runtime_health_command(),
+        port=access.get("port") or 22,
+        timeout=30,
+    )
+    return parse_runtime_health(output)
+
+
 def runtime_reconcile_command(vmid):
     vmid = int(vmid)
     writes = []

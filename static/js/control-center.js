@@ -285,9 +285,19 @@ function openPccRuntimeDialog(resource,data){
   document.body.appendChild(dialog);
   dialog.querySelector('.icon-btn').onclick=closePccRuntimeDialog;
   dialog.querySelector('[data-copy-runtime]').onclick=async()=>{
-    await navigator.clipboard.writeText(reconcile.command||"");
-    const copy=dialog.querySelector('[data-copy-runtime]'); copy.textContent="✓ Ordre copiada";
-    dialog.querySelector('[data-verify-runtime]').classList.add('attention'); copy.classList.remove('attention');
+    const copy=dialog.querySelector('[data-copy-runtime]');
+    const errorBox=dialog.querySelector('[data-runtime-error]');
+    try{
+      await writeManagedHostClipboard(reconcile.command||"");
+      copy.textContent="✓ Ordre copiada";
+      dialog.querySelector('[data-verify-runtime]').classList.add('attention');
+      copy.classList.remove('attention');
+      errorBox.hidden=true;
+      errorBox.textContent="";
+    }catch(error){
+      errorBox.hidden=false;
+      errorBox.textContent=error.message||"No s'ha pogut copiar. Selecciona l'ordre manualment.";
+    }
   };
   dialog.querySelector('[data-verify-runtime]').onclick=async()=>{
     const button=dialog.querySelector('[data-verify-runtime]'); button.disabled=true; button.textContent="Verificant…";
@@ -12262,6 +12272,26 @@ async function loadNetwork(){
 }
 
 
+async function refreshContainersInPlace(){
+  // Background refresh must never replace the Containers DOM while the user is
+  // scrolling, selecting a CT or working in a modal. Update only live values.
+  const response=await fetch("/api/containers",{cache:"no-store"});
+  if(!response.ok)throw new Error("Containers API");
+  const items=await response.json();
+  items.sort((a,b)=>{
+    const ta=a.type==="qemu"?0:1;
+    const tb=b.type==="qemu"?0:1;
+    if(ta!==tb)return ta-tb;
+    return Number(a.vmid)-Number(b.vmid);
+  });
+  const previousIds=new Set((window.currentResources||[]).map(x=>x.id));
+  const currentIds=new Set(items.map(x=>x.id));
+  const structureChanged=previousIds.size!==currentIds.size||[...previousIds].some(id=>!currentIds.has(id));
+  if(structureChanged)return; // next explicit render will rebuild safely
+  for(const resource of items)updateResourceUI(resource);
+  window.currentResources=items;
+}
+
 async function render(){
   try{
     const setupStatus=await loadSetupStatus();
@@ -12273,6 +12303,7 @@ async function render(){
     onboardingActive=!!setupStatus.setup_required;
     document.body.classList.remove("setup-active");
     updateOnboardingNavigationLock();
+    await loadAttentionAlerts();
     await loadSystemSetupJourney();
     await loadFeatureState();
 
@@ -12349,6 +12380,11 @@ refreshTimer=setInterval(()=>{
   }
 
   if(currentPage==="apps" && appsView==="discover"){
+    return;
+  }
+
+  if(currentPage==="containers"){
+    refreshContainersInPlace().catch(error=>console.error("Containers background refresh",error));
     return;
   }
 

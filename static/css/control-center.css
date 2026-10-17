@@ -7713,3 +7713,19 @@ body.proxmox-connection-required .header-settings:disabled{opacity:.35;cursor:no
 @media (max-height:900px){
   .overview-guidance.first-connection .overview-proxmox-setup{margin-top:8px}
 }
+
+/* Managed App Host batch primary action */
+.action-btn.managed-host-primary-action:not(:disabled){
+  background:#f4c430;
+  border-color:#ffd75a;
+  color:#151515;
+  font-weight:800;
+  box-shadow:0 0 0 1px rgba(244,196,48,.15),0 0 18px rgba(244,196,48,.10);
+}
+.action-btn.managed-host-primary-action:not(:disabled):hover{background:#ffd75a;border-color:#ffe58a;color:#111}
+.managed-host-batch-review{border:1px solid #49627f;border-radius:8px;padding:16px;background:#101b2d;margin:12px 0}
+.managed-host-batch-review h3{margin:3px 0 5px}.managed-host-batch-review>p{margin:0 0 12px;color:#9fb3cc}
+.managed-host-batch-review-row{display:grid;grid-template-columns:minmax(150px,1fr) auto;gap:3px 14px;padding:10px 0;border-top:1px solid #263b55;align-items:center}
+.managed-host-batch-review-row small{grid-column:1/-1;color:#879ab2}.managed-host-batch-review-row .success{color:#63e6a6}.managed-host-batch-review-row .pending{color:#f4c430}.managed-host-batch-review-row .error{color:#fca5a5}
+.managed-host-batch-confirm{display:flex;gap:10px;align-items:flex-start;margin-top:14px;padding:12px;border:1px solid #8a6b13;border-radius:6px;background:#2a240f;color:#f8e7a2}
+.managed-host-batch-confirm input{margin-top:2px}

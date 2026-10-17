@@ -7741,3 +7741,13 @@ body.proxmox-connection-required .header-settings:disabled{opacity:.35;cursor:no
 .managed-host-batch-review.running{border-color:var(--amber)}
 .managed-host-batch-review-row .active{color:#fde68a}
 .managed-host-batch-review-row .waiting{color:#879ab2}
+
+
+/* Container application-management policy */
+.app-policy-summary{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:8px 0 10px}
+.app-policy-default-badge{font-size:11px;padding:4px 8px;border:1px solid var(--accent,#e8b84a);border-radius:999px;color:var(--accent,#e8b84a);white-space:nowrap}
+.app-policy-options{display:grid;gap:6px}
+.app-policy-option{display:flex;gap:9px;width:100%;text-align:left;padding:9px 10px;border:1px solid var(--border,#2c3b4d);border-radius:8px;background:transparent;color:inherit;cursor:pointer}
+.app-policy-option:hover{border-color:#60758d}.app-policy-option.selected{border-color:var(--accent,#e8b84a);background:rgba(232,184,74,.06)}
+.app-policy-option small{display:block;margin-top:2px;color:var(--muted,#8fa0b3);font-size:11px}.app-policy-radio{color:var(--accent,#e8b84a);padding-top:1px}
+.default-install-toggle{display:flex;align-items:center;gap:8px;margin-top:11px;cursor:pointer}.default-install-toggle.disabled{opacity:.55;cursor:not-allowed}.app-policy-note{margin:5px 0 0 23px;font-size:11px}

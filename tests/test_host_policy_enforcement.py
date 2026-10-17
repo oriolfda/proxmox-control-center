@@ -59,13 +59,13 @@ class HostAuthorizationModelTests(unittest.TestCase):
                 operation,
             )
 
-    def test_limited_policy_only_allows_explicit_lifecycle_operations(self):
-        item = host(POLICY_LIMITED, allowed=("start", "restart"))
+    def test_limited_policy_is_update_only(self):
+        item = host(POLICY_LIMITED)
 
-        for operation in ("inventory", "status", "logs", "start", "restart"):
+        for operation in ("inventory", "status", "logs", "update"):
             self.assertTrue(authorize_host_operation(item, operation)["allowed"])
 
-        for operation in ("stop", "install", "update", "uninstall", "prepare_host"):
+        for operation in ("start", "stop", "restart", "install", "uninstall", "prepare_host"):
             self.assertFalse(authorize_host_operation(item, operation)["allowed"])
 
     def test_readonly_policy_allows_reads_and_rejects_every_write(self):
@@ -144,15 +144,17 @@ async def run():
     status = await main.live_app_status(120, 'demo')
     listed = await main.apps()
 
-    activate('limited', ('start',))
+    activate('limited')
     limited_start = await main.start_app(120, 'demo')
     limited_stop = await main.stop_app(120, 'demo')
+    limited_update = await main.create_prepare_session(120, 'demo')
 
     print(json.dumps({
         'start': start, 'stop': stop, 'restart': restart, 'update': update,
         'uninstall': uninstall,
         'logs': logs, 'status': status, 'listed': listed['apps'][0],
         'limited_start': limited_start, 'limited_stop': limited_stop,
+        'limited_update': limited_update,
         'calls': len(calls),
     }))
 
@@ -182,9 +184,10 @@ asyncio.run(run())
         self.assertNotEqual(data["status"].get("ok"), False)
         self.assertTrue(data["listed"]["authorization"]["logs"]["allowed"])
         self.assertFalse(data["listed"]["authorization"]["uninstall"]["allowed"])
-        self.assertTrue(data["limited_start"]["ok"])
+        self.assertEqual(data["limited_start"]["code"], "policy_denied")
         self.assertEqual(data["limited_stop"]["code"], "policy_denied")
-        self.assertEqual(data["calls"], 1)
+        self.assertNotEqual(data["limited_update"].get("code"), "policy_denied")
+        self.assertEqual(data["calls"], 0)
 
     def test_frontend_uses_backend_authorization_reasons(self):
         source = (ROOT / "static" / "js" / "control-center.js").read_text(

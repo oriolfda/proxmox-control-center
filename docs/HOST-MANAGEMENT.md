@@ -150,3 +150,14 @@ is helpful UX but cannot be the only enforcement.
 
 - Whether later versions need policy inheritance from provider, node or group
   levels in addition to the current explicit host-level policy.
+
+
+## Application management policy
+
+Managed App Hosts expose an operator-controlled application policy in the Containers detail view:
+
+- `readonly` — inventory/monitoring only; no Apps write actions.
+- `limited` — inventory plus supported application updates only.
+- `managed` — full supported application lifecycle, including install/update/uninstall when host capabilities allow it.
+
+Containers is the authoritative place to change this policy. Apps consumes backend authorization and must not bypass it. A full-management host with managed storage may additionally be selected as the single default Discover installation target. Restricting that host automatically clears the default.

@@ -330,6 +330,27 @@ class SiteConfig:
         data = policies.get(str(resource_id or "").strip())
         return HostPolicy.from_dict(data) if data else None
 
+    def with_host_policy(self, host_id, policy):
+        host_id = str(host_id or "").strip()
+        if not isinstance(policy, HostPolicy):
+            raise ValueError("Host policy is required.")
+        found = False
+        hosts = []
+        for host in self.hosts:
+            if host.id == host_id:
+                found = True
+                data = host.to_dict()
+                data["policy"] = policy.to_dict()
+                hosts.append(SiteHost.from_dict(data))
+            else:
+                hosts.append(host)
+        if not found:
+            raise ValueError("Host does not exist.")
+        return SiteConfig(
+            site_id=self.site_id, hosts=tuple(hosts), providers=dict(self.providers),
+            metadata=dict(self.metadata), schema_version=self.schema_version,
+        )
+
     def with_resource_policy(self, resource_id, policy):
         resource_id = str(resource_id or "").strip()
         if not resource_id:
@@ -346,6 +367,28 @@ class SiteConfig:
             providers=dict(self.providers),
             metadata=metadata,
             schema_version=self.schema_version,
+        )
+
+    @property
+    def default_install_host_id(self):
+        return str(self.metadata.get("default_install_host_id") or "").strip() or None
+
+    def with_default_install_host(self, host_id):
+        host_id = str(host_id or "").strip() or None
+        if host_id:
+            host = next((item for item in self.hosts if item.id == host_id), None)
+            if host is None:
+                raise ValueError("Default install host does not exist.")
+            if not host.install_placement_allowed:
+                raise ValueError("Default install host is not eligible for application placement.")
+        metadata = dict(self.metadata)
+        if host_id:
+            metadata["default_install_host_id"] = host_id
+        else:
+            metadata.pop("default_install_host_id", None)
+        return SiteConfig(
+            site_id=self.site_id, hosts=self.hosts, providers=dict(self.providers),
+            metadata=metadata, schema_version=self.schema_version,
         )
 
     def with_provider_config(self, provider, config):

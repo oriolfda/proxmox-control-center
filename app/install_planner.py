@@ -204,7 +204,7 @@ def _managed_storage_plan(app, requirements, target):
     }
 
 
-def build_install_plan(app, docker_hosts, requirements=None):
+def build_install_plan(app, docker_hosts, requirements=None, preferred_vmid=None):
     requirements = requirements or {}
 
     candidates = []
@@ -251,10 +251,9 @@ def build_install_plan(app, docker_hosts, requirements=None):
         if item["compatibility"]["compatible"]
     ]
 
-    recommended = (
-        compatible_candidates[0]
-        if compatible_candidates
-        else None
+    recommended = next(
+        (item for item in compatible_candidates if preferred_vmid is not None and int(item["vmid"]) == int(preferred_vmid)),
+        compatible_candidates[0] if compatible_candidates else None,
     )
 
     overall_status = (

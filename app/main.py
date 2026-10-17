@@ -1806,7 +1806,30 @@ async def delete_proxmox_credential():
 
 @app.get("/api/containers")
 async def containers():
-    return state["resources"]
+    items = []
+    default_host_id = site_config_store.SITE_CONFIG.default_install_host_id
+    for source in state["resources"]:
+        item = dict(source)
+        host = site_config_store.SITE_CONFIG.host_by_provider_vmid("docker", item.get("vmid"))
+        if host:
+            item["app_management"] = {
+                "managed_host": True,
+                "host_id": host.id,
+                "policy": host.policy.mode,
+                "authorization": host_authorization_summary(host),
+                "install_placement_allowed": host.install_placement_allowed,
+                "default_install_host": host.id == default_host_id,
+            }
+        else:
+            item["app_management"] = {
+                "managed_host": False,
+                "policy": None,
+                "authorization": {},
+                "install_placement_allowed": False,
+                "default_install_host": False,
+            }
+        items.append(item)
+    return items
 
 
 def _managed_host_resource(resource_id):
@@ -2187,22 +2210,59 @@ async def set_managed_app_host_policy(resource_id: str, request: Request):
         return {"ok": False, "error": "El recurs Proxmox no està disponible."}
     body = await request.json()
     mode = str(body.get("mode") or "").strip().lower()
-    if mode not in {"limited", "readonly"}:
-        return {
-            "ok": False,
-            "error": "La policy managed només s'atorga després de validació completa.",
-        }
+    if mode not in {"managed", "limited", "readonly"}:
+        return {"ok": False, "error": "Policy de gestió d'aplicacions no vàlida."}
+    host = site_config_store.SITE_CONFIG.host_by_provider_vmid("docker", resource.get("vmid"))
+    if not host:
+        return {"ok": False, "error": "El recurs encara no és un Managed App Host."}
+    if mode == "managed":
+        managed = host.managed_app_host or {}
+        if managed.get("readiness") != "ready" or not managed.get("validated_at"):
+            return {"ok": False, "error": "Cal validar el Managed App Host abans d'activar la gestió completa."}
     from app.site_config import HostPolicy
     policy = HostPolicy(mode, reason=str(body.get("reason") or "").strip() or None)
-    updated = site_config_store.SITE_CONFIG.with_resource_policy(resource_id, policy)
+    updated = site_config_store.SITE_CONFIG.with_host_policy(host.id, policy)
+    updated = updated.with_resource_policy(resource_id, policy)
     path = site_config_store.save_site_config(updated)
     site_config_store.activate_site_config(updated, path=path)
+    reload_docker_hosts()
     candidates = build_managed_host_candidates(
         state.get("resources") or [],
         site_config_store.SITE_CONFIG,
     )
     candidate = next(item for item in candidates if item["id"] == resource_id)
+    # A restricted host cannot remain the default installation target.
+    if mode != "managed" and site_config_store.SITE_CONFIG.default_install_host_id == host.id:
+        updated = site_config_store.SITE_CONFIG.with_default_install_host(None)
+        path = site_config_store.save_site_config(updated)
+        site_config_store.activate_site_config(updated, path=path)
     return {"ok": True, "candidate": candidate}
+
+
+@app.put("/api/managed-app-hosts/default-install-host/{resource_id:path}")
+async def set_default_install_host(resource_id: str):
+    resource = _managed_host_resource(resource_id)
+    if not resource:
+        return {"ok": False, "error": "El recurs Proxmox no està disponible."}
+    host = site_config_store.SITE_CONFIG.host_by_provider_vmid("docker", resource.get("vmid"))
+    if not host:
+        return {"ok": False, "error": "El recurs encara no és un Managed App Host."}
+    if host.policy.mode != "managed":
+        return {"ok": False, "error": "Només un host amb gestió completa pot ser el destí predeterminat."}
+    if not host.install_placement_allowed:
+        return {"ok": False, "error": "Aquest host no disposa d'emmagatzematge gestionat per instal·lar aplicacions."}
+    updated = site_config_store.SITE_CONFIG.with_default_install_host(host.id)
+    path = site_config_store.save_site_config(updated)
+    site_config_store.activate_site_config(updated, path=path)
+    return {"ok": True, "host_id": host.id}
+
+
+@app.delete("/api/managed-app-hosts/default-install-host")
+async def clear_default_install_host():
+    updated = site_config_store.SITE_CONFIG.with_default_install_host(None)
+    path = site_config_store.save_site_config(updated)
+    site_config_store.activate_site_config(updated, path=path)
+    return {"ok": True}
 
 
 @app.post("/api/managed-app-hosts/preflight")
@@ -4009,10 +4069,15 @@ async def catalog_install_plan(train: str, catalog_name: str):
         artifacts = await load_install_artifacts(app_entry)
         requirements = extract_requirements(artifacts)
 
+        default_host = next((
+            host for host in site_config_store.SITE_CONFIG.hosts
+            if host.id == site_config_store.SITE_CONFIG.default_install_host_id
+        ), None)
         plan = build_install_plan(
             app_entry,
             DOCKER_HOSTS,
             requirements=requirements,
+            preferred_vmid=default_host.vmid if default_host else None,
         )
         plan["feature_status"] = feature_statuses()["install_placement"]
 
@@ -4107,10 +4172,15 @@ async def catalog_install_resolve(
         artifacts = await load_install_artifacts(app_entry)
         requirements = extract_requirements(artifacts)
 
+        default_host = next((
+            host for host in site_config_store.SITE_CONFIG.hosts
+            if host.id == site_config_store.SITE_CONFIG.default_install_host_id
+        ), None)
         plan = build_install_plan(
             app_entry,
             DOCKER_HOSTS,
             requirements=requirements,
+            preferred_vmid=default_host.vmid if default_host else None,
         )
 
         target = plan.get("recommended_target")

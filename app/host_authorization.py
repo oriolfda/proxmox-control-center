@@ -1,8 +1,8 @@
 READ_OPERATIONS = frozenset({"inventory", "status", "logs"})
-LIMITED_LIFECYCLE_OPERATIONS = frozenset({"start", "stop", "restart"})
+LIMITED_LIFECYCLE_OPERATIONS = frozenset({"update"})
 MANAGED_OPERATIONS = frozenset({
     *READ_OPERATIONS,
-    *LIMITED_LIFECYCLE_OPERATIONS,
+    "start", "stop", "restart",
     "install",
     "update",
     "uninstall",
@@ -50,7 +50,6 @@ def authorize_host_operation(host, operation):
     elif (
         policy.mode == "limited"
         and operation in LIMITED_LIFECYCLE_OPERATIONS
-        and operation in policy.allowed_operations
     ):
         allowed = True
 

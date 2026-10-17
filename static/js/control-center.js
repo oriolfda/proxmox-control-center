@@ -142,6 +142,33 @@ function selectResource(id){
   renderResourceDetail(item);
 }
 
+
+function appPolicyLabel(mode){
+  if(mode==="readonly") return "Restringit";
+  if(mode==="limited") return "Només actualitzacions";
+  if(mode==="managed") return "Gestió completa";
+  return "No gestionat";
+}
+
+async function setContainerAppPolicy(resourceId,mode){
+  const response=await fetch(`/api/managed-app-hosts/policies/${encodeURIComponent(resourceId)}`,{
+    method:"PUT", headers:{"Content-Type":"application/json"}, body:JSON.stringify({mode})
+  });
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok || data.ok===false) throw new Error(data.error||"No s'ha pogut canviar la política.");
+  await loadContainers();
+  if(typeof loadApps==="function") await loadApps();
+}
+
+async function setDefaultInstallHost(resourceId,enabled){
+  const response=await fetch(enabled
+    ? `/api/managed-app-hosts/default-install-host/${encodeURIComponent(resourceId)}`
+    : "/api/managed-app-hosts/default-install-host", {method:enabled?"PUT":"DELETE"});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok || data.ok===false) throw new Error(data.error||"No s'ha pogut canviar el destí predeterminat.");
+  await loadContainers();
+}
+
 function renderResourceDetail(x){
   const panel=document.getElementById("resourceDetail");
   if(!panel)return;
@@ -156,6 +183,8 @@ function renderResourceDetail(x){
 
   const running=x.status==="running";
   const isVM=x.type==="qemu";
+  const appManagement=x.app_management||{};
+  const appPolicy=appManagement.policy;
   const resourceActionState=(window.resourceActions||{})[
     `${x.type}:${x.vmid}`
   ];
@@ -320,6 +349,40 @@ function renderResourceDetail(x){
         </div>
 
       </div>
+
+      ${!isVM && appManagement.managed_host ? `
+        <div class="detail-section app-management-policy">
+          <div class="detail-label">Gestió d'aplicacions</div>
+          <div class="app-policy-summary">
+            <div>
+              <strong>${appPolicyLabel(appPolicy)}</strong>
+              <div class="resource-muted">Defineix què pot fer PCC amb les aplicacions d'aquest CT.</div>
+            </div>
+            ${appManagement.default_install_host?'<span class="app-policy-default-badge">Destí predeterminat</span>':""}
+          </div>
+          <div class="app-policy-options">
+            ${[
+              ["readonly","Restringit","Cap acció d'Apps permesa"],
+              ["limited","Només actualitzacions","Inventari i actualitzacions; sense instal·lar ni esborrar"],
+              ["managed","Gestió completa","Instal·lacions, actualitzacions i esborrat"]
+            ].map(([mode,title,description])=>`
+              <button type="button" class="app-policy-option ${appPolicy===mode?"selected":""}"
+                      onclick="setContainerAppPolicy('${esc(appManagement.host_id)}','${mode}')">
+                <span class="app-policy-radio">${appPolicy===mode?"●":"○"}</span>
+                <span><strong>${title}</strong><small>${description}</small></span>
+              </button>`).join("")}
+          </div>
+          ${appPolicy==="managed" ? `
+            <label class="default-install-toggle ${!appManagement.install_placement_allowed?"disabled":""}">
+              <input type="checkbox" ${appManagement.default_install_host?"checked":""}
+                     ${!appManagement.install_placement_allowed?"disabled":""}
+                     onchange="setDefaultInstallHost('${esc(appManagement.host_id)}',this.checked)">
+              <span>Host predeterminat per instal·lar aplicacions</span>
+            </label>
+            ${!appManagement.install_placement_allowed?'<div class="resource-muted app-policy-note">Aquest host adoptat no té emmagatzematge gestionat per PCC i no pot ser destí de noves instal·lacions.</div>':""}
+          `:""}
+        </div>
+      `:""}
 
       ${apps.length ? `
         <div class="detail-section resource-apps-section">

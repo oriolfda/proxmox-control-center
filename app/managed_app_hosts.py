@@ -548,6 +548,8 @@ def build_preflight(
             preparable=accessible and not ready and not adopting_storage,
             resolution=RESOLUTION_READY if adopting_storage else None,
             technical_detail=(
+                "Mode adopció: PCC conserva el runtime i l'emmagatzematge existents."
+                if adoption_mode and check_id in {"docker", "compose"} else
                 "Mode adopció: l'host serveix per inventariar i actualitzar apps existents, però no per instal·lar-hi apps noves des de PCC."
                 if adopting_storage else prepare_detail
             ),

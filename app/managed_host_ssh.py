@@ -143,10 +143,9 @@ def inspection_command():
         "docker compose version >/dev/null 2>&1 && printf 'compose_v2=yes\\n' || printf 'compose_v2=no\\n'",
         "test -r /etc/proxmox-control-center/managed-host.env && . /etc/proxmox-control-center/managed-host.env; printf 'host_mode=%s\\n' \"${PCC_HOST_MODE:-}\"",
         "test -x /usr/local/sbin/controlcenter-install && test -x /usr/local/sbin/controlcenter-compose && printf 'lifecycle_wrapper=yes\\n' || printf 'lifecycle_wrapper=no\\n'",
-        "id controlcenter >/dev/null 2>&1 && sudo -n /usr/local/sbin/controlcenter-install host-ready >/dev/null 2>&1 && sudo -n /usr/local/sbin/controlcenter-install inventory >/dev/null 2>&1 && printf 'restricted_access=yes\\n' || printf 'restricted_access=no\\n'",
+        "id controlcenter >/dev/null 2>&1 && sudo -n /usr/local/sbin/controlcenter-install host-ready >/dev/null 2>&1 && sudo -n /usr/local/sbin/controlcenter-install inventory >/dev/null 2>&1 && printf 'restricted_access=yes\\npermissions_ready=yes\\n' || printf 'restricted_access=no\\npermissions_ready=no\\n'",
         "test -d \"${PCC_MANAGED_STORAGE_ROOT:-/srv/pcc/apps}\" && printf 'storage_ready=yes\\n' || printf 'storage_ready=no\\n'",
         "test -d \"${PCC_MANAGED_STORAGE_ROOT:-/srv/pcc/apps}\" && [ -z \"$(find \"${PCC_MANAGED_STORAGE_ROOT:-/srv/pcc/apps}\" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)\" ] && printf 'storage_empty=yes\\n' || printf 'storage_empty=no\\n'",
-        "test -f /etc/sudoers.d/proxmox-control-center && printf 'permissions_ready=yes\\n' || printf 'permissions_ready=no\\n'",
         "df -PB1 / 2>/dev/null | awk 'NR==2 {print \"free_bytes=\"$4}'",
     ))
 

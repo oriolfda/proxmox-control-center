@@ -11,6 +11,7 @@ from unittest.mock import patch
 _IMPORT_SITE_DIR = tempfile.mkdtemp(prefix="pcc-managed-host-test-")
 os.environ.setdefault("PCC_SITE_CONFIG_DIR", _IMPORT_SITE_DIR)
 
+from app.managed_host_ssh import inspection_command
 from app.managed_app_hosts import (
     ConfirmationRequiredError,
     HostPolicyDeniedError,
@@ -331,6 +332,12 @@ class ManagedAppHostModelTests(unittest.TestCase):
         self.assertEqual(preflight["next_action"]["id"], "review_plan")
         self.assertEqual(preflight["summary"]["deferred"], 0)
         self.assertFalse(any(item["status"] == "warning" for item in preflight["checks"]))
+
+    def test_inspection_validates_permissions_through_restricted_sudo(self):
+        command = inspection_command()
+        self.assertIn("permissions_ready=yes", command)
+        self.assertIn("sudo -n /usr/local/sbin/controlcenter-install inventory", command)
+        self.assertNotIn("test -f /etc/sudoers.d/proxmox-control-center", command)
 
     def test_exact_confirmation_is_required(self):
         item = resource(resource_type="qemu")

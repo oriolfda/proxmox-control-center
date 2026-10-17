@@ -18,9 +18,11 @@ PCC_PRIVILEGES = (
 
 
 class ProxmoxBootstrapError(RuntimeError):
-    def __init__(self, code, message):
+    def __init__(self, code, message, *, stage=None, http_status=None):
         super().__init__(message)
         self.code = code
+        self.stage = stage
+        self.http_status = http_status
 
 
 @dataclass(frozen=True)
@@ -33,7 +35,7 @@ class BootstrapResult:
     validated_at: int
 
 
-def _safe_error(exc):
+def _safe_error(exc, *, stage=None):
     if isinstance(exc, httpx.TimeoutException):
         return ProxmoxBootstrapError(
             "timeout",
@@ -60,15 +62,21 @@ def _safe_error(exc):
             return ProxmoxBootstrapError(
                 "administrator_authentication_failed",
                 "Proxmox rejected the administrator credentials.",
+                stage=stage,
+                http_status=exc.response.status_code,
             )
         if exc.response.status_code == 409:
             return ProxmoxBootstrapError(
                 "identity_exists",
                 "The dedicated PCC identity already exists. Use manual setup or choose the existing token intentionally.",
+                stage=stage,
+                http_status=exc.response.status_code,
             )
         return ProxmoxBootstrapError(
             "http_error",
             "Proxmox returned an unexpected HTTP response.",
+            stage=stage,
+            http_status=exc.response.status_code,
         )
     return ProxmoxBootstrapError(
         "bootstrap_failed",
@@ -95,8 +103,10 @@ async def bootstrap_proxmox_identity(
         )
 
     client_factory = client_factory or httpx.AsyncClient
+    stage = "connect"
     try:
         async with client_factory(verify=bool(verify_tls), timeout=15) as client:
+            stage = "authenticate"
             login = await client.post(
                 f"{url}/api2/json/access/ticket",
                 data={"username": admin_user, "password": admin_password},
@@ -114,7 +124,9 @@ async def bootstrap_proxmox_identity(
             headers = {"CSRFPreventionToken": csrf}
             cookies = {"PVEAuthCookie": ticket}
 
-            async def mutate(method, path, data=None):
+            async def mutate(method, path, data=None, *, operation=None):
+                nonlocal stage
+                stage = operation or f"{method.lower()}:{path}"
                 response = await client.request(
                     method,
                     f"{url}/api2/json{path}",
@@ -139,14 +151,14 @@ async def bootstrap_proxmox_identity(
                 await mutate("POST", "/access/roles", {
                     "roleid": PCC_ROLE,
                     "privs": " ".join(PCC_PRIVILEGES),
-                })
+                }, operation="create_role")
                 created_role = True
 
                 await mutate("POST", "/access/users", {
                     "userid": PCC_USER,
                     "enable": 1,
                     "comment": "Proxmox Control Center service identity",
-                })
+                }, operation="create_user")
                 created_user = True
 
                 token_data = await mutate(
@@ -156,6 +168,7 @@ async def bootstrap_proxmox_identity(
                         "privsep": 1,
                         "comment": "Proxmox Control Center API token",
                     },
+                    operation="create_token",
                 ) or {}
                 created_token = True
                 token_secret = str(token_data.get("value") or "")
@@ -171,13 +184,14 @@ async def bootstrap_proxmox_identity(
                     "tokens": f"{PCC_USER}!{PCC_TOKEN_ID}",
                     "roles": PCC_ROLE,
                     "propagate": 1,
-                })
+                }, operation="assign_acl")
                 acl_created = True
 
                 token_headers = {
                     "Authorization":
                     f"PVEAPIToken={PCC_USER}!{PCC_TOKEN_ID}={token_secret}"
                 }
+                stage = "validate_token"
                 check = await client.get(
                     f"{url}/api2/json/version",
                     headers=token_headers,
@@ -217,7 +231,7 @@ async def bootstrap_proxmox_identity(
     except ProxmoxBootstrapError:
         raise
     except Exception as exc:
-        raise _safe_error(exc) from None
+        raise _safe_error(exc, stage=stage) from None
     finally:
         # Explicitly drop the only local reference to the administrator secret.
         admin_password = None

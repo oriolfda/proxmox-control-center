@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 ALLOWED_NAMES = {"compose.yml", "compose.yaml", "docker-compose.yml", "docker-compose.yaml"}
-IMAGE_LINE = re.compile(r'^(?P<indent>\\s*)image(?P<sep>\\s*:\\s*)(?P<value>[^#\\r\\n]+?)(?P<tail>\\s*(?:#.*)?)$')
+IMAGE_LINE = re.compile(r'^(?P<indent>\s*)image(?P<sep>\s*:\s*)(?P<value>[^#\r\n]+?)(?P<tail>\s*(?:#.*)?)$')
 
 
 def discovered_compose_files():

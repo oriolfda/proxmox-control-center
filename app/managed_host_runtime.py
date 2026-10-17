@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import os
 import shlex
 import subprocess
@@ -9,6 +10,72 @@ from app.managed_host_ssh import run_with_password, run_with_private_key
 
 
 ASSET_ROOT = Path(__file__).with_name("assets")
+
+
+RUNTIME_ASSETS = (
+    ("controlcenter-install", "/usr/local/sbin/controlcenter-install"),
+    ("controlcenter-compose", "/usr/local/sbin/controlcenter-compose"),
+    ("controlcenter-compose-file", "/usr/local/sbin/controlcenter-compose-file"),
+    ("controlcenter-rsa-jwk", "/usr/local/libexec/proxmox-control-center/controlcenter-rsa-jwk"),
+)
+
+def runtime_asset_hashes():
+    return {
+        target: hashlib.sha256((ASSET_ROOT / name).read_bytes()).hexdigest()
+        for name, target in RUNTIME_ASSETS
+    }
+
+def runtime_revision():
+    payload = "\n".join(f"{path}:{digest}" for path, digest in sorted(runtime_asset_hashes().items()))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:12]
+
+def runtime_health_command():
+    lines = ["set -eu"]
+    for _name, target in RUNTIME_ASSETS:
+        quoted = shlex.quote(target)
+        lines.append(f"test -f {quoted} && printf 'asset|{target}|%s\\n' \"$(sha256sum {quoted} | awk '{{print $1}}')\" || printf 'asset|{target}|missing\\n'")
+    return "\n".join(lines)
+
+def parse_runtime_health(output):
+    expected = runtime_asset_hashes()
+    actual = {}
+    for line in str(output or "").splitlines():
+        parts = line.split("|", 2)
+        if len(parts) == 3 and parts[0] == "asset":
+            actual[parts[1]] = parts[2]
+    mismatches = [path for path, digest in expected.items() if actual.get(path) != digest]
+    return {
+        "revision": runtime_revision(),
+        "status": "current" if not mismatches else "update_available",
+        "current": not mismatches,
+        "mismatches": mismatches,
+    }
+
+def runtime_reconcile_command(vmid):
+    vmid = int(vmid)
+    writes = []
+    for name, target in RUNTIME_ASSETS:
+        encoded = _encoded_asset(name)
+        writes.append(f"printf '%s' '{encoded}' | base64 -d > {shlex.quote(target)}")
+    expected = runtime_asset_hashes()
+    verifies = [f"test \"$(sha256sum {shlex.quote(path)} | awk '{{print $1}}')\" = {shlex.quote(digest)}" for path, digest in expected.items()]
+    body = "\n".join([
+        "set -eu",
+        "test -f /etc/proxmox-control-center/managed-host.env",
+        "id controlcenter >/dev/null 2>&1",
+        "install -d -o root -g root -m 0755 /usr/local/libexec/proxmox-control-center",
+        *writes,
+        "chmod 0755 /usr/local/sbin/controlcenter-install /usr/local/sbin/controlcenter-compose /usr/local/sbin/controlcenter-compose-file /usr/local/libexec/proxmox-control-center/controlcenter-rsa-jwk",
+        "cat > /etc/sudoers.d/proxmox-control-center <<'EOF'",
+        "controlcenter ALL=(root) NOPASSWD: /usr/local/sbin/controlcenter-install *, /usr/local/sbin/controlcenter-compose *, /usr/local/sbin/controlcenter-compose-file *",
+        "EOF",
+        "chmod 0440 /etc/sudoers.d/proxmox-control-center",
+        "visudo -cf /etc/sudoers.d/proxmox-control-center",
+        *verifies,
+        "/usr/local/sbin/controlcenter-install host-ready",
+        f"printf 'PCC runtime {runtime_revision()} actualitzat correctament.\\n'",
+    ])
+    return f"pct exec {vmid} -- sh -s <<'PCC_RUNTIME'\n{body}\nPCC_RUNTIME"
 
 
 def generate_ssh_keypair():

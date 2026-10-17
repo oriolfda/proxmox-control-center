@@ -237,6 +237,68 @@ function openContainerAppPolicyDialog(resourceId){
   };
 }
 
+let containerRuntimeHealthToken=0;
+
+async function loadContainerRuntimeHealth(resource){
+  const target=document.querySelector("[data-pcc-runtime-health]");
+  if(!target||!resource?.app_management?.managed_host)return;
+  const token=++containerRuntimeHealthToken;
+  target.innerHTML='<span class="resource-muted">Comprovant components PCC…</span>';
+  try{
+    const response=await fetch(`/api/managed-app-hosts/runtime-health/${encodeURIComponent(resource.id)}`,{cache:"no-store"});
+    const data=await response.json();
+    if(token!==containerRuntimeHealthToken||selectedResource!==resource.id)return;
+    if(!response.ok||data.ok===false)throw new Error(data.error||"No disponible");
+    const health=data.health||{};
+    if(health.status==="current"){
+      target.innerHTML=`<div class="pcc-runtime-summary ok"><span><strong>Components PCC actualitzats</strong><small>Runtime ${esc(health.revision||"")}</small></span><span class="status-dot ok"></span></div>`;
+      return;
+    }
+    if(health.status==="update_available"){
+      target.innerHTML=`<div class="pcc-runtime-summary warning"><span><strong>Actualització de gestió disponible</strong><small>Els components PCC d'aquest host són anteriors al runtime ${esc(health.revision||"")}.</small></span><button type="button" class="mini-btn attention" data-pcc-runtime-update>Actualitzar</button></div>`;
+      target.querySelector("[data-pcc-runtime-update]")?.addEventListener("click",()=>openPccRuntimeDialog(resource,data));
+      return;
+    }
+    target.innerHTML='<div class="pcc-runtime-summary warning"><span><strong>No s’ha pogut verificar la gestió PCC</strong><small>Revisa la connectivitat del Managed App Host.</small></span></div>';
+  }catch(error){
+    if(token!==containerRuntimeHealthToken)return;
+    target.innerHTML='<div class="pcc-runtime-summary warning"><span><strong>Gestió PCC no disponible</strong><small>No s’ha pogut comprovar el runtime del host.</small></span></div>';
+  }
+}
+
+function closePccRuntimeDialog(){ document.getElementById("pccRuntimeDialog")?.remove(); }
+function openPccRuntimeDialog(resource,data){
+  closePccRuntimeDialog();
+  const reconcile=data.reconciliation||{};
+  const dialog=document.createElement("div");
+  dialog.id="pccRuntimeDialog";
+  dialog.className="container-policy-dialog-backdrop";
+  dialog.onclick=event=>{if(event.target===dialog)closePccRuntimeDialog();};
+  dialog.innerHTML=`<div class="container-policy-dialog" role="dialog" aria-modal="true">
+    <div class="container-policy-dialog-head"><div><div class="detail-label">GESTIÓ PCC</div><h3>${esc(resource.name||resource.id)}</h3><div class="resource-muted">Actualitza els components de gestió sense modificar Docker, les apps ni les dades.</div></div><button class="icon-btn" type="button" aria-label="Tancar">×</button></div>
+    <div class="pcc-runtime-changes">${(reconcile.changes||[]).map(x=>`<div>✓ ${esc(x)}</div>`).join("")}</div>
+    <div class="managed-host-command"><pre>${esc(reconcile.command||"")}</pre></div>
+    <div class="pcc-runtime-dialog-actions"><button type="button" class="mini-btn attention" data-copy-runtime>Copiar ordre per a PVE</button><button type="button" class="mini-btn" data-verify-runtime>Ja l'he executat · Verificar</button></div>
+    <div class="container-policy-error" data-runtime-error hidden></div>
+  </div>`;
+  document.body.appendChild(dialog);
+  dialog.querySelector('.icon-btn').onclick=closePccRuntimeDialog;
+  dialog.querySelector('[data-copy-runtime]').onclick=async()=>{
+    await navigator.clipboard.writeText(reconcile.command||"");
+    const copy=dialog.querySelector('[data-copy-runtime]'); copy.textContent="✓ Ordre copiada";
+    dialog.querySelector('[data-verify-runtime]').classList.add('attention'); copy.classList.remove('attention');
+  };
+  dialog.querySelector('[data-verify-runtime]').onclick=async()=>{
+    const button=dialog.querySelector('[data-verify-runtime]'); button.disabled=true; button.textContent="Verificant…";
+    try{
+      const response=await fetch(`/api/managed-app-hosts/runtime-health/${encodeURIComponent(resource.id)}?refresh=true`,{cache:"no-store"});
+      const fresh=await response.json();
+      if(!response.ok||fresh.ok===false||fresh.health?.status!=="current")throw new Error("Els components encara no coincideixen amb aquesta versió de PCC.");
+      closePccRuntimeDialog(); loadContainerRuntimeHealth(resource);
+    }catch(error){const box=dialog.querySelector('[data-runtime-error]');box.hidden=false;box.textContent=error.message;button.disabled=false;button.textContent="Tornar a verificar";}
+  };
+}
+
 function renderResourceDetail(x){
   const panel=document.getElementById("resourceDetail");
   if(!panel)return;
@@ -432,6 +494,13 @@ function renderResourceDetail(x){
         </div>
       `:""}
 
+      ${!isVM && appManagement.managed_host ? `
+        <div class="detail-section pcc-runtime-section">
+          <div class="detail-label">Gestió PCC</div>
+          <div data-pcc-runtime-health><span class="resource-muted">Comprovant components PCC…</span></div>
+        </div>
+      `:""}
+
       ${apps.length ? `
         <div class="detail-section resource-apps-section">
           <div class="detail-label">Applications</div>
@@ -491,6 +560,8 @@ function renderResourceDetail(x){
       ` : ""}
 
     </div>`;
+
+  if(!isVM && appManagement.managed_host) loadContainerRuntimeHealth(x);
 }
 
 async function loadContainers(){

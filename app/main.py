@@ -101,6 +101,7 @@ managed_host_host_keys = {}
 managed_host_sessions = {}
 managed_host_bootstraps = {}
 managed_host_pending_restarts = {}
+managed_host_runtime_health_cache = {}
 
 
 def _managed_host_ssh_identity(address, port=22):
@@ -2263,6 +2264,47 @@ async def clear_default_install_host():
     path = site_config_store.save_site_config(updated)
     site_config_store.activate_site_config(updated, path=path)
     return {"ok": True}
+
+
+@app.get("/api/managed-app-hosts/runtime-health/{resource_id:path}")
+async def managed_app_host_runtime_health(resource_id: str, refresh: bool = False):
+    resource = _managed_host_resource(resource_id)
+    if not resource:
+        return {"ok": False, "error": "El recurs Proxmox no està disponible."}
+    host = _managed_host_existing_guest(resource)
+    if not host:
+        return {"ok": False, "error": "El recurs encara no és un Managed App Host."}
+    from app.managed_host_runtime import (
+        parse_runtime_health, runtime_health_command, runtime_reconcile_command,
+    )
+    cached = managed_host_runtime_health_cache.get(resource_id)
+    if cached and not refresh and time.time() - cached.get("checked_at", 0) < 60:
+        return cached["payload"]
+    from app.remote import run as remote_run
+    try:
+        output = await asyncio.to_thread(remote_run, host, runtime_health_command(), 20)
+        health = parse_runtime_health(output)
+    except Exception as exc:
+        return {
+            "ok": True,
+            "health": {
+                "status": "unavailable", "current": False,
+                "error": "No s'ha pogut verificar la gestió PCC del host.",
+            },
+        }
+    result = {"ok": True, "health": health}
+    if not health.get("current"):
+        result["reconciliation"] = {
+            "mode": "pve_command",
+            "command": runtime_reconcile_command(resource.get("vmid")),
+            "changes": [
+                "Actualitzar només els wrappers i helpers propietat de PCC.",
+                "Revalidar la regla sudo limitada de PCC.",
+                "Conservar Docker, Compose, aplicacions, dades i configuració del host.",
+            ],
+        }
+    managed_host_runtime_health_cache[resource_id] = {"checked_at": time.time(), "payload": result}
+    return result
 
 
 @app.post("/api/managed-app-hosts/preflight")

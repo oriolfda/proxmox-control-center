@@ -208,3 +208,29 @@ The first implementation now includes:
 - Define the exact QEMU guest-channel response shape and assisted flow.
 - Extend the provider-neutral preparation model when additional hypervisors or
   non-Debian guest families are supported.
+
+## Managed-host runtime reconciliation
+
+A host can remain a valid Managed App Host while PCC itself evolves. PCC therefore
+tracks the management runtime separately from application policy and application
+inventory.
+
+The Containers detail is the authority for this state. PCC compares the hashes of
+its restricted wrappers/helpers on the guest with the assets shipped by the running
+PCC version. A mismatch is reported as a management-runtime update; it is not an
+application update and does not change Docker, Compose projects, application data,
+or the host's application-management policy.
+
+Runtime replacement requires host-level privilege. PCC must not make the
+`controlcenter` identity able to rewrite executables that it can later run through
+sudo, because that would turn restricted management access into root-equivalent
+access. For an existing host, PCC therefore presents an explicit PVE-side command
+that replaces only PCC-owned runtime files and revalidates the restricted sudoers
+rule. PCC then verifies the installed asset hashes through the managed SSH identity.
+
+This deliberately keeps capability, policy, and runtime health separate:
+
+- capability: what the host can technically support;
+- policy: what PCC is allowed to do with applications on that host;
+- runtime health: whether PCC's own restricted management components match the
+  currently running PCC version.

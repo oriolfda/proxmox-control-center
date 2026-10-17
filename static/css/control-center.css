@@ -32,6 +32,7 @@ header{
   border-bottom:1px solid var(--line);
 }
 .brand{font-size:20px;font-weight:750;letter-spacing:-.3px}
+.ui-build{margin-left:7px;font-size:10px;font-weight:600;letter-spacing:.1px;color:var(--muted);opacity:.75;vertical-align:middle}
 .system-status{font-size:13px;color:var(--muted)}
 .system-status b{color:var(--green)}
 .header-settings{

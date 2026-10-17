@@ -17,7 +17,6 @@ valid_app() {
 if [ "$action" = "host-ready" ]; then
   command -v docker >/dev/null
   docker compose version >/dev/null
-  test -d "$storage_root"
   test -x /usr/local/sbin/controlcenter-compose
   exit 0
 fi

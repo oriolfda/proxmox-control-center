@@ -381,6 +381,9 @@ def build_preflight(
         scope="proxmox",
     ))
 
+    existing_runtime = bool(guest.get("docker") and guest.get("compose_v2"))
+    adoption_mode = existing_runtime and not bool(guest.get("storage_ready"))
+
     if resource_type == "lxc":
         features = str(pve_config.get("features") or "")
         feature_values = _feature_map(features)
@@ -393,21 +396,27 @@ def build_preflight(
             and (not running or provider_capabilities.get("power_management"))
         )
         ready = not missing
+        if adoption_mode and missing:
+            # Existing Docker hosts are adopted, not reshaped. If Docker/Compose
+            # already run, PCC must not change LXC features merely to enrol them.
+            ready = True
         human_missing = " i ".join(missing)
         after = merged_lxc_features(features, unprivileged=unprivileged)
         checks.append(_check(
             "lxc_features", "Contenidor preparat per executar aplicacions",
             "ok" if ready else "needs_prepare",
+            "Docker/Compose ja funcionen; PCC preservarà les features LXC existents."
+            if adoption_mode and missing else
             "Les capacitats LXC necessàries ja estan disponibles."
             if ready else
             "PCC pot preparar aquestes capacitats de manera segura des del pla."
             if can_configure else
             "La identitat Proxmox actual no pot canviar aquesta opció; segueix el pas assistit i torna a comprovar.",
             scope="proxmox",
-            preparable=not ready and can_configure,
+            preparable=not ready and can_configure and not adoption_mode,
             resolution=(
                 RESOLUTION_READY if ready
-                else RESOLUTION_AUTOMATIC if can_configure
+                else RESOLUTION_AUTOMATIC if can_configure and not adoption_mode
                 else RESOLUTION_MANUAL
             ),
             technical_detail=(
@@ -521,12 +530,19 @@ def build_preflight(
         ("storage", "Directori d'apps", "storage_ready", f"Es crearà {guest.get('storage_root') or DEFAULT_STORAGE_ROOT} amb permisos restringits."),
     ):
         ready = bool(guest.get(key))
+        adopting_storage = check_id == "storage" and adoption_mode and not ready
         checks.append(_check(
             check_id, label,
-            "ok" if ready else "needs_prepare" if accessible else "deferred",
+            "warning" if adopting_storage else "ok" if ready else "needs_prepare" if accessible else "deferred",
+            "Host Docker existent: PCC preservarà l'emmagatzematge actual i no crearà cap directori gestionat."
+            if adopting_storage else
             "Disponible i validat." if ready else prepare_detail if accessible else "Pendent d'inspecció del guest.",
-            preparable=accessible and not ready,
-            technical_detail=prepare_detail,
+            preparable=accessible and not ready and not adopting_storage,
+            resolution=RESOLUTION_READY if adopting_storage else None,
+            technical_detail=(
+                "Mode adopció: l'host serveix per inventariar i actualitzar apps existents, però no per instal·lar-hi apps noves des de PCC."
+                if adopting_storage else prepare_detail
+            ),
             depends_on=["restricted_access"],
             blocked_by=[] if accessible else ["restricted_access"],
         ))
@@ -546,12 +562,18 @@ def build_preflight(
 
     free_bytes = guest.get("free_bytes")
     storage_ok = isinstance(free_bytes, int) and free_bytes >= MIN_FREE_BYTES
+    low_space_adoption = adoption_mode and isinstance(free_bytes, int) and not storage_ok
     checks.append(_check(
         "free_space", "Espai disponible",
-        "ok" if storage_ok else "blocker" if isinstance(free_bytes, int) else "deferred",
-        f"{free_bytes // 1024 ** 3} GiB lliures."
+        "warning" if low_space_adoption else "ok" if storage_ok else "blocker" if isinstance(free_bytes, int) else "deferred",
+        (f"{free_bytes // 1024 ** 3} GiB lliures · avís; no bloqueja l'adopció d'un host Docker existent."
+         if low_space_adoption else f"{free_bytes // 1024 ** 3} GiB lliures.")
         if isinstance(free_bytes, int) else "Pendent d'inspecció del guest.",
-        technical_detail=f"PCC exigeix almenys {MIN_FREE_BYTES // 1024 ** 3} GiB lliures al directori gestionat.",
+        resolution=RESOLUTION_READY if low_space_adoption else None,
+        technical_detail=(
+            "Mode adopció: PCC no instal·larà runtime ni crearà storage. L'espai es tornarà a validar quan una actualització concreta ho necessiti."
+            if low_space_adoption else f"PCC exigeix almenys {MIN_FREE_BYTES // 1024 ** 3} GiB lliures al directori gestionat."
+        ),
         depends_on=["restricted_access"],
         blocked_by=[] if accessible else ["restricted_access"],
     ))
@@ -639,6 +661,7 @@ def build_preflight(
         "resource_id": identity,
         "resource": _resource_document(resource),
         "read_only": True,
+        "mode": "adopt_existing_runtime" if adoption_mode else "prepare_host",
         "status": "ready" if ready else "blocked" if blockers else "needs_prepare",
         "ready": ready,
         "checks": checks,
@@ -656,6 +679,7 @@ def build_preflight(
 
 
 def build_preparation_plan(preflight, *, address=None, port=22, storage_root=None):
+    mode = str(preflight.get("mode") or "prepare_host")
     storage_root = str(storage_root or DEFAULT_STORAGE_ROOT).strip()
     if (
         not storage_root.startswith("/")
@@ -678,7 +702,7 @@ def build_preparation_plan(preflight, *, address=None, port=22, storage_root=Non
             for item in preflight.get("checks") or []
             if item.get("resolution") == RESOLUTION_AUTOMATIC and item.get("preparable")
         ]
-        if any(item.get("scope") == "guest" for item in actions):
+        if mode != "adopt_existing_runtime" and any(item.get("scope") == "guest" for item in actions):
             first_guest = next(
                 (index for index, item in enumerate(actions) if item.get("scope") == "guest"),
                 len(actions),
@@ -713,6 +737,7 @@ def build_preparation_plan(preflight, *, address=None, port=22, storage_root=Non
     ]
     payload = {
         "schema_version": MANAGED_APP_HOST_SCHEMA_VERSION,
+        "mode": mode,
         "resource_id": preflight.get("resource_id"),
         "address": str(address or "").strip() or None,
         "port": int(port or 22),
@@ -763,6 +788,7 @@ def managed_site_host(
         raise PreparationBlockedError("Post-preparation validation did not pass.")
     now = int(now or time.time())
     identity = resource_identity(resource)
+    adoption = preflight.get("mode") == "adopt_existing_runtime"
     return SiteHost(
         id=identity,
         provider="docker",
@@ -778,13 +804,14 @@ def managed_site_host(
             },
             "proxmox_resource": _resource_document(resource),
         },
-        storage_roots={"managed_apps": storage_root or DEFAULT_STORAGE_ROOT},
-        capabilities=("docker", "docker_compose_v2", "managed_storage", "pcc_lifecycle"),
+        storage_roots={} if adoption else {"managed_apps": storage_root or DEFAULT_STORAGE_ROOT},
+        capabilities=("docker", "docker_compose_v2", "pcc_lifecycle") if adoption else ("docker", "docker_compose_v2", "managed_storage", "pcc_lifecycle"),
         policy=HostPolicy(POLICY_MANAGED),
         credential_refs={"ssh": credential_ref},
         managed_app_host={
             "schema_version": MANAGED_APP_HOST_SCHEMA_VERSION,
             "readiness": "ready",
+            "mode": "adopt_existing_runtime" if adoption else "prepare_host",
             "validated_at": now,
             "resource": _resource_document(resource),
         },

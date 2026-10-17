@@ -9699,6 +9699,7 @@ function managedHostPreflightHtml(setup,selected){
   return `
     <div class="managed-host-preflight">
       ${managedHostPreflightProgressHtml(preflight)}
+      ${preflight.mode==="adopt_existing_runtime"?`<div class="managed-host-deferred-summary ready"><strong>Host Docker existent · mode preservació</strong><span>PCC conservarà Docker, Compose, storage i configuració actuals. Només prepararà l'accés restringit necessari per inventariar i gestionar les apps existents.</span></div>`:""}
       <div class="${managedHostGuidanceClass(nextAction)}">
         <div class="setup-kicker">Què he de fer ara?</div>
         <div class="managed-host-result-head"><h3>${esc(nextAction.title||"Revisar el preflight")}</h3>${managedHostPreflightBadge(preflight)}</div>

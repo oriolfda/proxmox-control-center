@@ -2423,6 +2423,7 @@ async def create_managed_host_preparation_session(request: Request):
     from app.managed_host_sessions import save_session as save_managed_host_session
     save_managed_host_session(_public_managed_host_session(session))
     storage_root = plan.get("storage_root")
+    adopt_existing_runtime = plan.get("mode") == "adopt_existing_runtime"
     guest_preparation_attempted = False
     guest_preparation_completed = False
     applied_pve = []
@@ -2492,7 +2493,7 @@ async def create_managed_host_preparation_session(request: Request):
                 raise last_error or RuntimeError("El guest no ha tornat a estar disponible.")
         if bootstrap_valid:
             guest_preparation_attempted = True
-            await asyncio.to_thread(
+            preparation_args = (
                 apply_preparation_with_private_key,
                 access,
                 bootstrap["private_key"],
@@ -2500,6 +2501,10 @@ async def create_managed_host_preparation_session(request: Request):
                 public_key,
                 storage_root,
             )
+            if adopt_existing_runtime:
+                await asyncio.to_thread(*preparation_args, adopt_existing_runtime=True)
+            else:
+                await asyncio.to_thread(*preparation_args)
             guest_preparation_completed = True
             _set_phase = __import__(
                 "app.managed_host_prepare",
@@ -2533,12 +2538,11 @@ async def create_managed_host_preparation_session(request: Request):
             await on_change(session)
         else:
             guest_preparation_attempted = True
-            await asyncio.to_thread(
-                apply_preparation,
-                access,
-                public_key,
-                storage_root,
-            )
+            preparation_args = (apply_preparation, access, public_key, storage_root)
+            if adopt_existing_runtime:
+                await asyncio.to_thread(*preparation_args, adopt_existing_runtime=True)
+            else:
+                await asyncio.to_thread(*preparation_args)
             guest_preparation_completed = True
         return True
 

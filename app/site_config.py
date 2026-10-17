@@ -177,6 +177,7 @@ class SiteHost:
             managed.get("schema_version") == 1
             and managed.get("readiness") == "ready"
             and bool(managed.get("validated_at"))
+            and "managed_storage" in self.capabilities
         )
 
     def to_dict(self):

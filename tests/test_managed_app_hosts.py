@@ -418,6 +418,12 @@ class ManagedAppHostModelTests(unittest.TestCase):
         self.assertNotIn("curl | sh", script)
         self.assertNotIn("usermod -aG docker", script)
         self.assertIn("/etc/sudoers.d/proxmox-control-center", script)
+        adoption = preparation_script(
+            "ssh-ed25519 AAAA test", "/srv/pcc/apps", adopt_existing_runtime=True
+        )
+        self.assertIn("adopt_existing_runtime=yes", adoption)
+        self.assertIn('if [ "$adopt_existing_runtime" = no ]; then', adoption)
+        self.assertNotIn("usermod -aG docker", adoption)
         wrapper = (
             Path(__file__).resolve().parents[1]
             / "app/assets/controlcenter-install"
@@ -585,3 +591,53 @@ class ManagedAppHostModelTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class ManagedAppHostAdoptionTests(unittest.TestCase):
+    def test_existing_docker_host_with_low_space_is_adoptable_without_storage_changes(self):
+        item = resource(213)
+        preflight = build_preflight(
+            item,
+            site(),
+            guest=ready_guest(
+                restricted_access=False,
+                lifecycle_wrapper=False,
+                permissions_ready=False,
+                storage_ready=False,
+                free_bytes=6 * 1024 ** 3,
+            ),
+            pve_config={"features": "nesting=1"},
+        )
+        self.assertEqual(preflight["mode"], "adopt_existing_runtime")
+        free = next(c for c in preflight["checks"] if c["id"] == "free_space")
+        storage = next(c for c in preflight["checks"] if c["id"] == "storage")
+        self.assertEqual(free["status"], "warning")
+        self.assertEqual(free["resolution"], "ready")
+        self.assertEqual(storage["status"], "warning")
+        self.assertEqual(storage["resolution"], "ready")
+        self.assertEqual(preflight["summary"]["blocker"], 0)
+
+        plan = build_preparation_plan(preflight, address="192.0.2.13")
+        self.assertEqual(plan["mode"], "adopt_existing_runtime")
+        ids = [action["id"] for action in plan["actions"]]
+        self.assertNotIn("runtime_dependencies", ids)
+        self.assertNotIn("docker", ids)
+        self.assertNotIn("compose", ids)
+        self.assertNotIn("storage", ids)
+
+    def test_adopted_host_is_managed_for_existing_apps_but_not_install_placement(self):
+        item = resource(214, resource_type="qemu")
+        preflight = build_preflight(
+            item,
+            site(),
+            guest=ready_guest(storage_ready=False, free_bytes=6 * 1024 ** 3),
+        )
+        self.assertTrue(preflight["ready"])
+        host = managed_site_host(
+            item,
+            preflight,
+            address="192.0.2.14",
+            credential_ref="credential:ssh/test",
+        )
+        self.assertEqual(host.policy.mode, POLICY_MANAGED)
+        self.assertNotIn("managed_storage", host.capabilities)
+        self.assertFalse(host.install_placement_allowed)

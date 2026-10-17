@@ -67,21 +67,25 @@ PCC_BOOTSTRAP
 """
 
 
-def preparation_script(public_key, storage_root):
+def preparation_script(public_key, storage_root, *, adopt_existing_runtime=False):
     quoted_key = shlex.quote(str(public_key).strip())
     quoted_root = shlex.quote(str(storage_root).rstrip("/"))
     install_asset = _encoded_asset("controlcenter-install")
     compose_asset = _encoded_asset("controlcenter-compose")
     compose_file_asset = _encoded_asset("controlcenter-compose-file")
     rsa_asset = _encoded_asset("controlcenter-rsa-jwk")
+    adopt = "yes" if adopt_existing_runtime else "no"
     return f"""set -eu
 if [ "$(id -u)" -ne 0 ]; then exec sudo -n sh -s; fi
 . /etc/os-release
 case "${{ID:-}}" in debian|ubuntu) ;; *) echo 'Unsupported guest OS' >&2; exit 3 ;; esac
 export DEBIAN_FRONTEND=noninteractive
-apt-get update
-apt-get install -y --no-install-recommends ca-certificates curl gpg python3-yaml python3-cryptography sudo
-if ! docker compose version >/dev/null 2>&1; then
+adopt_existing_runtime={adopt}
+if [ "$adopt_existing_runtime" = no ]; then
+  apt-get update
+  apt-get install -y --no-install-recommends ca-certificates curl gpg python3-yaml python3-cryptography sudo
+fi
+if [ "$adopt_existing_runtime" = no ] && ! docker compose version >/dev/null 2>&1; then
   install -d -m 0755 /etc/apt/keyrings
   curl --fail --silent --show-error --location "https://download.docker.com/linux/${{ID}}/gpg" -o /etc/apt/keyrings/docker.asc
   fingerprint=$(gpg --show-keys --with-colons /etc/apt/keyrings/docker.asc | awk -F: '$1=="fpr" {{print $10; exit}}')
@@ -94,7 +98,13 @@ if ! docker compose version >/dev/null 2>&1; then
   apt-get update
   apt-get install -y --no-install-recommends docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 fi
-systemctl enable --now docker
+if [ "$adopt_existing_runtime" = no ]; then
+  systemctl enable --now docker
+else
+  command -v docker >/dev/null
+  docker compose version >/dev/null
+  command -v sudo >/dev/null
+fi
 getent group controlcenter >/dev/null || groupadd --system controlcenter
 id controlcenter >/dev/null 2>&1 || useradd --system --create-home --shell /bin/sh --gid controlcenter controlcenter
 install -d -o controlcenter -g controlcenter -m 0700 /home/controlcenter/.ssh
@@ -142,7 +152,7 @@ rmdir {quoted_root} 2>/dev/null || true
 """
 
 
-def apply_preparation(access, public_key, storage_root):
+def apply_preparation(access, public_key, storage_root, *, adopt_existing_runtime=False):
     return run_with_password(
         access.get("address"),
         access.get("user"),
@@ -151,7 +161,7 @@ def apply_preparation(access, public_key, storage_root):
         expected_fingerprint=access.get("host_key_fingerprint"),
         port=access.get("port") or 22,
         timeout=900,
-        input_text=preparation_script(public_key, storage_root),
+        input_text=preparation_script(public_key, storage_root, adopt_existing_runtime=adopt_existing_runtime),
     )
 
 
@@ -161,13 +171,15 @@ def apply_preparation_with_private_key(
     known_hosts,
     public_key,
     storage_root,
+    *,
+    adopt_existing_runtime=False,
 ):
     return _run_private_script(
         access,
         "pcc-bootstrap",
         bootstrap_private_key,
         known_hosts,
-        preparation_script(public_key, storage_root),
+        preparation_script(public_key, storage_root, adopt_existing_runtime=adopt_existing_runtime),
         timeout=900,
     )
 

@@ -9635,6 +9635,7 @@ function managedHostCanChangeSelection(setup=managedHostSetup){
 }
 
 function managedHostSelectedSummaryHtml(setup,selected){
+  if(!selected)return "";
   const system=(setup.preflight?.checks||[]).find(item=>item.id==="guest_system")?.detail;
   const resource=selected.resource||{};
   const resourceLabel=resource.type==="lxc"?`CT${Number(resource.vmid)||""}`:`VM${Number(resource.vmid)||""}`;

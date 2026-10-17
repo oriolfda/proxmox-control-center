@@ -1,3 +1,4 @@
+import secrets
 import time
 from dataclasses import dataclass
 from urllib.parse import quote
@@ -139,31 +140,80 @@ async def bootstrap_proxmox_identity(
 
             user_path = quote(PCC_USER, safe="")
             role_path = f"/access/roles/{quote(PCC_ROLE, safe='')}"
-            token_path = (
-                f"/access/users/{user_path}/token/"
-                f"{quote(PCC_TOKEN_ID, safe='')}"
-            )
             created_role = False
             created_user = False
             created_token = False
             acl_created = False
+            token_id = PCC_TOKEN_ID
+            token_path = None
             try:
-                await mutate("POST", "/access/roles", {
-                    "roleid": PCC_ROLE,
-                    "privs": " ".join(PCC_PRIVILEGES),
-                }, operation="create_role")
-                created_role = True
+                # The role and service user are intentionally shared resources. A fresh
+                # PCC instance must never delete/recreate resources that may be in use
+                # by another PCC instance. Reuse compatible resources instead.
+                stage = "inspect_role"
+                role_response = await client.get(
+                    f"{url}/api2/json{role_path}", headers=headers, cookies=cookies
+                )
+                if role_response.status_code == 404:
+                    await mutate("POST", "/access/roles", {
+                        "roleid": PCC_ROLE,
+                        "privs": " ".join(PCC_PRIVILEGES),
+                    }, operation="create_role")
+                    created_role = True
+                else:
+                    role_response.raise_for_status()
+                    role_data = (role_response.json() or {}).get("data") or {}
+                    existing_privs = set(str(role_data.get("privs") or "").split())
+                    required_privs = set(PCC_PRIVILEGES)
+                    if not required_privs.issubset(existing_privs):
+                        # Never delete/recreate a shared role. Extending it with the
+                        # permissions required by this PCC version is monotonic and
+                        # preserves existing PCC installations using the same role.
+                        merged_privs = sorted(existing_privs | required_privs)
+                        await mutate(
+                            "PUT", role_path,
+                            {"privs": " ".join(merged_privs)},
+                            operation="extend_role",
+                        )
 
-                await mutate("POST", "/access/users", {
-                    "userid": PCC_USER,
-                    "enable": 1,
-                    "comment": "Proxmox Control Center service identity",
-                }, operation="create_user")
-                created_user = True
+                stage = "inspect_user"
+                user_response = await client.get(
+                    f"{url}/api2/json/access/users/{user_path}",
+                    headers=headers, cookies=cookies,
+                )
+                if user_response.status_code == 404:
+                    await mutate("POST", "/access/users", {
+                        "userid": PCC_USER,
+                        "enable": 1,
+                        "comment": "Proxmox Control Center service identity",
+                    }, operation="create_user")
+                    created_user = True
+                else:
+                    user_response.raise_for_status()
+
+                # Token secrets cannot be recovered. If the canonical token already
+                # exists, create a new per-installation token instead of replacing it.
+                stage = "inspect_token"
+                canonical_token_path = (
+                    f"/access/users/{user_path}/token/"
+                    f"{quote(PCC_TOKEN_ID, safe='')}"
+                )
+                token_response = await client.get(
+                    f"{url}/api2/json{canonical_token_path}",
+                    headers=headers, cookies=cookies,
+                )
+                if token_response.status_code == 404:
+                    token_id = PCC_TOKEN_ID
+                else:
+                    token_response.raise_for_status()
+                    token_id = f"{PCC_TOKEN_ID}-{secrets.token_hex(3)}"
+                token_path = (
+                    f"/access/users/{user_path}/token/"
+                    f"{quote(token_id, safe='')}"
+                )
 
                 token_data = await mutate(
-                    "POST",
-                    token_path,
+                    "POST", token_path,
                     {
                         "privsep": 1,
                         "comment": "Proxmox Control Center API token",
@@ -181,7 +231,7 @@ async def bootstrap_proxmox_identity(
                 await mutate("PUT", "/access/acl", {
                     "path": "/",
                     "users": PCC_USER,
-                    "tokens": f"{PCC_USER}!{PCC_TOKEN_ID}",
+                    "tokens": f"{PCC_USER}!{token_id}",
                     "roles": PCC_ROLE,
                     "propagate": 1,
                 }, operation="assign_acl")
@@ -189,7 +239,7 @@ async def bootstrap_proxmox_identity(
 
                 token_headers = {
                     "Authorization":
-                    f"PVEAPIToken={PCC_USER}!{PCC_TOKEN_ID}={token_secret}"
+                    f"PVEAPIToken={PCC_USER}!{token_id}={token_secret}"
                 }
                 stage = "validate_token"
                 check = await client.get(
@@ -201,7 +251,7 @@ async def bootstrap_proxmox_identity(
                 return BootstrapResult(
                     url=url,
                     user=PCC_USER,
-                    token_id=PCC_TOKEN_ID,
+                    token_id=token_id,
                     token_secret=token_secret,
                     verify_tls=bool(verify_tls),
                     validated_at=int(time.time()),
@@ -211,12 +261,11 @@ async def bootstrap_proxmox_identity(
                 if acl_created:
                     cleanup.append(("PUT", "/access/acl", {
                         "path": "/",
-                        "users": PCC_USER,
-                        "tokens": f"{PCC_USER}!{PCC_TOKEN_ID}",
+                        "tokens": f"{PCC_USER}!{token_id}",
                         "roles": PCC_ROLE,
                         "delete": 1,
                     }))
-                if created_token:
+                if created_token and token_path:
                     cleanup.append(("DELETE", token_path, None))
                 if created_user:
                     cleanup.append(("DELETE", f"/access/users/{user_path}", None))

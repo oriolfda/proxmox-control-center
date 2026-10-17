@@ -7668,3 +7668,23 @@ body.discover-lightbox-open{
 .managed-host-batch-status span{border:1px solid var(--line);border-radius:999px;padding:5px 9px;color:var(--muted);font-size:10px}
 .managed-host-batch-status span.active{border-color:var(--amber);color:#fde68a;background:color-mix(in srgb,var(--amber) 7%,#101b2d)}
 .managed-host-batch-status span.done{border-color:#28543e;color:#86efac;background:#10251d}
+
+/* Fresh setup must remain usable at browser zoom 100%. Keep the setup inside
+   the application viewport and compact vertical rhythm on shorter displays. */
+.overview-guidance.prominent.system-setup-view{
+  max-height:calc(100vh - 104px);
+  overflow:auto;
+  scrollbar-gutter:stable;
+}
+@media (max-height:900px){
+  .overview-guidance.prominent.system-setup-view{padding:12px 16px}
+  .overview-guidance.prominent .overview-journey-list{margin-top:9px;gap:4px}
+  .overview-guidance.prominent .overview-journey-item{padding-top:5px}
+  .overview-guidance.prominent .overview-proxmox-setup{margin-top:10px}
+  .overview-guidance.prominent .setup-method{padding-top:10px}
+  .overview-guidance.prominent .setup-method p{margin-bottom:8px}
+  .overview-guidance.prominent .setup-form{margin-top:10px;gap:8px 12px}
+  .overview-guidance.prominent .setup-form input{height:34px}
+  .overview-guidance.prominent .setup-check{padding:7px 10px}
+  .overview-guidance.prominent .setup-actions{margin-top:10px}
+}

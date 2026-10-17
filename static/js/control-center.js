@@ -9057,6 +9057,7 @@ async function openSystemSetup(featureId=null){
 }
 
 function bindSystemSetupLinks(){
+  bindSetupDefaultEditing(document);
   document.querySelectorAll("[data-open-system-setup]").forEach(button=>{
     button.onclick=()=>openSystemSetup(button.dataset.openSystemSetup||null);
   });
@@ -9099,7 +9100,9 @@ function validationErrorText(code,fallback){
     incomplete:
       "Omple la URL i les credencials temporals d'administració.",
     identity_exists:
-      "La identitat dedicada de PCC ja existeix. Usa la configuració manual amb el token existent o elimina-la intencionadament a Proxmox.",
+      "La identitat dedicada de PCC ja existeix i no s'ha pogut reutilitzar de manera segura.",
+    role_incompatible:
+      "El rol PCCOperator existent no conté tots els permisos requerits per aquesta versió de PCC.",
     token_secret_missing:
       "Proxmox ha creat el token però no n'ha retornat el secret d'un sol ús.",
     bootstrap_failed:
@@ -9336,7 +9339,7 @@ function proxmoxSetupPanelHtml(){
           El secret del token només es mostra una vegada: copia'l abans de tancar la sortida.
         </p>
         <pre class="setup-commands">pveum user add controlcenter@pve --comment "Proxmox Control Center"
-pveum role add PCCOperator -privs "Datastore.Audit Sys.Audit VM.Audit VM.PowerMgmt"
+pveum role add PCCOperator -privs "Datastore.Audit Sys.Audit VM.Audit VM.Config.Options VM.PowerMgmt"
 pveum user token add controlcenter@pve pcc-token --privsep 1
 pveum aclmod / -user controlcenter@pve -role PCCOperator
 pveum aclmod / -token 'controlcenter@pve!pcc-token' -role PCCOperator</pre>
@@ -9346,9 +9349,9 @@ pveum aclmod / -token 'controlcenter@pve!pcc-token' -role PCCOperator</pre>
           <strong>Token ID:</strong> <code>pcc-token</code>.
         </p>
         <div class="setup-form">
-          <label>Proxmox URL<input id="setupProxmoxUrl" type="url" autocomplete="url" placeholder="https://proxmox.example:8006"></label>
-          <label>User / realm<input id="setupProxmoxUser" autocomplete="username" placeholder="controlcenter@pve"></label>
-          <label>Token ID<input id="setupTokenId" autocomplete="off" placeholder="pcc-token o user@realm!token"></label>
+          <label>Proxmox URL<input id="setupProxmoxUrl" type="url" autocomplete="url" value="https://proxmox.example:8006" data-default-select="proxmox.example"></label>
+          <label>User / realm<input id="setupProxmoxUser" autocomplete="username" value="controlcenter@pve"></label>
+          <label>Token ID<input id="setupTokenId" autocomplete="off" value="pcc-token"></label>
           <label>Token secret<input id="setupTokenSecret" type="password" autocomplete="new-password" placeholder="Només es mostra una vegada"></label>
           <label class="setup-check"><input id="setupVerifyTls" type="checkbox" checked><span>Verificar certificat TLS<small>Recomanat. Desactiva-ho només si aquest Proxmox usa un certificat self-signed que reconeixes i en el qual confies.</small></span></label>
         </div>
@@ -9364,8 +9367,8 @@ pveum aclmod / -token 'controlcenter@pve!pcc-token' -role PCCOperator</pre>
           La contrasenya no s'escriu a disc, configuració, credencials ni logs i es descarta tot seguit.
         </p>
         <div class="setup-form">
-          <label>Proxmox URL<input id="setupAutomaticUrl" type="url" autocomplete="url" placeholder="https://proxmox.example:8006"></label>
-          <label>Administrador / realm<input id="setupAdminUser" autocomplete="username" placeholder="root@pam"></label>
+          <label>Proxmox URL<input id="setupAutomaticUrl" type="url" autocomplete="url" value="https://proxmox.example:8006" data-default-select="proxmox.example"></label>
+          <label>Administrador / realm<input id="setupAdminUser" autocomplete="username" value="root@pam"></label>
           <label class="setup-wide">Contrasenya temporal d'administració<input id="setupAdminPassword" type="password" autocomplete="current-password"></label>
           <label class="setup-check"><input id="setupAutomaticVerifyTls" type="checkbox" checked><span>Verificar certificat TLS<small>Recomanat. Desactiva-ho només per un certificat self-signed que reconeixes i en el qual confies.</small></span></label>
         </div>
@@ -9374,6 +9377,26 @@ pveum aclmod / -token 'controlcenter@pve!pcc-token' -role PCCOperator</pre>
         </div>
       </div>`}
     <div id="setupFeedback" class="setup-feedback">Cap secret d'administració es conservarà.</div>`;
+}
+
+function bindSetupDefaultEditing(root=document){
+  root.querySelectorAll("[data-default-select]").forEach(input=>{
+    if(input.dataset.defaultEditingBound)return;
+    input.dataset.defaultEditingBound="1";
+    const selectSuggestedPart=()=>{
+      const part=input.dataset.defaultSelect||"";
+      const start=input.value.indexOf(part);
+      if(start>=0 && input.value.includes(part)){
+        requestAnimationFrame(()=>input.setSelectionRange(start,start+part.length));
+      }
+    };
+    input.addEventListener("focus",()=>{
+      if(input.value==="https://proxmox.example:8006")selectSuggestedPart();
+    });
+    input.addEventListener("keydown",event=>{
+      if((event.key==="ArrowRight" || event.key==="Tab") && input.value==="https://proxmox.example:8006")selectSuggestedPart();
+    });
+  });
 }
 
 function systemSetupHtml(journey,{embedded=false,focus=null}={}){

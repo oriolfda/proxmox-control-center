@@ -14,6 +14,7 @@ let onboardingMode="automatic";
 let onboardingJourneyCache=null;
 let systemSetupFocus=null;
 let featureStateCache=null;
+let attentionAlertsCache={count:0,alerts:[]};
 let overviewCache=null;
 let overviewCustomize=false;
 let overviewDrag=null;
@@ -259,10 +260,10 @@ async function loadContainerRuntimeHealth(resource){
       target.querySelector("[data-pcc-runtime-update]")?.addEventListener("click",()=>openPccRuntimeDialog(resource,data));
       return;
     }
-    target.innerHTML='<div class="pcc-runtime-summary warning"><span><strong>No s’ha pogut verificar la gestió PCC</strong><small>Revisa la connectivitat del Managed App Host.</small></span></div>';
+    target.innerHTML=`<div class="pcc-runtime-summary warning"><span><strong>No s’ha pogut verificar la gestió PCC</strong><small>${esc(health.detail||health.error||"Revisa la connectivitat del Managed App Host.")}</small></span></div>`;
   }catch(error){
     if(token!==containerRuntimeHealthToken)return;
-    target.innerHTML='<div class="pcc-runtime-summary warning"><span><strong>Gestió PCC no disponible</strong><small>No s’ha pogut comprovar el runtime del host.</small></span></div>';
+    target.innerHTML=`<div class="pcc-runtime-summary warning"><span><strong>Gestió PCC no disponible</strong><small>${esc(error?.message||"No s’ha pogut comprovar el runtime del host.")}</small></span></div>`;
   }
 }
 
@@ -9020,6 +9021,16 @@ function oppositeOverviewSide(side){
   return {top:"bottom",bottom:"top",left:"right",right:"left"}[side];
 }
 
+async function loadAttentionAlerts(){
+  try{ const response=await fetch("/api/system/attention",{cache:"no-store"}); if(!response.ok)throw new Error("Attention API"); attentionAlertsCache=await response.json(); }
+  catch(_error){ attentionAlertsCache={count:0,alerts:[]}; }
+  updateSystemSetupIndicator(onboardingJourneyCache,attentionAlertsCache); return attentionAlertsCache;
+}
+function settingsAttentionHtml(attention){
+  const alerts=attention?.alerts||[]; if(!alerts.length)return "";
+  return `<section class="settings-attention"><div class="settings-attention-head"><div><div class="detail-label">ATENCIÓ</div><h3>${alerts.length} ${alerts.length===1?"incidència requereix":"incidències requereixen"} atenció</h3></div></div>${alerts.map(alert=>`<div class="settings-attention-row"><span><strong>${esc(alert.host||"Host")}</strong><small>${esc(alert.title||"")}</small><small>${esc(alert.detail||"")}</small></span><button type="button" class="mini-btn attention" data-attention-resource="${esc(alert.resource_id||"")}">Veure Container</button></div>`).join("")}</section>`;
+}
+
 async function renderSettings(){
   const features=(await loadFeatureState()).features||{};
   setHead("Configuració","Sistema, Features, integrations i Overview.");
@@ -9030,6 +9041,7 @@ async function renderSettings(){
   const overview=overviewCache || await fetch("/api/overview",{cache:"no-store"})
     .then(response=>response.json());
   const journey=await loadSystemSetupJourney();
+  const attention=await loadAttentionAlerts();
 
   document.getElementById("content").innerHTML=`
     <section class="settings-shell">
@@ -9044,7 +9056,7 @@ async function renderSettings(){
       </aside>
       <div class="settings-panel">
         ${overviewSettingsTab==="system"
-          ? systemSetupHtml(journey,{embedded:false,focus:systemSetupFocus})
+          ? `${settingsAttentionHtml(attention)}${systemSetupHtml(journey,{embedded:false,focus:systemSetupFocus})}`
           : overviewSettingsTab==="integrations"
           ? settingsIntegrationsHtml(providers)
           : overviewSettingsTab==="overview"
@@ -9062,6 +9074,7 @@ async function renderSettings(){
   });
   bindSystemSetupInteractions(()=>renderSettings());
   bindSystemSetupLinks();
+  document.querySelectorAll("[data-attention-resource]").forEach(button=>{ button.onclick=async()=>{ selectedResource=button.dataset.attentionResource; currentPage="containers"; document.querySelectorAll("nav button").forEach(item=>item.classList.toggle("active",item.dataset.page==="containers")); await render(); }; });
   document.querySelectorAll("[data-feature-toggle]").forEach(button=>{
     button.onclick=async ()=>{
       const featureId=button.dataset.featureToggle;
@@ -9216,14 +9229,14 @@ async function loadSystemSetupJourney(){
   return onboardingJourneyCache;
 }
 
-function updateSystemSetupIndicator(journey){
+function updateSystemSetupIndicator(journey,attention=attentionAlertsCache){
   const button=document.getElementById("settingsButton");
   if(!button)return;
-  const count=Number(journey?.pending_optional_count||0);
+  const count=Number(journey?.pending_optional_count||0)+Number(attention?.count||0);
   button.classList.toggle("has-setup-pending",count>0);
   button.dataset.pendingSetup=count>0?String(count):"";
   button.title=count>0
-    ? `Configuració del sistema · ${count} opcionals pendents`
+    ? `Configuració del sistema · ${count} punts requereixen atenció`
     : "Configuració del sistema";
 }
 

@@ -2274,9 +2274,7 @@ async def managed_app_host_runtime_health(resource_id: str, refresh: bool = Fals
     host = _managed_host_existing_guest(resource)
     if not host:
         return {"ok": False, "error": "El recurs encara no és un Managed App Host."}
-    from app.managed_host_runtime import (
-        parse_runtime_health, runtime_health_command, runtime_reconcile_command,
-    )
+    from app.managed_host_runtime import parse_runtime_health, runtime_health_command, runtime_reconcile_command
     cached = managed_host_runtime_health_cache.get(resource_id)
     if cached and not refresh and time.time() - cached.get("checked_at", 0) < 60:
         return cached["payload"]
@@ -2285,26 +2283,37 @@ async def managed_app_host_runtime_health(resource_id: str, refresh: bool = Fals
         output = await asyncio.to_thread(remote_run, host, runtime_health_command(), 20)
         health = parse_runtime_health(output)
     except Exception as exc:
-        return {
-            "ok": True,
-            "health": {
-                "status": "unavailable", "current": False,
-                "error": "No s'ha pogut verificar la gestió PCC del host.",
-            },
-        }
+        detail = str(exc or "").strip().replace("\n", " ")[:320]
+        health = {"status": "unavailable", "current": False, "error": "No s'ha pogut verificar la gestió PCC del host.", "detail": detail or "La connexió SSH de gestió no ha retornat cap detall."}
+        result = {"ok": True, "health": health}
+        managed_host_runtime_health_cache[resource_id] = {"checked_at": time.time(), "payload": result}
+        return result
     result = {"ok": True, "health": health}
     if not health.get("current"):
-        result["reconciliation"] = {
-            "mode": "pve_command",
-            "command": runtime_reconcile_command(resource.get("vmid")),
-            "changes": [
-                "Actualitzar només els wrappers i helpers propietat de PCC.",
-                "Revalidar la regla sudo limitada de PCC.",
-                "Conservar Docker, Compose, aplicacions, dades i configuració del host.",
-            ],
-        }
+        result["reconciliation"] = {"mode": "pve_command", "command": runtime_reconcile_command(resource.get("vmid")), "changes": ["Actualitzar només els wrappers i helpers propietat de PCC.", "Revalidar la regla sudo limitada de PCC.", "Conservar Docker, Compose, aplicacions, dades i configuració del host."]}
     managed_host_runtime_health_cache[resource_id] = {"checked_at": time.time(), "payload": result}
     return result
+
+@app.get("/api/system/attention")
+async def system_attention():
+    alerts = []
+    resources = []
+    for resource in state.get("resources") or []:
+        try: identity = managed_host_resource_identity(resource)
+        except (TypeError, ValueError): continue
+        if _managed_host_existing_guest(resource): resources.append((identity, resource))
+    async def inspect(identity, resource):
+        payload = await managed_app_host_runtime_health(identity, refresh=False)
+        health = payload.get("health") or {}; status = health.get("status")
+        if status == "current": return None
+        if status == "update_available":
+            return {"id": f"managed-runtime:{identity}", "severity": "warning", "kind": "managed_host_runtime_update", "resource_id": identity, "vmid": resource.get("vmid"), "host": resource.get("name") or identity, "title": "Actualització de gestió PCC disponible", "detail": f"CT{resource.get('vmid')} necessita reconciliar els components de gestió PCC.", "action": "container"}
+        if status == "unavailable":
+            return {"id": f"managed-runtime:{identity}", "severity": "warning", "kind": "managed_host_runtime_unavailable", "resource_id": identity, "vmid": resource.get("vmid"), "host": resource.get("name") or identity, "title": "Gestió PCC no disponible", "detail": health.get("detail") or health.get("error") or "No s'ha pogut verificar el runtime del host.", "action": "container"}
+        return None
+    inspected = await asyncio.gather(*(inspect(identity, resource) for identity, resource in resources))
+    alerts.extend(item for item in inspected if item)
+    return {"ok": True, "count": len(alerts), "alerts": alerts}
 
 
 @app.post("/api/managed-app-hosts/preflight")

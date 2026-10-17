@@ -70,7 +70,13 @@ function resourceDiskUsage(resource){
   if(!total)return null;
   const pct=Math.max(0,Math.min((used/total)*100,100));
   const free=Math.max(0,total-used);
-  const level=pct>=90?"critical":pct>=80?"warning":"ok";
+  const gib=1024*1024*1024;
+  // Capacity-aware thresholds: absolute free space matters more than a raw
+  // percentage, while very full filesystems still become urgent when their
+  // remaining headroom is genuinely small.
+  const critical=free<=5*gib || (pct>=95 && free<=20*gib);
+  const warning=!critical && (free<=10*gib || (pct>=90 && free<=50*gib));
+  const level=critical?"critical":warning?"warning":"ok";
   return {used,total,free,pct,level};
 }
 

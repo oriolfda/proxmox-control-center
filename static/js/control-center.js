@@ -4965,6 +4965,7 @@ async function openDiscoverInstall(event){
     }
 
     window.discoverInstallPlan=payload.plan;
+    window.discoverInstallTargetVmid=payload.plan?.recommended_target?.vmid ?? null;
     showDiscoverInstallDialog(app,{
       plan:payload.plan
     });
@@ -5065,9 +5066,13 @@ function showDiscoverInstallDialog(app,state={}){
         `:""}
       `;
     }else{
+      const selectedTarget=!reinstall && window.discoverInstallTargetVmid!=null
+        ? candidates.find(item=>Number(item.vmid)===Number(window.discoverInstallTargetVmid) && item.compatibility?.compatible)
+        : null;
       const effectiveTarget=reinstall && preservedTarget
         ? preservedTarget
-        : target;
+        : (selectedTarget||target);
+      const compatibleTargets=candidates.filter(item=>item.compatibility?.compatible);
 
       content=`
         <div class="discover-install-state">
@@ -5086,8 +5091,23 @@ function showDiscoverInstallDialog(app,state={}){
                 ? "Destí de les dades conservades"
                 : "Destí recomanat"}</span>
               <strong>CT${effectiveTarget.vmid} · ${esc(effectiveTarget.name||"")}</strong>
+              ${!reinstall && compatibleTargets.length>1 ? `
+                <button class="action-btn discover-change-target" type="button"
+                        onclick="toggleDiscoverInstallTargets()">Canviar destí</button>
+              `:""}
             </div>
           </div>
+          ${!reinstall && compatibleTargets.length>1 ? `
+            <div id="discoverInstallTargets" class="discover-install-target-options" hidden>
+              ${compatibleTargets.map(item=>`
+                <button type="button" class="discover-install-target-option ${Number(item.vmid)===Number(effectiveTarget.vmid)?"selected":""}"
+                        onclick="selectDiscoverInstallTarget(${Number(item.vmid)})">
+                  <span><strong>CT${item.vmid} · ${esc(item.name||"")}</strong>${Number(item.vmid)===Number(target?.vmid)?'<em>Recomanat</em>':''}</span>
+                  <small>${esc((item.reasons||[]).join(" · ")||"Host compatible")}</small>
+                </button>
+              `).join("")}
+            </div>
+          `:""}
         `:""}
 
         ${reinstall ? discoverInstallReinstallPolicyHtml() : ""}
@@ -5606,6 +5626,20 @@ function discoverInstallReinstallPolicyHtml(){
   `;
 }
 
+function toggleDiscoverInstallTargets(){
+  const box=document.getElementById("discoverInstallTargets");
+  if(box)box.hidden=!box.hidden;
+}
+
+function selectDiscoverInstallTarget(vmid){
+  window.discoverInstallTargetVmid=Number(vmid);
+  const data=window.discoverCatalogData;
+  const app=data?.apps?.find(x=>x.id===selectedDiscoverApp);
+  if(app && window.discoverInstallPlan){
+    showDiscoverInstallDialog(app,{plan:window.discoverInstallPlan});
+  }
+}
+
 function showDiscoverInstallConfiguration(){
   const data=window.discoverCatalogData;
   const app=data?.apps?.find(x=>x.id===selectedDiscoverApp);
@@ -5824,7 +5858,8 @@ async function collectDiscoverInstallConfiguration(){
         headers:{"Content-Type":"application/json"},
         body:JSON.stringify({
           overrides:values,
-          secret_policy:window.discoverInstallSecretPolicy||"reuse"
+          secret_policy:window.discoverInstallSecretPolicy||"reuse",
+          target_vmid:window.discoverInstallTargetVmid
         })
       }
     );
@@ -6059,7 +6094,8 @@ async function startDiscoverInstall(){
         headers:{"Content-Type":"application/json"},
         body:JSON.stringify({
           overrides:values,
-          secret_policy:window.discoverInstallSecretPolicy||"reuse"
+          secret_policy:window.discoverInstallSecretPolicy||"reuse",
+          target_vmid:window.discoverInstallTargetVmid
         })
       }
     );

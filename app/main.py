@@ -3357,7 +3357,7 @@ async def _render_install_bundle(bundle, values):
         return response.json()
 
 
-async def _catalog_install_context(train: str, catalog_name: str):
+async def _catalog_install_context(train: str, catalog_name: str, preferred_vmid=None):
     if not DOCKER_HOSTS:
         raise ValueError("No hi ha cap host Docker configurat")
 
@@ -3384,6 +3384,7 @@ async def _catalog_install_context(train: str, catalog_name: str):
         app_entry,
         DOCKER_HOSTS,
         requirements=requirements,
+        preferred_vmid=preferred_vmid,
     )
 
     return app_entry, artifacts, requirements, plan
@@ -3414,8 +3415,9 @@ async def catalog_install_prepare(
                 "error": "overrides ha de ser un objecte",
             }
 
+        target_vmid = body.get("target_vmid")
         app_entry, artifacts, requirements, plan = (
-            await _catalog_install_context(train, catalog_name)
+            await _catalog_install_context(train, catalog_name, preferred_vmid=target_vmid)
         )
 
         target = plan.get("recommended_target")
@@ -3655,8 +3657,9 @@ async def create_install_session(
                 "error": "overrides ha de ser un objecte",
             }
 
+        target_vmid = body.get("target_vmid")
         app_entry, artifacts, requirements, plan = (
-            await _catalog_install_context(train, catalog_name)
+            await _catalog_install_context(train, catalog_name, preferred_vmid=target_vmid)
         )
 
         target = plan.get("recommended_target")
@@ -4242,6 +4245,7 @@ async def catalog_install_resolve(
         artifacts = await load_install_artifacts(app_entry)
         requirements = extract_requirements(artifacts)
 
+        target_vmid = body.get("target_vmid")
         default_host = next((
             host for host in site_config_store.SITE_CONFIG.hosts
             if host.id == site_config_store.SITE_CONFIG.default_install_host_id
@@ -4250,7 +4254,7 @@ async def catalog_install_resolve(
             app_entry,
             DOCKER_HOSTS,
             requirements=requirements,
-            preferred_vmid=default_host.vmid if default_host else None,
+            preferred_vmid=target_vmid if target_vmid is not None else (default_host.vmid if default_host else None),
         )
 
         target = plan.get("recommended_target")

@@ -7793,3 +7793,15 @@ body.proxmox-connection-required .header-settings:disabled{opacity:.35;cursor:no
 .containers-table th:nth-child(6){width:18%}
 .containers-table th:nth-child(7){width:20%}
 .containers-table th:nth-child(8){width:10%}
+
+/* dev.20 — selectable install destination */
+.discover-install-target>div{position:relative}
+.discover-change-target{align-self:flex-start;margin-top:7px}
+.discover-install-target-options{margin-top:8px;border:1px solid var(--line);border-radius:7px;background:#0a1321;padding:6px;max-height:210px;overflow:auto}
+.discover-install-target-options[hidden]{display:none}
+.discover-install-target-option{width:100%;display:flex;flex-direction:column;gap:4px;padding:9px 10px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--text);text-align:left;cursor:pointer}
+.discover-install-target-option:hover{background:#111e30;border-color:#29435f}
+.discover-install-target-option.selected{background:#13233a;border-color:#5276a4}
+.discover-install-target-option span{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.discover-install-target-option em{font-size:9px;font-style:normal;color:var(--green);text-transform:uppercase}
+.discover-install-target-option small{color:var(--muted)}

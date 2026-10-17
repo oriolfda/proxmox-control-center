@@ -9466,6 +9466,13 @@ function managedAppHostSetupAction({inSetup=false}={}){
 }
 
 function managedHostCurrentStep(setup=managedHostSetup){
+  if(setup.batchActive){
+    if(setup.batchRun&&!setup.batchRun.running)return 5;
+    if(setup.batchRun?.running)return 4;
+    if(setup.batchPlans)return 3;
+    if(setup.batchBootstrap)return 2;
+    return 1;
+  }
   if(setup.session?.status==="completed")return 5;
   if(setup.session)return 4;
   if(setup.plan)return 3;
@@ -9475,8 +9482,9 @@ function managedHostCurrentStep(setup=managedHostSetup){
 
 function managedHostStepsHtml(setup=managedHostSetup){
   const current=managedHostCurrentStep(setup);
+  const labels=setup.batchActive?["Selecció","Inspecció","Revisió","Preparació","Resultat"]:["Host","Preflight","Pla","Preparació","Validació"];
   return `<div class="managed-host-steps" aria-label="Passos de preparació">
-    ${["Host","Preflight","Pla","Preparació","Validació"].map((label,index)=>{
+    ${labels.map((label,index)=>{
       const step=index+1;
       return `<span class="${step===current?"active":step<current?"done":""}" ${step===current?'aria-current="step"':""}>${step} · ${label}</span>`;
     }).join("")}
@@ -9485,7 +9493,7 @@ function managedHostStepsHtml(setup=managedHostSetup){
 
 function managedHostWorkspaceFooterHtml(setup=managedHostSetup){
   if(setup.batchActive&&setup.batchBootstrap&&!setup.selected&&!setup.batchPlans){
-    return `<span class="managed-host-footer-status">Executa una sola ordre al PVE i després verifica tots els accessos.</span><button class="action-btn managed-host-primary-action" data-managed-host-batch-verify>Ja he executat l'ordre · Verificar tots</button>`;
+    return `<span class="managed-host-footer-status">${setup.bootstrapCollapsed?"Ordre copiada. Executa-la al PVE i després verifica tots els accessos.":"Copia i executa l'ordre al PVE."}</span><button class="action-btn ${setup.bootstrapCollapsed?"managed-host-primary-action":""}" data-managed-host-batch-verify>Ja he executat l'ordre · Verificar tots</button>`;
   }
   if(setup.batchActive&&setup.batchPlans&&!setup.batchRun){
     const executable=Object.values(setup.batchPlans).filter(x=>x.plan?.executable).length;
@@ -9581,11 +9589,8 @@ function managedAppHostSetupHtml(){
   const selectedIds=new Set(setup.selectedIds||[]);
   return `<section class="managed-host-wizard">
     ${selecting&&!setup.batchActive?`<div class="managed-host-intro">
-        <h2>Selecciona els hosts que Apps gestionarà</h2>
-        <p>
-          Pots preparar diversos CT/VM en una sola operació. PCC els processarà un a un,
-          reutilitzant el mateix flux segur de Managed App Host. Els hosts ja managed es mantenen intactes.
-        </p>
+        <h2>Selecciona els hosts que vols gestionar</h2>
+        <p>Pots seleccionar-ne un o diversos. PCC comprovarà què necessita cadascun abans de fer cap canvi.</p>
       </div>`:""}
     ${setup.error?`<div class="setup-feedback error">${esc(setup.error)}</div>`:""}
     ${setup.batchActive&&setup.batchPlans?managedHostBatchReviewHtml(setup):""}
@@ -9596,7 +9601,7 @@ function managedAppHostSetupHtml(){
         <div class="setup-kicker">Accés temporal batch</div>
         <div class="managed-host-result-head"><h3>Una sola ordre per ${(setup.batchBootstrap.entries||[]).filter(item=>item.ok).length} hosts</h3><span class="overview-badge temporary_access">PVE</span></div>
         <p>Aquesta ordre només crea l'accés temporal PCC als hosts seleccionats. No instal·la Docker, no toca storage i no prepara els hosts.</p>
-        ${setup.bootstrapCollapsed?`<div class="setup-feedback success"><strong>✓ Ordre copiada</strong><small>Instruccions plegades. <button class="mini-btn" data-managed-host-show-bootstrap>Mostrar instruccions</button></small></div>`:`<pre class="managed-host-command">${esc(setup.batchBootstrap.command)}</pre><div class="managed-host-bootstrap-actions"><button class="action-btn primary" data-managed-host-copy-batch-bootstrap>Copiar ordre per a tots</button>${managedHostCopyFeedbackHtml(setup,"batch-bootstrap")}</div>`}
+        ${setup.bootstrapCollapsed?`<div class="setup-feedback success"><strong>✓ Ordre copiada</strong><small>Instruccions plegades. <button class="mini-btn" data-managed-host-show-bootstrap>Mostrar instruccions</button></small></div>`:`<pre class="managed-host-command">${esc(setup.batchBootstrap.command)}</pre><div class="managed-host-bootstrap-actions"><button class="action-btn managed-host-primary-action" data-managed-host-copy-batch-bootstrap>Copiar ordre per als ${(setup.batchBootstrap.entries||[]).filter(item=>item.ok).length} hosts</button>${managedHostCopyFeedbackHtml(setup,"batch-bootstrap")}</div>`}
         <div class="managed-host-batch-status">${(setup.batchBootstrap.entries||[]).map(item=>`<span class="${item.ok?"pending":"error"}">${item.ok?"○":"!"} ${esc(item.name||item.resource_id)}${item.ok?"":` · ${esc(item.error||"No preparable")}`}</span>`).join("")}</div>
       </div>
     `:selecting&&!setup.batchActive?`
@@ -9621,7 +9626,23 @@ function managedAppHostSetupHtml(){
   </section>`;
 }
 
+function managedHostBatchSummaryText(value,fallback="Preparat per al batch"){
+  if(value==null||value==="")return fallback;
+  if(typeof value==="string"||typeof value==="number"||typeof value==="boolean")return String(value);
+  if(Array.isArray(value))return value.map(item=>managedHostBatchSummaryText(item,"")).filter(Boolean).join(" · ")||fallback;
+  if(typeof value==="object"){
+    for(const key of ["description","message","detail","label","title","summary","reason"]){
+      const candidate=value[key];
+      if(typeof candidate==="string"&&candidate.trim())return candidate.trim();
+    }
+  }
+  return fallback;
+}
+
 function managedHostBatchReviewHtml(setup=managedHostSetup){
+  const run=setup.batchRun;
+  const failedById=new Map((run?.failed||[]).map(item=>[item.id,item]));
+  const completed=new Set(setup.batchCompleted||[]);
   const rows=(setup.selectedIds||[]).map(id=>{
     const candidate=(setup.candidates||[]).find(item=>item.id===id)||{};
     const item=setup.batchPlans?.[id]||{};
@@ -9629,18 +9650,25 @@ function managedHostBatchReviewHtml(setup=managedHostSetup){
     const plan=item.plan;
     const changes=plan?.changes||plan?.steps||[];
     const changeCount=Array.isArray(changes)?changes.length:Number(plan?.change_count||0);
-    let state="Sense canvis";
-    let cls="success";
-    if(item.error){state="Requereix atenció";cls="error";}
-    else if(plan&&!plan.executable){state="Bloquejat";cls="error";}
-    else if(changeCount>0){state=`${changeCount} canvi${changeCount===1?"":"s"}`;cls="pending";}
-    else if(pf.mode==="adopt_existing_runtime"||pf.existing_runtime){state="Preservar / adoptar";cls="success";}
-    return `<div class="managed-host-batch-review-row"><strong>${esc(candidate.name||id)}</strong><span class="${cls}">${esc(state)}</span><small>${esc(item.error||plan?.summary||pf.summary||"Preparat per al batch")}</small></div>`;
+    let state="Sense canvis",cls="success",icon="✓",detail=managedHostBatchSummaryText(item.error||plan?.summary||pf.summary);
+    if(run){
+      const failure=failedById.get(id);
+      if(failure){state="Incidència";cls="error";icon="✕";detail=failure.error||"La preparació no s'ha pogut completar.";}
+      else if(completed.has(id)){state="Correcte";cls="success";icon="✓";detail="Preparat, validat i registrat correctament.";}
+      else if(run.current===id){state="En curs";cls="active";icon="●";detail="Preparant i validant aquest host…";}
+      else {state="Pendent";cls="waiting";icon="○";detail="Esperant el seu torn.";}
+    }else if(item.error){state="Requereix atenció";cls="error";icon="!";}
+    else if(plan&&!plan.executable){state="Bloquejat";cls="error";icon="!";}
+    else if(changeCount>0){state=`${changeCount} canvi${changeCount===1?"":"s"}`;cls="pending";icon="●";}
+    else if(pf.mode==="adopt_existing_runtime"||pf.existing_runtime){state="Preservar / adoptar";cls="success";icon="✓";}
+    return `<div class="managed-host-batch-review-row ${cls}"><strong><span class="managed-host-batch-row-icon">${icon}</span>${esc(candidate.name||id)}</strong><span class="${cls}">${esc(state)}</span><small>${esc(detail)}</small></div>`;
   }).join("");
-  const run=setup.batchRun;
-  return `<div class="managed-host-batch-review">
-    <div class="setup-kicker">Resum global</div><h3>${run?"Resultat de la preparació":"Revisa una vegada, prepara tots"}</h3>
-    <p>${run?`Processats ${run.done||0} de ${run.total||0} hosts.`:"PCC ha inspeccionat els hosts seleccionats. No s'ha modificat res encara."}</p>
+  const finished=run&&!run.running;
+  const title=!run?"Revisa una vegada, prepara tots":run.running?`Preparant ${Math.min((run.done||0)+1,run.total||0)} de ${run.total||0} hosts`:"Preparació completada";
+  const subtitle=!run?"PCC ha inspeccionat els hosts seleccionats. No s'ha modificat res encara.":run.running?`Ja n'hi ha ${run.done||0} de ${run.total||0} processats. PCC continuarà automàticament amb la resta.`:`${run.ok||0} correctes · ${(run.failed||[]).length} amb incidències.`;
+  return `<div class="managed-host-batch-review ${run?.running?"running":finished?"finished":""}">
+    <div class="setup-kicker">${run?"Preparació batch":"Resum global"}</div><h3>${title}</h3>
+    <p>${subtitle}</p>
     ${rows}
     ${!run?`<label class="managed-host-batch-confirm"><input id="managedHostBatchConfirm" type="checkbox"> <span>He revisat el resum i autoritzo els canvis indicats per a tots els hosts preparables.</span></label>`:""}
     ${run?.failed?.length?`<div class="setup-feedback error">${run.failed.map(x=>`${esc(x.name||x.id)} · ${esc(x.error)}`).join("<br>")}</div>`:""}

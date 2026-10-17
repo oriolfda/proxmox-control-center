@@ -7729,3 +7729,15 @@ body.proxmox-connection-required .header-settings:disabled{opacity:.35;cursor:no
 .managed-host-batch-review-row small{grid-column:1/-1;color:#879ab2}.managed-host-batch-review-row .success{color:#63e6a6}.managed-host-batch-review-row .pending{color:#f4c430}.managed-host-batch-review-row .error{color:#fca5a5}
 .managed-host-batch-confirm{display:flex;gap:10px;align-items:flex-start;margin-top:14px;padding:12px;border:1px solid #8a6b13;border-radius:6px;background:#2a240f;color:#f8e7a2}
 .managed-host-batch-confirm input{margin-top:2px}
+
+/* Managed App Host batch execution clarity — dev.6 */
+.managed-host-batch-review-row.active{background:color-mix(in srgb,var(--amber) 5%,transparent)}
+.managed-host-batch-review-row.waiting{opacity:.68}
+.managed-host-batch-review-row.error{background:color-mix(in srgb,var(--red) 5%,transparent)}
+.managed-host-batch-row-icon{display:inline-block;width:20px;color:inherit}
+.managed-host-batch-review-row.active .managed-host-batch-row-icon{color:var(--amber)}
+.managed-host-batch-review-row.waiting .managed-host-batch-row-icon{color:#718198}
+.managed-host-batch-review.finished{border-color:#28543e;background:linear-gradient(135deg,color-mix(in srgb,var(--green) 5%,#101b2d),#101b2d)}
+.managed-host-batch-review.running{border-color:var(--amber)}
+.managed-host-batch-review-row .active{color:#fde68a}
+.managed-host-batch-review-row .waiting{color:#879ab2}

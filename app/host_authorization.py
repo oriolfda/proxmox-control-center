@@ -1,5 +1,5 @@
 READ_OPERATIONS = frozenset({"inventory", "status", "logs"})
-LIMITED_LIFECYCLE_OPERATIONS = frozenset({"update"})
+LIMITED_LIFECYCLE_OPERATIONS = frozenset({"start", "stop", "restart", "update"})
 MANAGED_OPERATIONS = frozenset({
     *READ_OPERATIONS,
     "start", "stop", "restart",
@@ -23,7 +23,7 @@ def _reason(host, operation):
     if policy.mode == "readonly":
         return f"La policy readonly no permet l'operació {operation}."
     if policy.mode == "limited":
-        return f"La policy limited no autoritza l'operació {operation}."
+        return f"La gestió segura no autoritza l'operació {operation}."
     return f"La policy managed no pot executar l'operació {operation}."
 
 

@@ -116,9 +116,9 @@ Managed hosts may be candidates for Discover placement.
 
 ### limited
 
-Control Center may inventory existing applications and apply supported
-application updates. Start/stop/restart, installation, uninstallation and
-host-configuration changes are forbidden.
+Control Center may inventory existing applications, perform routine lifecycle
+operations (start/stop/restart), and apply supported application updates.
+Installation, uninstallation and host-configuration changes are forbidden.
 
 Limited hosts are never Discover placement candidates.
 

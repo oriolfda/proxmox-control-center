@@ -59,13 +59,13 @@ class HostAuthorizationModelTests(unittest.TestCase):
                 operation,
             )
 
-    def test_limited_policy_is_update_only(self):
+    def test_limited_policy_allows_safe_operations(self):
         item = host(POLICY_LIMITED)
 
-        for operation in ("inventory", "status", "logs", "update"):
+        for operation in ("inventory", "status", "logs", "start", "stop", "restart", "update"):
             self.assertTrue(authorize_host_operation(item, operation)["allowed"])
 
-        for operation in ("start", "stop", "restart", "install", "uninstall", "prepare_host"):
+        for operation in ("install", "uninstall", "prepare_host"):
             self.assertFalse(authorize_host_operation(item, operation)["allowed"])
 
     def test_readonly_policy_allows_reads_and_rejects_every_write(self):
@@ -184,10 +184,10 @@ asyncio.run(run())
         self.assertNotEqual(data["status"].get("ok"), False)
         self.assertTrue(data["listed"]["authorization"]["logs"]["allowed"])
         self.assertFalse(data["listed"]["authorization"]["uninstall"]["allowed"])
-        self.assertEqual(data["limited_start"]["code"], "policy_denied")
-        self.assertEqual(data["limited_stop"]["code"], "policy_denied")
+        self.assertNotEqual(data["limited_start"].get("code"), "policy_denied")
+        self.assertNotEqual(data["limited_stop"].get("code"), "policy_denied")
         self.assertNotEqual(data["limited_update"].get("code"), "policy_denied")
-        self.assertEqual(data["calls"], 0)
+        self.assertEqual(data["calls"], 2)
 
     def test_frontend_uses_backend_authorization_reasons(self):
         source = (ROOT / "static" / "js" / "control-center.js").read_text(

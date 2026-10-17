@@ -145,7 +145,7 @@ function selectResource(id){
 
 function appPolicyLabel(mode){
   if(mode==="readonly") return "Restringit";
-  if(mode==="limited") return "Només actualitzacions";
+  if(mode==="limited") return "Gestió segura";
   if(mode==="managed") return "Gestió completa";
   return "No gestionat";
 }
@@ -200,7 +200,7 @@ function openContainerAppPolicyDialog(resourceId){
       <div class="app-policy-options">
         ${[
           ["readonly","Restringit","Només inventari i monitorització."],
-          ["limited","Només actualitzacions","Inventari, monitorització i actualitzacions."],
+          ["limited","Gestió segura","Operació quotidiana i actualitzacions; sense instal·lar ni desinstal·lar."],
           ["managed","Gestió completa","Instal·lacions, actualitzacions i desinstal·lacions."]
         ].map(([mode,title,description])=>`
           <button type="button" class="app-policy-option ${policy===mode?"selected":""}" data-policy="${mode}">
@@ -208,6 +208,7 @@ function openContainerAppPolicyDialog(resourceId){
             <span><strong>${title}</strong><small>${description}</small></span>
           </button>`).join("")}
       </div>
+      <div class="container-policy-error" data-policy-error hidden></div>
       <div class="container-policy-placement">
         <div class="detail-label">DESTÍ D'INSTAL·LACIONS</div>
         <label class="default-install-toggle ${policy!=="managed"||!appManagement.install_placement_allowed?"disabled":""}">
@@ -219,14 +220,20 @@ function openContainerAppPolicyDialog(resourceId){
       </div>
     </div>`;
   document.body.appendChild(dialog);
+  const showPolicyError=error=>{
+    const target=dialog.querySelector("[data-policy-error]");
+    if(!target)return;
+    target.hidden=false;
+    target.textContent=error?.message||"No s'ha pogut aplicar el canvi.";
+  };
   dialog.querySelectorAll("[data-policy]").forEach(button=>button.onclick=async()=>{
     try{ await setContainerAppPolicy(appManagement.host_id,button.dataset.policy); closeContainerAppPolicyDialog(); openContainerAppPolicyDialog(resourceId); }
-    catch(error){ alert(error.message); }
+    catch(error){ showPolicyError(error); }
   });
   const toggle=dialog.querySelector('.default-install-toggle input');
   if(toggle) toggle.onchange=async()=>{
     try{ await setDefaultInstallHost(appManagement.host_id,toggle.checked); closeContainerAppPolicyDialog(); openContainerAppPolicyDialog(resourceId); }
-    catch(error){ alert(error.message); }
+    catch(error){ showPolicyError(error); }
   };
 }
 
@@ -420,7 +427,7 @@ function renderResourceDetail(x){
               ${appManagement.default_install_host?' · <span class="app-policy-default-inline">Destí predeterminat</span>':""}
             </div>
           </div>
-          <button type="button" class="secondary-btn app-policy-configure"
+          <button type="button" class="mini-btn app-policy-configure"
                   onclick="openContainerAppPolicyDialog('${esc(x.id)}')">Configurar</button>
         </div>
       `:""}

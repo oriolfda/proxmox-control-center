@@ -5,19 +5,53 @@ action=${1:-}
 compose=${2:-}
 shift 2 || true
 
-case "$compose" in
-  /opt/*/compose.yml) ;;
-  *) echo "Compose path is outside /opt/<app>/compose.yml" >&2; exit 2 ;;
-esac
+validate_compose() {
+  candidate=$1
 
-app=${compose#/opt/}
-app=${app%/compose.yml}
-case "$app" in
-  ""|*[!a-zA-Z0-9_.-]*) echo "Invalid app name" >&2; exit 2 ;;
-esac
+  case "$candidate" in
+    /*) ;;
+    *) echo "Compose path must be absolute" >&2; exit 2 ;;
+  esac
 
-test -f "$compose"
-test ! -L "$compose"
+  case "${candidate##*/}" in
+    compose.yml|compose.yaml|docker-compose.yml|docker-compose.yaml) ;;
+    *) echo "Unsupported Compose filename" >&2; exit 2 ;;
+  esac
+
+  test -f "$candidate"
+  test ! -L "$candidate"
+
+  resolved=$(readlink -f -- "$candidate")
+  test "$resolved" = "$candidate" || { echo "Compose path must be canonical" >&2; exit 2; }
+
+  # Adopted hosts keep their existing layout. Authorize only Compose files that
+  # Docker itself identifies as configuration for an existing Compose project;
+  # this avoids granting controlcenter arbitrary root-level docker compose access.
+  found=no
+  for cid in $(docker ps -aq); do
+    configured=$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.project.config_files" }}' "$cid" 2>/dev/null || true)
+    old_ifs=$IFS
+    IFS=','
+    for configured_file in $configured; do
+      IFS=$old_ifs
+      configured_file=$(printf '%s' "$configured_file" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+      [ -n "$configured_file" ] || continue
+      configured_resolved=$(readlink -f -- "$configured_file" 2>/dev/null || true)
+      if [ "$configured_resolved" = "$resolved" ]; then
+        found=yes
+        break 2
+      fi
+    done
+    IFS=$old_ifs
+  done
+
+  [ "$found" = yes ] || {
+    echo "Compose path is not associated with a discovered Docker Compose project" >&2
+    exit 2
+  }
+}
+
+validate_compose "$compose"
 
 case "$action" in
   pull) docker compose -f "$compose" pull "$@" ;;

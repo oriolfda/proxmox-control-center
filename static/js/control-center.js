@@ -9043,6 +9043,22 @@ function updateSystemSetupIndicator(journey){
     : "Configuració del sistema";
 }
 
+function updateOnboardingNavigationLock(){
+  document.body.classList.toggle("proxmox-connection-required",onboardingActive);
+  document.querySelectorAll("nav button[data-page]").forEach(button=>{
+    const locked=onboardingActive && button.dataset.page!=="overview";
+    button.disabled=locked;
+    button.setAttribute("aria-disabled",locked?"true":"false");
+    if(locked)button.title="Connecta Proxmox per continuar";
+    else button.removeAttribute("title");
+  });
+  const settings=document.getElementById("settingsButton");
+  if(settings){
+    settings.disabled=onboardingActive;
+    settings.title=onboardingActive?"Connecta Proxmox per continuar":"Settings";
+  }
+}
+
 async function openSystemSetup(featureId=null){
   if(featureId==="apps"){
     openManagedHostWorkspace();
@@ -9401,18 +9417,20 @@ function bindSetupDefaultEditing(root=document){
 
 function systemSetupHtml(journey,{embedded=false,focus=null}={}){
   if(!journey)return "";
-  const setupRequired=journey.setup?.setup_required || focus==="proxmox";
+  const firstConnection=!!journey.setup?.setup_required;
+  const setupRequired=firstConnection || focus==="proxmox";
+  const showJourney=!firstConnection;
   return `
-    <section class="overview-guidance ${journey.prominent?"prominent":"compact"} ${embedded?"embedded":"system-setup-view"}">
+    <section class="overview-guidance ${journey.prominent?"prominent":"compact"} ${embedded?"embedded":"system-setup-view"} ${firstConnection?"first-connection":""}">
       <div class="overview-guidance-head">
         <div>
-          <div class="setup-kicker">Configuració del sistema</div>
-          <h2>${focus==="proxmox" && !journey.prominent?"Configuració de Proxmox":journey.prominent?"Posa en marxa Proxmox Control Center":"Estat i capacitats del sistema"}</h2>
-          <p>${focus==="proxmox" && !journey.prominent?"Valida o substitueix la identitat dedicada que utilitza PCC.":journey.prominent?"Connecta la infraestructura principal; després podràs preparar les capacitats opcionals.":"El nucli ja funciona. Configura, posposa o reprèn les capacitats opcionals des d'aquí."}</p>
+          <div class="setup-kicker">${firstConnection?"Primer pas":"Configuració del sistema"}</div>
+          <h2>${firstConnection?"Connecta Proxmox":focus==="proxmox" && !journey.prominent?"Configuració de Proxmox":"Estat i capacitats del sistema"}</h2>
+          <p>${firstConnection?"Connecta PCC amb el teu servidor o clúster Proxmox. Quan estigui connectat, configurarem Containers, Apps, Xarxa, Proxy / Dominis i Discos.":focus==="proxmox" && !journey.prominent?"Valida o substitueix la identitat dedicada que utilitza PCC.":"El nucli ja funciona. Configura, posposa o reprèn les capacitats opcionals des d'aquí."}</p>
         </div>
-        <span class="overview-progress-state">${journey.prominent?"Setup en curs":"Nucli preparat"}</span>
+        <span class="overview-progress-state">${firstConnection?"1 · Proxmox":"Nucli preparat"}</span>
       </div>
-      <div class="overview-journey-list">
+      ${showJourney?`<div class="overview-journey-list">
         ${(journey.items||[]).map(item=>`
           <div class="overview-journey-item ${esc(item.state)}">
             <span class="journey-state-dot"></span>
@@ -9434,7 +9452,7 @@ function systemSetupHtml(journey,{embedded=false,focus=null}={}){
                 : ""}
             </div>
           </div>`).join("")}
-      </div>
+      </div>`:""}
       ${setupRequired?`<div class="overview-proxmox-setup">${proxmoxSetupPanelHtml()}</div>`:""}
     </section>`;
 }
@@ -11948,6 +11966,7 @@ async function render(){
 
     onboardingActive=!!setupStatus.setup_required;
     document.body.classList.remove("setup-active");
+    updateOnboardingNavigationLock();
     await loadSystemSetupJourney();
     await loadFeatureState();
 

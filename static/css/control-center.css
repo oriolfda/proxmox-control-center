@@ -7698,3 +7698,18 @@ body.discover-lightbox-open{
 /* Fresh onboarding occupies the content viewport; scroll inside the setup card. */
 #content:has(> .overview-guidance.prominent.embedded){overflow:hidden;}
 #content > .overview-guidance.prominent.embedded{width:100%;margin-bottom:0;}
+
+
+/* Fresh install: Proxmox connection is the only actionable first step. */
+body.proxmox-connection-required nav button:disabled{
+  opacity:.28;
+  cursor:not-allowed;
+  color:var(--muted);
+}
+body.proxmox-connection-required nav button:disabled:hover{color:var(--muted)}
+body.proxmox-connection-required .header-settings:disabled{opacity:.35;cursor:not-allowed}
+.overview-guidance.first-connection .overview-proxmox-setup{margin-top:14px}
+.overview-guidance.first-connection{max-width:1040px}
+@media (max-height:900px){
+  .overview-guidance.first-connection .overview-proxmox-setup{margin-top:8px}
+}

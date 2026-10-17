@@ -896,6 +896,11 @@ def normalize_resource(r):
         "uptime": r.get("uptime", 0),
         "diskread": r.get("diskread", 0),
         "diskwrite": r.get("diskwrite", 0),
+        # Proxmox exposes current root/guest disk usage and provisioned capacity
+        # on cluster resources. Keep these in the canonical resource snapshot so
+        # Containers, detail and background refresh all use one source.
+        "disk": r.get("disk", 0),
+        "maxdisk": r.get("maxdisk", 0),
         "netin": r.get("netin", 0),
         "netout": r.get("netout", 0),
     }

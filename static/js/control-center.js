@@ -64,6 +64,29 @@ function bytes(v){
   return (v/1024/1024/1024).toFixed(1)+" GB";
 }
 
+function resourceDiskUsage(resource){
+  const used=Math.max(0,Number(resource?.disk)||0);
+  const total=Math.max(0,Number(resource?.maxdisk)||0);
+  if(!total)return null;
+  const pct=Math.max(0,Math.min((used/total)*100,100));
+  const free=Math.max(0,total-used);
+  const level=pct>=90?"critical":pct>=80?"warning":"ok";
+  return {used,total,free,pct,level};
+}
+
+function resourceDiskHtml(resource,{compact=false}={}){
+  const disk=resourceDiskUsage(resource);
+  if(!disk)return '<span class="resource-muted">—</span>';
+  return `
+    <div class="resource-disk ${disk.level} ${compact?"compact":""}" title="${bytes(disk.used)} usats · ${bytes(disk.free)} lliures · ${bytes(disk.total)} totals">
+      <div class="resource-disk-label">
+        <span>${bytes(disk.used)} / ${bytes(disk.total)}</span>
+        <strong>${disk.pct.toFixed(0)}%</strong>
+      </div>
+      <div class="resource-disk-track"><span style="width:${disk.pct.toFixed(1)}%"></span></div>
+    </div>`;
+}
+
 function dataSize(v){
   v=Number(v||0);
   if(!v)return "0 B";
@@ -459,6 +482,11 @@ function renderResourceDetail(x){
             </span>
           </div>
 
+          <div class="info-row resource-disk-detail-row">
+            <span>Disc</span>
+            <span>${resourceDiskHtml(x)}</span>
+          </div>
+
           <div class="info-row">
             <span>Uptime</span>
             <span>${running?resourceUptime(x.uptime):"—"}</span>
@@ -646,6 +674,7 @@ async function loadContainers(){
               <th>Estat</th>
               <th>CPU</th>
               <th>RAM</th>
+              <th>Disc</th>
               <th>Uptime</th>
             </tr>
           </thead>
@@ -715,6 +744,8 @@ async function loadContainers(){
                       ? `${bytes(x.mem)} <span class="resource-muted">/ ${bytes(x.maxmem)} · ${ramPct.toFixed(0)}%</span>`
                       : "—"}
                   </td>
+
+                  <td>${resourceDiskHtml(x,{compact:true})}</td>
 
                   <td>
                     ${running?resourceUptime(x.uptime):"—"}
@@ -800,7 +831,9 @@ function updateResourceUI(resource){
       ? `${bytes(resource.mem)} <span class="resource-muted">/ ${bytes(resource.maxmem)} · ${ramPct.toFixed(0)}%</span>`
       : "—";
 
-    cells[6].innerHTML=running
+    cells[6].innerHTML=resourceDiskHtml(resource,{compact:true});
+
+    cells[7].innerHTML=running
       ? resourceUptime(resource.uptime)
       : "—";
   }

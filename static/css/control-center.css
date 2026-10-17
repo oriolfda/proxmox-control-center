@@ -7769,3 +7769,27 @@ body.proxmox-connection-required .header-settings:disabled{opacity:.35;cursor:no
 .settings-attention-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:5px}.settings-attention-head h3{margin:1px 0 0;font-size:14px}
 .settings-attention-list{max-height:174px;overflow:auto;padding-right:4px}
 .settings-attention-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid var(--line);min-height:46px}.settings-attention-row span{display:grid;grid-template-columns:auto 1fr;column-gap:8px;row-gap:1px;min-width:0;align-items:baseline}.settings-attention-row strong{font-size:12px}.settings-attention-row small{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}.settings-attention-row small:last-child{grid-column:1 / -1}.settings-attention-row .mini-btn{flex:0 0 auto}
+
+/* dev.18 — resource storage visibility */
+.resource-disk{min-width:150px;max-width:220px}
+.resource-disk.compact{min-width:112px;max-width:150px}
+.resource-disk-label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;color:#c5d1df;white-space:nowrap}
+.resource-disk-label strong{font-size:10px;font-weight:700;color:#4ade80}
+.resource-disk-track{height:5px;margin-top:5px;border-radius:999px;background:#26364b;overflow:hidden}
+.resource-disk-track span{display:block;height:100%;border-radius:inherit;background:#4ade80;transition:width .2s ease}
+.resource-disk.warning .resource-disk-label strong{color:#facc15}
+.resource-disk.warning .resource-disk-track span{background:#facc15}
+.resource-disk.critical .resource-disk-label strong{color:#fb7185}
+.resource-disk.critical .resource-disk-track span{background:#fb7185}
+.resource-disk-detail-row>span:last-child{min-width:0;flex:1}
+.resource-disk-detail-row .resource-disk{margin-left:auto;width:100%;max-width:230px}
+
+/* Eight compact columns remain usable at 100% browser zoom. */
+.containers-table th:nth-child(1){width:7%}
+.containers-table th:nth-child(2){width:17%}
+.containers-table th:nth-child(3){width:6%}
+.containers-table th:nth-child(4){width:11%}
+.containers-table th:nth-child(5){width:11%}
+.containers-table th:nth-child(6){width:18%}
+.containers-table th:nth-child(7){width:20%}
+.containers-table th:nth-child(8){width:10%}

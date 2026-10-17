@@ -183,6 +183,16 @@ def _policy_class(host, policy):
         return "limited"
     if policy.mode == POLICY_READONLY:
         return "protected" if policy.reason else "readonly"
+    if (
+        host
+        and policy.mode == POLICY_MANAGED
+        and host.managed_app_host.get("schema_version") == MANAGED_APP_HOST_SCHEMA_VERSION
+        and host.managed_app_host.get("readiness") == "ready"
+        and bool(host.managed_app_host.get("validated_at"))
+    ):
+        # Adopted hosts deliberately lack managed_storage and therefore are not
+        # install-placement targets, but they are still validated Managed App Hosts.
+        return "managed"
     if host and host.install_placement_allowed:
         return "managed"
     return "candidate"

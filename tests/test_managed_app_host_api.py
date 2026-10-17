@@ -699,3 +699,15 @@ print(json.dumps({'calls': calls, 'session': session}, sort_keys=True))
 
 if __name__ == "__main__":
     unittest.main()
+
+class ManagedHostBatchUxRegressionTests(unittest.TestCase):
+    def test_batch_bootstrap_and_wizard_reset_are_wired(self):
+        js = (ROOT / "static/js/control-center.js").read_text(encoding="utf-8")
+        main = (ROOT / "app/main.py").read_text(encoding="utf-8")
+        self.assertIn('/api/managed-app-hosts/bootstrap-guidance-batch', js)
+        self.assertIn('@app.post("/api/managed-app-hosts/bootstrap-guidance-batch")', main)
+        self.assertIn('data-managed-host-copy-batch-bootstrap', js)
+        self.assertIn('data-managed-host-batch-verify', js)
+        self.assertIn('managedHostSetup.candidates=null;', js)
+        self.assertIn('data-managed-host-show-bootstrap', js)
+        self.assertIn('bootstrapCollapsed=true', js)

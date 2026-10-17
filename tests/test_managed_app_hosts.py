@@ -684,3 +684,23 @@ class ManagedAppHostAdoptionTests(unittest.TestCase):
         self.assertTrue(preflight["ready"])
         free = next(c for c in preflight["checks"] if c["id"] == "free_space")
         self.assertEqual(free["status"], "warning")
+
+class ManagedAdoptedCandidateRegressionTests(unittest.TestCase):
+    def test_adopted_ready_host_is_managed_even_without_install_storage(self):
+        item = resource(resource_type="lxc")
+        adopted_preflight = build_preflight(
+            item,
+            site(),
+            guest={**ready_guest(), "host_mode": "adopt_existing_runtime"},
+        )
+        host = managed_site_host(
+            item,
+            adopted_preflight,
+            address="192.0.2.10",
+            credential_ref="credential:ssh/adopted",
+            now=123,
+        )
+        self.assertFalse(host.install_placement_allowed)
+        candidates = build_candidates([item], site().with_host(host))
+        self.assertEqual(candidates[0]["classification"], "managed")
+        self.assertFalse(candidates[0]["selectable"])

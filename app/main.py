@@ -2089,6 +2089,95 @@ async def managed_app_host_bootstrap_guidance(request: Request):
     }
 
 
+@app.post("/api/managed-app-hosts/bootstrap-guidance-batch")
+async def managed_app_host_bootstrap_guidance_batch(request: Request):
+    body = await request.json()
+    resource_ids = [str(value or "").strip() for value in (body.get("resource_ids") or [])]
+    resource_ids = list(dict.fromkeys(value for value in resource_ids if value))
+    if not resource_ids:
+        return {"ok": False, "error": "Cal seleccionar almenys un host."}
+
+    candidates = {
+        item.get("id"): item
+        for item in build_managed_host_candidates(
+            state.get("resources") or [], site_config_store.SITE_CONFIG
+        )
+    }
+    from app.managed_host_runtime import generate_ssh_keypair, lxc_bootstrap_command
+    from app.managed_host_ssh import ManagedHostSshError, scan_host_key
+
+    entries = []
+    commands = []
+    now = int(time.time())
+    for resource_id in resource_ids:
+        resource = _managed_host_resource(resource_id)
+        candidate = candidates.get(resource_id)
+        if not resource or resource.get("type") != "lxc" or not candidate or not candidate.get("selectable"):
+            entries.append({"resource_id": resource_id, "ok": False, "error": "Host no preparable o ja managed."})
+            continue
+        try:
+            pve_config = await pve_get(
+                f"/nodes/{resource.get('node')}/lxc/{resource.get('vmid')}/config"
+            )
+            interfaces = await pve_get(
+                f"/nodes/{resource.get('node')}/lxc/{resource.get('vmid')}/interfaces"
+            )
+            addresses = suggested_ssh_addresses(pve_config, interfaces)
+            if not addresses:
+                raise ManagedHostSshError("No s'ha trobat cap adreça SSH usable.")
+            address = addresses[0]
+            port = 22
+            scan = await asyncio.to_thread(scan_host_key, address, port)
+            fingerprint = scan.get("fingerprints", [None])[0] if scan.get("fingerprints") else None
+            if not fingerprint:
+                raise ManagedHostSshError("No s'ha pogut fixar la fingerprint SSH.")
+            _remember_managed_host_key(resource_id, address, port, scan)
+            private_key, public_key = await asyncio.to_thread(generate_ssh_keypair)
+            bootstrap_id = "bootstrap-" + os.urandom(12).hex()
+            expires_at = now + 30 * 60
+            managed_host_bootstraps[bootstrap_id] = {
+                "resource_id": resource_id,
+                "private_key": private_key,
+                "public_key": public_key,
+                "expires_at": expires_at,
+                "address": _managed_host_ssh_identity(address, port)[0],
+                "port": port,
+                "host_key_records": scan["records"],
+                "host_key_fingerprint": fingerprint,
+            }
+            guest_command = lxc_bootstrap_command(resource.get("vmid"), public_key)
+            name = resource.get("name") or f"CT{resource.get('vmid')}"
+            commands.append(
+                f"printf '\\n== CT{int(resource.get('vmid'))} {name} ==\\n'\n"
+                f"if (\n{guest_command}\n); then\n"
+                f"  printf 'OK CT{int(resource.get('vmid'))} {name}\\n'\n"
+                "else\n"
+                f"  printf 'ERROR CT{int(resource.get('vmid'))} {name}\\n' >&2\n"
+                "  pcc_batch_failures=$((pcc_batch_failures+1))\n"
+                "fi"
+            )
+            entries.append({
+                "resource_id": resource_id, "ok": True, "id": bootstrap_id,
+                "expires_at": expires_at, "node": resource.get("node"),
+                "address": address, "port": port,
+                "host_key_fingerprint": fingerprint,
+                "name": name,
+            })
+        except ManagedHostSshError as exc:
+            entries.append({"resource_id": resource_id, "ok": False, "error": str(exc)})
+        except Exception as exc:
+            entries.append({"resource_id": resource_id, "ok": False, "error": f"{type(exc).__name__}: no s'ha pogut preparar el bootstrap."})
+
+    usable = [entry for entry in entries if entry.get("ok")]
+    if not usable:
+        return {"ok": False, "error": "No s'ha pogut preparar cap bootstrap.", "entries": entries}
+    command = "set -u\npcc_batch_failures=0\n" + "\n".join(commands) + (
+        "\nprintf '\\nResum: %s host(s) amb error\\n' \"$pcc_batch_failures\"\n"
+        "test \"$pcc_batch_failures\" -eq 0"
+    )
+    return {"ok": True, "batch": {"command": command, "entries": entries, "count": len(usable)}}
+
+
 @app.put("/api/managed-app-hosts/policies/{resource_id:path}")
 async def set_managed_app_host_policy(resource_id: str, request: Request):
     resource = _managed_host_resource(resource_id)

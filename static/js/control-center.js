@@ -38,6 +38,9 @@ let managedHostSetup={
   assistedVerification:null,
   assistedCopied:false,
   copyFeedback:null,
+  bootstrapCollapsed:false,
+  batchBootstrap:null,
+  batchBootstrapResults:null,
   restartVerification:null,
   restartRequested:false,
   restartPollTimer:null,
@@ -9438,6 +9441,9 @@ function managedHostStepsHtml(setup=managedHostSetup){
 }
 
 function managedHostWorkspaceFooterHtml(setup=managedHostSetup){
+  if(setup.batchActive&&setup.batchBootstrap&&!setup.selected){
+    return `<span class="managed-host-footer-status">Executa una sola ordre al PVE i després verifica tots els accessos.</span><button class="action-btn primary" data-managed-host-batch-verify>Ja he executat l'ordre · Verificar tots</button>`;
+  }
   const selected=(setup.candidates||[]).find(item=>item.id===setup.selected);
   if(setup.loading || setup.candidates===null)
     return `<span class="managed-host-footer-status">Carregant recursos…</span><button class="action-btn primary" disabled>Continua</button>`;
@@ -9537,6 +9543,14 @@ function managedAppHostSetupHtml(){
     ${setup.error?`<div class="setup-feedback error">${esc(setup.error)}</div>`:""}
     ${setup.candidates===null?`
       <div class="managed-host-loading">Carregant recursos descoberts…</div>
+    `:setup.batchActive&&setup.batchBootstrap&&!setup.selected?`
+      <div class="managed-host-guidance temporary_access tone-attention managed-host-bootstrap-guidance">
+        <div class="setup-kicker">Accés temporal batch</div>
+        <div class="managed-host-result-head"><h3>Una sola ordre per ${(setup.batchBootstrap.entries||[]).filter(item=>item.ok).length} hosts</h3><span class="overview-badge temporary_access">PVE</span></div>
+        <p>Aquesta ordre només crea l'accés temporal PCC als hosts seleccionats. No instal·la Docker, no toca storage i no prepara els hosts.</p>
+        ${setup.bootstrapCollapsed?`<div class="setup-feedback success"><strong>✓ Ordre copiada</strong><small>Instruccions plegades. <button class="mini-btn" data-managed-host-show-bootstrap>Mostrar instruccions</button></small></div>`:`<pre class="managed-host-command">${esc(setup.batchBootstrap.command)}</pre><div class="managed-host-bootstrap-actions"><button class="action-btn primary" data-managed-host-copy-batch-bootstrap>Copiar ordre per a tots</button>${managedHostCopyFeedbackHtml(setup,"batch-bootstrap")}</div>`}
+        <div class="managed-host-batch-status">${(setup.batchBootstrap.entries||[]).map(item=>`<span class="${item.ok?"pending":"error"}">${item.ok?"○":"!"} ${esc(item.name||item.resource_id)}${item.ok?"":` · ${esc(item.error||"No preparable")}`}</span>`).join("")}</div>
+      </div>
     `:selecting&&!setup.batchActive?`
       <div class="managed-host-candidates">
         ${(setup.candidates||[]).map(item=>{
@@ -9592,6 +9606,13 @@ function closeManagedHostWorkspace(){
   cancelManagedHostRestartPolling({pause:true});
   cancelManagedHostSessionPolling();
   managedHostWorkspaceOpen=false;
+  resetManagedHostFlow();
+  managedHostSetup.candidates=null;
+  managedHostSetup.selectedIds=[];
+  managedHostSetup.batchCompleted=[];
+  managedHostSetup.batchActive=false;
+  managedHostSetup.batchBootstrap=null;
+  managedHostSetup.batchBootstrapResults=null;
   document.body.classList.remove("managed-host-workspace-open");
   document.getElementById("managedHostWorkspace")?.remove();
 }
@@ -9622,6 +9643,15 @@ function renderManagedHostWorkspace(){
 }
 
 function openManagedHostWorkspace(){
+  if(!managedHostWorkspaceOpen){
+    resetManagedHostFlow();
+    managedHostSetup.candidates=null;
+    managedHostSetup.selectedIds=[];
+    managedHostSetup.batchCompleted=[];
+    managedHostSetup.batchActive=false;
+    managedHostSetup.batchBootstrap=null;
+    managedHostSetup.batchBootstrapResults=null;
+  }
   managedHostWorkspaceOpen=true;
   renderManagedHostWorkspace();
   loadManagedHostCandidates(renderManagedHostWorkspace);
@@ -9774,11 +9804,11 @@ function managedHostBootstrapHtml(setup,preflight){
       <li>Obre el Shell del node Proxmox <strong>${esc(setup.bootstrap.node)}</strong>.</li>
       <li>Copia i executa aquesta ordre:</li>
     </ol>
-    <pre class="managed-host-command">${esc(setup.bootstrap.command)}</pre>
+    ${setup.bootstrapCollapsed?`<div class="setup-feedback success"><strong>✓ Ordre copiada</strong><small>L'ordre queda plegada perquè puguis continuar. <button class="mini-btn" data-managed-host-show-bootstrap>Mostrar instruccions</button></small></div>`:`<pre class="managed-host-command">${esc(setup.bootstrap.command)}</pre>
     <div class="managed-host-bootstrap-actions">
       <button class="action-btn primary" data-managed-host-copy-bootstrap>Copiar ordre</button>
       ${managedHostCopyFeedbackHtml(setup,"bootstrap")}
-    </div>
+    </div>`}
     <div class="managed-host-manual-return"><strong>3.</strong><span>Quan l'ordre hagi acabat, torna aquí i prem «Ja he executat l'ordre · Verificar i continuar».</span></div>
     <div class="managed-host-passed-summary">✓ Preflight read-only completat</div>
     ${verification?.status==="checking"?`<div class="setup-feedback info" role="status">Comprovant si PCC ja pot connectar i executant la inspecció dependent…</div>`:""}
@@ -9994,11 +10024,63 @@ async function generateManagedHostBootstrap(rerender){
     managedHostSetup.bootstrapFingerprint=data.bootstrap.host_key_fingerprint||"";
     managedHostSetup.bootstrapVerification=null;
     managedHostSetup.bootstrapCopied=false;
+    managedHostSetup.bootstrapCollapsed=false;
     managedHostSetup.copyFeedback=null;
     managedHostSetup.address=data.bootstrap.address||address;
     managedHostSetup.port=Number(data.bootstrap.port||managedHostSetup.port||22);
     managedHostSetup.accessMode="bootstrap";
   }catch(error){managedHostSetup.error=error.message||"No s'ha pogut generar el pas assistit"}
+  rerender();
+}
+
+async function generateManagedHostBatchBootstrap(rerender){
+  managedHostSetup.error=null;
+  try{
+    const response=await fetch("/api/managed-app-hosts/bootstrap-guidance-batch",{
+      method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({resource_ids:managedHostSetup.selectedIds||[]})
+    });
+    const data=await response.json().catch(()=>{throw new Error(`Resposta invàlida del servidor (${response.status})`)});
+    if(!response.ok||!data.ok)throw new Error(data.error||"No s'ha pogut generar el bootstrap batch");
+    managedHostSetup.batchBootstrap=data.batch;
+    managedHostSetup.selected=null;
+    managedHostSetup.bootstrapCollapsed=false;
+    managedHostSetup.copyFeedback=null;
+  }catch(error){managedHostSetup.error=error.message||"No s'ha pogut generar el bootstrap batch"}
+  rerender();
+}
+
+async function verifyManagedHostBatchBootstrap(rerender){
+  const entries=(managedHostSetup.batchBootstrap?.entries||[]).filter(item=>item.ok);
+  managedHostSetup.error=null;
+  const verified=[];
+  for(const entry of entries){
+    try{
+      const response=await fetch("/api/managed-app-hosts/preflight",{
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({resource_id:entry.resource_id,temporary_access:{
+          address:entry.address,port:entry.port,bootstrap_id:entry.id,host_key_fingerprint:entry.host_key_fingerprint
+        }})
+      });
+      const data=await response.json();
+      if(response.ok&&data.ok)verified.push({entry,preflight:data.preflight});
+    }catch(_error){}
+  }
+  if(!verified.length){
+    managedHostSetup.error="PCC encara no pot verificar cap dels accessos temporals. Revisa el resultat de l'ordre al PVE.";
+    rerender();
+    return;
+  }
+  const first=verified[0];
+  managedHostSetup.batchBootstrapResults=Object.fromEntries(verified.map(item=>[item.entry.resource_id,item]));
+  managedHostSetup.selected=first.entry.resource_id;
+  managedHostSetup.preflight=first.preflight;
+  managedHostSetup.bootstrap={...first.entry};
+  managedHostSetup.bootstrapFingerprint=first.entry.host_key_fingerprint;
+  managedHostSetup.address=first.entry.address;
+  managedHostSetup.port=first.entry.port;
+  managedHostSetup.bootstrapVerification={status:"completed"};
+  managedHostSetup.bootstrapCollapsed=true;
   rerender();
 }
 
@@ -10137,6 +10219,7 @@ async function copyManagedHostCommand(command,target,rerender){
   try{
     await writeManagedHostClipboard(command);
     managedHostSetup.copyFeedback={target,status:"copied"};
+    if(target==="bootstrap")managedHostSetup.bootstrapCollapsed=true;
     managedHostSetup.error=null;
   }catch(error){
     managedHostSetup.copyFeedback={
@@ -10300,6 +10383,7 @@ function resetManagedHostFlow({keepSelection=false}={}){
   managedHostSetup.assistedVerification=null;
   managedHostSetup.assistedCopied=false;
   managedHostSetup.copyFeedback=null;
+  managedHostSetup.bootstrapCollapsed=false;
   managedHostSetup.restartVerification=null;
   managedHostSetup.restartRequested=false;
   managedHostSetup.accessMode=null;
@@ -10318,23 +10402,42 @@ function bindManagedHostInteractions(rerender){
       rerender();
     };
   });
-  document.querySelector("[data-managed-host-batch-start]")?.addEventListener("click",()=>{
-    const ids=managedHostSetup.selectedIds||[];
+  document.querySelector("[data-managed-host-batch-start]")?.addEventListener("click",async()=>{
+    const ids=[...(managedHostSetup.selectedIds||[])];
     if(!ids.length)return;
     resetManagedHostFlow();
-    managedHostSetup.batchActive=true;
+    managedHostSetup.selectedIds=ids;
+    managedHostSetup.batchActive=ids.length>1;
     managedHostSetup.batchCompleted=[];
-    managedHostSetup.selected=ids[0];
-    rerender();
+    if(ids.length>1){
+      await generateManagedHostBatchBootstrap(rerender);
+    }else{
+      managedHostSetup.selected=ids[0];
+      rerender();
+    }
   });
   document.querySelector("[data-managed-host-batch-next]")?.addEventListener("click",()=>{
     if(managedHostSetup.selected&&!managedHostSetup.batchCompleted.includes(managedHostSetup.selected))
       managedHostSetup.batchCompleted.push(managedHostSetup.selected);
     const next=managedHostBatchRemaining(managedHostSetup)[0];
     if(!next)return;
+    const batchResult=managedHostSetup.batchBootstrapResults?.[next];
+    const batchBootstrap=managedHostSetup.batchBootstrap;
+    const batchResults=managedHostSetup.batchBootstrapResults;
     resetManagedHostFlow({keepSelection:true});
+    managedHostSetup.batchBootstrap=batchBootstrap;
+    managedHostSetup.batchBootstrapResults=batchResults;
     managedHostSetup.selected=next;
     managedHostSetup.batchActive=true;
+    if(batchResult){
+      managedHostSetup.preflight=batchResult.preflight;
+      managedHostSetup.bootstrap={...batchResult.entry};
+      managedHostSetup.bootstrapFingerprint=batchResult.entry.host_key_fingerprint;
+      managedHostSetup.address=batchResult.entry.address;
+      managedHostSetup.port=batchResult.entry.port;
+      managedHostSetup.bootstrapVerification={status:"completed"};
+      managedHostSetup.bootstrapCollapsed=true;
+    }
     rerender();
   });
   document.querySelector("[data-managed-host-change]")?.addEventListener("click",()=>{
@@ -10369,8 +10472,20 @@ function bindManagedHostInteractions(rerender){
   };
   document.getElementById("managedHostBootstrapAddress")?.addEventListener("change",invalidateBootstrapIdentity);
   document.getElementById("managedHostBootstrapPort")?.addEventListener("change",invalidateBootstrapIdentity);
+  document.querySelector("[data-managed-host-copy-batch-bootstrap]")?.addEventListener("click",async()=>{
+    await copyManagedHostCommand(managedHostSetup.batchBootstrap?.command,"batch-bootstrap",rerender);
+    managedHostSetup.bootstrapCollapsed=true;
+    rerender();
+    requestAnimationFrame(()=>document.querySelector("[data-managed-host-batch-verify]")?.scrollIntoView({behavior:"smooth",block:"center"}));
+  });
+  document.querySelector("[data-managed-host-batch-verify]")?.addEventListener("click",()=>verifyManagedHostBatchBootstrap(rerender));
   document.querySelector("[data-managed-host-copy-bootstrap]")?.addEventListener("click",async()=>{
     await copyManagedHostCommand(managedHostSetup.bootstrap?.command,"bootstrap",rerender);
+    requestAnimationFrame(()=>document.querySelector("[data-managed-host-bootstrap-inspect]")?.scrollIntoView({behavior:"smooth",block:"center"}));
+  });
+  document.querySelector("[data-managed-host-show-bootstrap]")?.addEventListener("click",()=>{
+    managedHostSetup.bootstrapCollapsed=false;
+    rerender();
   });
   document.querySelector("[data-managed-host-copy-assisted]")?.addEventListener("click",async()=>{
     await copyManagedHostCommand(

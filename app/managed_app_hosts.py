@@ -382,9 +382,14 @@ def build_preflight(
     ))
 
     existing_runtime = bool(guest.get("docker") and guest.get("compose_v2"))
+    host_mode = str(guest.get("host_mode") or "").strip()
     adoption_mode = (
-        guest.get("host_mode") == "adopt_existing_runtime"
-        or (existing_runtime and not bool(guest.get("storage_ready")))
+        host_mode == "adopt_existing_runtime"
+        or (
+            existing_runtime
+            and not host_mode
+            and (not bool(guest.get("storage_ready")) or bool(guest.get("storage_empty")))
+        )
     )
 
     if resource_type == "lxc":

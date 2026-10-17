@@ -644,6 +644,23 @@ class ManagedAppHostAdoptionTests(unittest.TestCase):
         self.assertNotIn("managed_storage", host.capabilities)
         self.assertFalse(host.install_placement_allowed)
 
+    def test_partial_legacy_adoption_with_empty_storage_remains_adoptable(self):
+        item = resource()
+        preflight = build_preflight(
+            item,
+            site(),
+            guest=ready_guest(
+                host_mode=None,
+                storage_ready=True,
+                storage_empty=True,
+                free_bytes=6 * 1024 ** 3,
+            ),
+        )
+        self.assertEqual(preflight["mode"], "adopt_existing_runtime")
+        free = next(c for c in preflight["checks"] if c["id"] == "free_space")
+        self.assertEqual(free["status"], "warning")
+        self.assertTrue(preflight["ready"])
+
     def test_adoption_marker_keeps_mode_after_a_storage_directory_exists(self):
         item = resource(215)
         preflight = build_preflight(

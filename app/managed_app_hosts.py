@@ -56,6 +56,35 @@ def resource_identity(resource):
     return f"proxmox:{node}:{resource_type}:{vmid}"
 
 
+
+
+def resource_instance_fingerprint(resource, pve_config):
+    """Stable-enough Proxmox guest incarnation fingerprint.
+
+    VMIDs are reusable.  The NIC MACs are generated with the guest and survive
+    normal DHCP/address changes, so they let PCC distinguish a registered guest
+    from a later guest created with the same VMID without contacting the guest.
+    """
+    values = []
+    for key in sorted(
+        (key for key in (pve_config or {}) if re.fullmatch(r"net\d+", str(key))),
+        key=lambda key: int(str(key)[3:]),
+    ):
+        raw = str((pve_config or {}).get(key) or "")
+        match = re.search(r"(?:^|,)hwaddr=([^,]+)", raw, re.IGNORECASE)
+        if not match:
+            # QEMU commonly stores the MAC as virtio=AA:BB:... rather than hwaddr=.
+            match = re.search(r"(?:^|,)(?:virtio|e1000|rtl8139|vmxnet3)=([^,]+)", raw, re.IGNORECASE)
+        if match:
+            mac = re.sub(r"[^0-9a-f]", "", match.group(1).lower())
+            if mac:
+                values.append(f"{key}:{mac}")
+    if not values:
+        return None
+    identity = resource_identity(resource)
+    payload = identity + "|" + "|".join(values)
+    return "sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
 def suggested_ssh_addresses(pve_config, interfaces):
     """Return management addresses, preferring NICs declared by Proxmox.
 
@@ -803,6 +832,7 @@ def managed_site_host(
     host_key_records=None,
     storage_root=None,
     now=None,
+    instance_fingerprint=None,
 ):
     if not preflight.get("ready"):
         raise PreparationBlockedError("Post-preparation validation did not pass.")
@@ -834,5 +864,6 @@ def managed_site_host(
             "mode": "adopt_existing_runtime" if adoption else "prepare_host",
             "validated_at": now,
             "resource": _resource_document(resource),
+            "instance_fingerprint": instance_fingerprint,
         },
     )

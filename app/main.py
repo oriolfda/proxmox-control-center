@@ -61,6 +61,7 @@ from app.managed_app_hosts import (
     build_preflight as build_managed_host_preflight,
     build_preparation_plan,
     resource_identity as managed_host_resource_identity,
+    resource_instance_fingerprint,
     suggested_ssh_addresses,
 )
 from app.install_catalog import load_install_artifacts, load_install_bundle
@@ -1995,12 +1996,50 @@ def _managed_host_restart_guidance(preflight, restart):
     return preflight
 
 
+async def _reconciled_managed_host_candidates():
+    candidates = build_managed_host_candidates(
+        state.get("resources") or [], site_config_store.SITE_CONFIG
+    )
+    hosts = {host.id: host for host in site_config_store.SITE_CONFIG.hosts}
+    for item in candidates:
+        if item.get("classification") != "managed":
+            continue
+        host = hosts.get(item.get("id"))
+        resource = _managed_host_resource(item.get("id"))
+        if not host or not resource:
+            continue
+        registered = host.managed_app_host.get("instance_fingerprint")
+        current = None
+        try:
+            pve_config = await pve_get(
+                f"/nodes/{resource.get('node')}/{resource.get('type')}/{resource.get('vmid')}/config"
+            )
+            current = resource_instance_fingerprint(resource, pve_config)
+        except Exception:
+            pass
+
+        replaced = bool(registered and current and registered != current)
+        if not registered:
+            # Records created before incarnation fingerprints existed are verified
+            # once through their restricted PCC identity. A recreated VMID will
+            # not possess that identity, so it must be explicitly relinked.
+            guest = await _inspect_managed_host_guest(resource)
+            replaced = not bool(guest.get("accessible"))
+
+        if replaced:
+            item["classification"] = "relink"
+            item["selectable"] = True
+            item["recommended_score"] = max(int(item.get("recommended_score") or 0), 90)
+            item["reasons"] = [
+                "La instància actual no coincideix amb el Managed App Host registrat. Cal tornar-la a vincular."
+            ]
+            item["instance_changed"] = True
+    return candidates
+
+
 @app.get("/api/managed-app-hosts/candidates")
 async def managed_app_host_candidates():
-    candidates = build_managed_host_candidates(
-        state.get("resources") or [],
-        site_config_store.SITE_CONFIG,
-    )
+    candidates = await _reconciled_managed_host_candidates()
     return {
         "ok": True,
         "candidates": candidates,
@@ -2020,10 +2059,7 @@ async def managed_app_host_bootstrap_guidance(request: Request):
         return {"ok": False, "error": "El bootstrap assistit només està disponible per LXC."}
     candidate = next(
         (
-            item for item in build_managed_host_candidates(
-                state.get("resources") or [],
-                site_config_store.SITE_CONFIG,
-            )
+            item for item in await _reconciled_managed_host_candidates()
             if item.get("id") == resource_id
         ),
         None,
@@ -2099,9 +2135,7 @@ async def managed_app_host_bootstrap_guidance_batch(request: Request):
 
     candidates = {
         item.get("id"): item
-        for item in build_managed_host_candidates(
-            state.get("resources") or [], site_config_store.SITE_CONFIG
-        )
+        for item in await _reconciled_managed_host_candidates()
     }
     from app.managed_host_runtime import generate_ssh_keypair, lxc_bootstrap_command
     from app.managed_host_ssh import ManagedHostSshError, scan_host_key
@@ -2663,6 +2697,9 @@ async def create_managed_host_preparation_session(request: Request):
             validation_status="valid",
             validated_at=int(time.time()),
         )
+        current_pve_config = await pve_get(
+            f"/nodes/{resource.get('node')}/{resource.get('type')}/{resource.get('vmid')}/config"
+        )
         host = managed_site_host(
             resource,
             postflight,
@@ -2671,6 +2708,7 @@ async def create_managed_host_preparation_session(request: Request):
             credential_ref=credential_ref,
             host_key_records=host_key_records,
             storage_root=storage_root,
+            instance_fingerprint=resource_instance_fingerprint(resource, current_pve_config),
         )
         try:
             updated = previous_config.with_host(host)

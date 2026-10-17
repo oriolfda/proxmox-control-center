@@ -9556,10 +9556,11 @@ function managedAppHostSetupHtml(){
         ${(setup.candidates||[]).map(item=>{
           const checked=selectedIds.has(item.id);
           const managed=item.classification==="managed";
+          const relink=item.classification==="relink";
           return `<button class="managed-host-candidate ${checked?"selected":""} ${item.selectable?"":"blocked"} ${managed?"managed":""}"
                   data-managed-host-toggle="${esc(item.id)}" ${item.selectable?"":"disabled"} aria-pressed="${checked?"true":"false"}">
             <span><strong>${checked?"☑ ":managed?"✓ ":"☐ "}${esc(item.name)}</strong><small>${esc(item.resource.node)} · ${esc(item.resource.type.toUpperCase())} ${item.resource.vmid}</small></span>
-            <em>${managed?"Ja Managed":esc(managedHostClassLabel(item.classification))}</em>
+            <em>${managed?"Ja Managed":relink?"Torna a vincular":esc(managedHostClassLabel(item.classification))}</em>
             ${item.reasons?.length?`<small>${esc(item.reasons.join(" "))}</small>`:""}
           </button>`;
         }).join("") || `<div class="overview-muted">No hi ha cap CT/VM descobert.</div>`}
@@ -9661,7 +9662,7 @@ function openManagedHostWorkspace(){
 }
 
 function managedHostClassLabel(value){
-  return ({candidate:"Candidat",managed:"Managed",limited:"Limited",readonly:"Readonly",protected:"Protegit",incompatible:"No preparable"})[value]||value;
+  return ({candidate:"Candidat",relink:"Torna a vincular",managed:"Managed",limited:"Limited",readonly:"Readonly",protected:"Protegit",incompatible:"No preparable"})[value]||value;
 }
 
 function managedHostGuidanceClass(nextAction={}){

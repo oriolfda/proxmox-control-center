@@ -35,8 +35,20 @@ function normalizedAppHostFilters(data){
 
 function toggleAppHostFilter(ct){
   ct=Number(ct);
-  if(appHostFilters.has(ct)) appHostFilters.delete(ct);
-  else appHostFilters.add(ct);
+  const data=window.currentAppsData;
+  const known=Object.values(data?.hosts||{}).map(h=>Number(h.ct)).filter(Number.isFinite);
+  if(!known.includes(ct))return;
+  // Empty is the compact persisted representation of “all hosts visible”.
+  // On the first click, materialize all hosts and switch only the clicked light off.
+  if(appHostFilters.size===0) appHostFilters=new Set(known);
+  if(appHostFilters.has(ct)){
+    // Keep at least one host visible; “Tots” is the explicit reset to all.
+    if(appHostFilters.size>1) appHostFilters.delete(ct);
+  }else{
+    appHostFilters.add(ct);
+  }
+  // Canonicalize a fully-enabled set back to the compact “all” representation.
+  if(known.length && known.every(hostCt=>appHostFilters.has(hostCt))) appHostFilters.clear();
   persistAppHostFilters();
   renderAppHostFilters();
   renderAppsTable();
@@ -66,12 +78,14 @@ function renderAppHostFilters(){
     </button>
     ${hosts.map(h=>{
       const ct=Number(h.ct);
-      const active=filters.has(ct);
+      const active=filters.size===0||filters.has(ct);
       const count=(data.apps||[]).filter(a=>Number(a.ct)===ct).length;
       return `<button class="host-pill host-filter ${active?"active":""} ${h.online?"":"offline"}"
-                      type="button" onclick="toggleAppHostFilter(${ct})" aria-pressed="${active}">
-                <span class="state-dot ${h.online?"ok":""}"></span>
-                CT${ct} ${esc(h.name)} <span class="host-filter-count">${count}</span>
+                      type="button" onclick="toggleAppHostFilter(${ct})" aria-pressed="${active}"
+                      title="${active?"Oculta":"Mostra"} les apps de CT${ct}">
+                <span class="host-filter-light" aria-hidden="true"></span>
+                <span class="host-filter-label">CT${ct} ${esc(h.name)}</span>
+                <span class="host-filter-count">${count}</span>
               </button>`;
     }).join("")}`;
 }

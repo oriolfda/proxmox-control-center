@@ -5698,7 +5698,9 @@ function showDiscoverInstallConfiguration(){
     field=>discoverInstallFieldMode(field)==="ADVANCED"
   );
 
-  closeDiscoverInstallDialog();
+  // This is an in-wizard transition, not a close/cancel. Keep the current
+  // plan, selected target and reinstall policy alive for the next step.
+  document.getElementById("discoverInstallDialog")?.remove();
 
   const overlay=document.createElement("div");
   overlay.id="discoverInstallDialog";
@@ -5990,7 +5992,8 @@ async function collectDiscoverInstallConfiguration(){
         </div>
       `;
 
-  closeDiscoverInstallDialog();
+  // Moving from configuration to review must preserve the wizard state too.
+  document.getElementById("discoverInstallDialog")?.remove();
 
   const overlay=document.createElement("div");
   overlay.id="discoverInstallDialog";

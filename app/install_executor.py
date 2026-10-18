@@ -867,13 +867,16 @@ async def run_install(session,context,on_change):
             30,
         )
 
-        for index,service in enumerate(services,1):
+        # Only long-running runtime services must still be running here.
+        # One-shot/init services are expected to exit successfully during
+        # deployment and are classified separately as deploy_only above.
+        for index,service in enumerate(runtime_services,1):
             await stream_operation(
                 session,
                 on_change,
                 "validate",
                 (
-                    f"Comprovant servei {index}/{len(services)} "
+                    f"Comprovant servei {index}/{len(runtime_services)} "
                     f"· {service}"
                 ),
                 host,

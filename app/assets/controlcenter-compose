@@ -24,9 +24,16 @@ validate_compose() {
   resolved=$(readlink -f -- "$candidate")
   test "$resolved" = "$candidate" || { echo "Compose path must be canonical" >&2; exit 2; }
 
-  # Adopted hosts keep their existing layout. Authorize only Compose files that
-  # Docker itself identifies as configuration for an existing Compose project;
-  # this avoids granting controlcenter arbitrary root-level docker compose access.
+  # PCC-created projects have no Docker Compose labels until their first `up`.
+  # Trust their compose file only when it lives in a project directory explicitly
+  # prepared by controlcenter-install and protected by the PCC ownership marker.
+  project_dir=${resolved%/*}
+  if [ "${resolved##*/}" = "compose.yml" ] && [ -f "$project_dir/.pcc-managed" ] && [ ! -L "$project_dir/.pcc-managed" ]; then
+    return 0
+  fi
+
+  # Adopted hosts keep their existing layout. Authorize Compose files that Docker
+  # identifies as configuration for an already discovered Compose project.
   found=no
   for cid in $(docker ps -aq); do
     configured=$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.project.config_files" }}' "$cid" 2>/dev/null || true)

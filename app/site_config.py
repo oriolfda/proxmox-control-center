@@ -173,11 +173,18 @@ class SiteHost:
             # Compatibility hosts predate the Managed App Host document.
             return True
 
+        # A ready adopted Managed App Host is also a valid install target.
+        # Adoption deliberately does not create a managed storage root, but the
+        # restricted PCC lifecycle helper can create /srv/pcc/apps lazily when
+        # the user explicitly installs a new application.  Keep this canonical
+        # authorization rule aligned with install_planner._host_profile().
+        capabilities = set(self.capabilities)
         return (
             managed.get("schema_version") == 1
             and managed.get("readiness") == "ready"
             and bool(managed.get("validated_at"))
-            and "managed_storage" in self.capabilities
+            and "docker" in capabilities
+            and "pcc_lifecycle" in capabilities
         )
 
     def to_dict(self):

@@ -4949,6 +4949,12 @@ async function openDiscoverInstall(event){
   const app=data?.apps?.find(x=>x.id===selectedDiscoverApp);
   if(!app)return;
 
+  // A target choice belongs only to the current install wizard.  Every new
+  // install starts from the server-side recommendation/default host.
+  window.discoverInstallTargetVmid=null;
+  window.discoverInstallPlan=null;
+  window.discoverInstallSecretPolicy=null;
+
   const train=encodeURIComponent(app.train||"stable");
   const name=encodeURIComponent(app.catalog_name||app.name||"");
 
@@ -4982,6 +4988,9 @@ async function closeDiscoverInstallDialog(){
   const appId=selectedDiscoverApp;
 
   dialog?.remove();
+  window.discoverInstallTargetVmid=null;
+  window.discoverInstallPlan=null;
+  window.discoverInstallSecretPolicy=null;
 
   if(!completed)return;
 

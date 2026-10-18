@@ -5014,7 +5014,11 @@ async function closeDiscoverInstallDialog(){
 }
 
 function showDiscoverInstallDialog(app,state={}){
-  closeDiscoverInstallDialog();
+  // Re-rendering the current wizard must not run the close lifecycle: that
+  // intentionally clears the user's temporary target selection.  Only replace
+  // the dialog DOM here; closeDiscoverInstallDialog() remains the explicit
+  // cancel/finish path.
+  document.getElementById("discoverInstallDialog")?.remove();
 
   const overlay=document.createElement("div");
   overlay.id="discoverInstallDialog";

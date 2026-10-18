@@ -5,6 +5,99 @@ let appDetailMode="normal";
 window.appUpdateAssessments=window.appUpdateAssessments||{};
 let selectedResource=null;
 let appSearch="";
+const APP_HOST_FILTER_STORAGE_KEY="pcc.apps.hostFilters";
+let appHostFilters=new Set();
+
+function loadAppHostFilters(){
+  try{
+    const raw=JSON.parse(localStorage.getItem(APP_HOST_FILTER_STORAGE_KEY)||"[]");
+    appHostFilters=new Set((Array.isArray(raw)?raw:[]).map(Number).filter(Number.isFinite));
+  }catch(_error){
+    appHostFilters=new Set();
+  }
+}
+
+function persistAppHostFilters(){
+  try{
+    localStorage.setItem(APP_HOST_FILTER_STORAGE_KEY,JSON.stringify([...appHostFilters]));
+  }catch(_error){}
+}
+
+function normalizedAppHostFilters(data){
+  const known=new Set(Object.values(data?.hosts||{}).map(h=>Number(h.ct)));
+  const valid=new Set([...appHostFilters].filter(ct=>known.has(Number(ct))));
+  if(valid.size!==appHostFilters.size){
+    appHostFilters=valid;
+    persistAppHostFilters();
+  }
+  return valid;
+}
+
+function toggleAppHostFilter(ct){
+  ct=Number(ct);
+  if(appHostFilters.has(ct)) appHostFilters.delete(ct);
+  else appHostFilters.add(ct);
+  persistAppHostFilters();
+  renderAppHostFilters();
+  renderAppsTable();
+}
+
+function clearAppHostFilters(){
+  appHostFilters.clear();
+  persistAppHostFilters();
+  renderAppHostFilters();
+  renderAppsTable();
+}
+
+function renderAppHostFilters(){
+  const data=window.currentAppsData;
+  const target=document.getElementById("hostHealth");
+  if(!data||!target)return;
+  const filters=normalizedAppHostFilters(data);
+  const hosts=Object.values(data.hosts||{}).sort((a,b)=>a.ct-b.ct);
+  if(!hosts.length){
+    target.innerHTML='<div class="host-pill offline">Managed App Host pendent</div>';
+    return;
+  }
+  target.innerHTML=`
+    <button class="host-pill host-filter ${filters.size===0?"active":""}"
+            type="button" onclick="clearAppHostFilters()" aria-pressed="${filters.size===0}">
+      Tots
+    </button>
+    ${hosts.map(h=>{
+      const ct=Number(h.ct);
+      const active=filters.has(ct);
+      const count=(data.apps||[]).filter(a=>Number(a.ct)===ct).length;
+      return `<button class="host-pill host-filter ${active?"active":""} ${h.online?"":"offline"}"
+                      type="button" onclick="toggleAppHostFilter(${ct})" aria-pressed="${active}">
+                <span class="state-dot ${h.online?"ok":""}"></span>
+                CT${ct} ${esc(h.name)} <span class="host-filter-count">${count}</span>
+              </button>`;
+    }).join("")}`;
+}
+
+function updateInstalledAppsSummary(apps,data){
+  const healthSummary=apps.reduce((acc,app)=>{
+    const status=getAppHealth(app).status;
+    acc[status]=(acc[status]||0)+1;
+    return acc;
+  },{});
+  const offline=Object.values(data?.hosts||{}).filter(h=>!h.online).length;
+  const filters=normalizedAppHostFilters(data);
+  const badges=[
+    `${apps.length} apps${filters.size?" filtrades":""}`,
+    healthSummary.healthy?`${healthSummary.healthy} healthy`:null,
+    healthSummary.running?`${healthSummary.running} running`:null,
+    healthSummary.degraded?`${healthSummary.degraded} degraded`:null,
+    healthSummary.unhealthy?`${healthSummary.unhealthy} unhealthy`:null,
+    healthSummary.starting?`${healthSummary.starting} starting`:null,
+    healthSummary.problem?`${healthSummary.problem} problem`:null,
+    healthSummary.stopped?`${healthSummary.stopped} stopped`:null,
+    offline?`${offline} hosts offline`:"Tots els hosts online"
+  ].filter(Boolean);
+  const summary=document.getElementById("summary");
+  if(summary)summary.innerHTML=badges.map(x=>`<div class="badge">${esc(x)}</div>`).join("");
+}
 let setupStatusCache=null;
 let onboardingActive=false;
 let onboardingValidationNonce=0;
@@ -3951,14 +4044,22 @@ function renderAppsTable(){
   if(!data)return;
 
   const q=appSearch.trim().toLowerCase();
+  const hostFilters=normalizedAppHostFilters(data);
   const apps=data.apps.filter(a=>{
+    if(hostFilters.size && !hostFilters.has(Number(a.ct)))return false;
     if(!q)return true;
     return `${a.name} ${a.host} ${a.ct} ${(a.components||[]).map(c=>c.service+" "+c.image).join(" ")}`
       .toLowerCase().includes(q);
   });
+  updateInstalledAppsSummary(apps,data);
 
   const tbody=document.getElementById("appsBody");
   if(!tbody)return;
+
+  if(selectedApp && !apps.some(a=>`${a.ct}:${a.name}`===selectedApp)){
+    selectedApp=apps.length?`${apps[0].ct}:${apps[0].name}`:null;
+    appDetailMode="normal";
+  }
 
   tbody.innerHTML=apps.map(a=>{
     const key=`${a.ct}:${a.name}`;
@@ -7241,6 +7342,7 @@ async function fetchAppsData(){
 
 
 async function loadApps(){
+  loadAppHostFilters();
   await loadIconIndex();
   await ensureDiscoverCatalog();
 
@@ -7345,17 +7447,7 @@ async function loadApps(){
       </div>`;
   }
 
-  document.getElementById("hostHealth").innerHTML=
-    Object.values(data.hosts).length
-      ? Object.values(data.hosts)
-          .sort((a,b)=>a.ct-b.ct)
-          .map(h=>`
-            <div class="host-pill ${h.online?"":"offline"}">
-              <span class="state-dot ${h.online?"ok":""}"></span>
-              CT${h.ct} ${esc(h.name)}
-            </div>
-          `).join("")
-      : `<div class="host-pill offline">Managed App Host pendent</div>`;
+  renderAppHostFilters();
 
   bindSystemSetupLinks();
   renderAppsTable();

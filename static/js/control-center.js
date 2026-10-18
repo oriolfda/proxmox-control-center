@@ -188,6 +188,14 @@ function resourceDiskUsage(resource){
 }
 
 function resourceDiskHtml(resource,{compact=false}={}){
+  // Proxmox reports configured virtual disk capacity for QEMU guests, but not
+  // filesystem usage inside the guest unless a separate guest-aware source is
+  // available. Do not present a missing measurement as 0% usage.
+  if(resource?.type==="qemu"){
+    const assigned=Math.max(0,Number(resource?.maxdisk)||0);
+    if(!assigned)return '<span class="resource-muted">—</span>';
+    return `<span class="resource-muted" title="Ús intern del guest no disponible">${bytes(assigned)} assignats</span>`;
+  }
   const disk=resourceDiskUsage(resource);
   if(!disk)return '<span class="resource-muted">—</span>';
   return `
@@ -309,7 +317,7 @@ async function setDefaultInstallHost(resourceId,enabled){
 
 function appPolicyDescription(mode){
   if(mode==="readonly") return "Només inventari i monitorització.";
-  if(mode==="limited") return "Inventari, monitorització i actualitzacions.";
+  if(mode==="limited") return "Operació quotidiana i actualitzacions; sense instal·lar ni desinstal·lar.";
   if(mode==="managed") return "Instal·lacions, actualitzacions i desinstal·lacions.";
   return "";
 }

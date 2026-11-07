@@ -1,0 +1,30 @@
+name: Sync QA to Forgejo
+
+on:
+  push:
+    branches:
+      - qa
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout QA
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Push QA to Forgejo
+        env:
+          FORGEJO_QA_TOKEN: ${{ secrets.FORGEJO_QA_TOKEN }}
+        run: |
+          test -n "$FORGEJO_QA_TOKEN" || { echo "Missing FORGEJO_QA_TOKEN"; exit 1; }
+          AUTH="$(printf 'oriol:%s' "$FORGEJO_QA_TOKEN" | base64 -w0)"
+          git -c http.extraHeader="Authorization: Basic $AUTH" \
+            push https://git.uriester.cat/Uriester/proxmox-control-center.git \
+            HEAD:refs/heads/qa
+          unset AUTH

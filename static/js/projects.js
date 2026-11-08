@@ -77,7 +77,8 @@
       '</div></div>'+
       '<div class="pj-workspace"><div class="pj-table-wrap"><table class="pj-table"><thead><tr><th>PROJECTE</th><th>ESTAT T01</th><th>PREPARAT</th><th>DESPLEGAT</th><th>VALIDAT</th><th>ACCIÓ</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
       '<aside class="pj-side" aria-label="Detall del projecte">'+(current?projectCard(current):'<p>Selecciona un projecte</p>')+'</aside></div>'+
-      (result?'<div class="pj-notice" role="status"><strong>'+esc(result.title)+'</strong><pre class="pj-result">'+esc(result.output)+'</pre></div>':"")+\n      '<div class="pj-muted">Accions limitades a T01. REPO i P01 requereixen estat verificat.</div></div>';
+      (result?'<div class="pj-notice" role="status"><strong>'+esc(result.title)+'</strong><pre class="pj-result">'+esc(result.output)+'</pre></div>':"")+
+      '<div class="pj-muted">Accions limitades a T01. REPO i P01 requereixen estat verificat.</div></div>';
     root.querySelectorAll("[data-pj-filter]").forEach(b=>b.addEventListener("click",()=>{filter=b.dataset.pjFilter;paint(last);}));
     root.querySelectorAll("[data-pj-action]").forEach(b=>b.addEventListener("click",e=>{e.stopPropagation();runAction(b.dataset.pjAction,b.dataset.pjProject);}));\n    root.querySelectorAll("tr[data-id]").forEach(tr=>{
       const choose=()=>{selected=tr.dataset.id;paint(last);};

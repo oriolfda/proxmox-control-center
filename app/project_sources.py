@@ -5,6 +5,7 @@ No installation-specific hostnames, environment names or credentials belong here
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 import re
+import ssl
 
 import httpx
 
@@ -74,12 +75,13 @@ def normalize_snapshot(payload: dict, *, max_age_seconds: int = 900, now=None) -
     }
 
 
-async def fetch_projects(endpoint: str, token: str, *, timeout: float = 5.0, max_age_seconds: int = 900) -> dict:
+async def fetch_projects(endpoint: str, token: str, *, timeout: float = 5.0, max_age_seconds: int = 900, ca_file: str | None = None) -> dict:
     url = validate_endpoint(endpoint)
     if not isinstance(token, str) or not token.strip():
         raise ValueError("A project-source credential is required.")
     try:
-        async with httpx.AsyncClient(timeout=timeout, follow_redirects=False, trust_env=False) as client:
+        tls_context = ssl.create_default_context(cafile=ca_file) if ca_file else True
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=False, trust_env=False, verify=tls_context) as client:
             response = await client.get(
                 url,
                 headers={"Authorization": "Bearer " + token, "Accept": "application/json"},
@@ -88,6 +90,6 @@ async def fetch_projects(endpoint: str, token: str, *, timeout: float = 5.0, max
             if len(response.content) > 1024 * 1024:
                 raise ProjectSourceError("Project response exceeds size limit.")
             return normalize_snapshot(response.json(), max_age_seconds=max_age_seconds)
-    except (httpx.HTTPError, ValueError) as exc:
+    except (httpx.HTTPError, ValueError, OSError, ssl.SSLError) as exc:
         # Never include request URLs or Authorization headers in public errors.
         raise ProjectSourceError("Unable to retrieve projects from the configured source.") from exc

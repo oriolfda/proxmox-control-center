@@ -4,8 +4,8 @@
   const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const sha = v => v ? '<code title="'+esc(v)+'">'+esc(v.slice(0,10))+'</code>' : '<span class="pj-muted">Sense dades</span>';
   const css = `
-  .pj-root{max-width:1500px;margin:auto;display:grid;gap:20px;color:var(--text,#e5e7eb)}
-  .pj-hero,.pj-card{border:1px solid var(--border,#334155);background:var(--surface,#101827);border-radius:16px;padding:22px}
+  .pj-root{width:100%;max-width:none;margin:0;display:grid;gap:12px;color:var(--text,#e5e7eb)}
+  .pj-workspace{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(330px,1fr);gap:14px;min-height:460px}\n  .pj-table-wrap{overflow:auto;min-width:0;border:1px solid var(--border,#334155);border-radius:12px}\n  .pj-table{border-collapse:collapse;width:100%;text-align:left;font-size:13px}\n  .pj-table th,.pj-table td{padding:13px 11px;border-bottom:1px solid var(--border,#334155);white-space:nowrap}\n  .pj-table th{font-size:11px;color:#94a3b8;letter-spacing:.05em;background:#162235}\n  .pj-table tr[data-id]{cursor:pointer}.pj-table tr[data-id]:hover{background:#1d2d45}.pj-table tr.selected{background:#203451}\n  .pj-side{border:1px solid var(--border,#334155);border-radius:12px;padding:18px;min-width:0;align-self:start;display:grid;gap:14px}\n  .pj-side .pj-flow{grid-template-columns:1fr;gap:4px}.pj-side .pj-arrow{transform:rotate(90deg);font-size:15px}\n  .pj-side .pj-node{min-height:0;padding:11px}.pj-side .pj-details dl{grid-template-columns:1fr;gap:3px}.pj-side .pj-details dt{margin-top:8px}\n  .pj-hero,.pj-card{border:1px solid var(--border,#334155);background:var(--surface,#101827);border-radius:16px;padding:22px}
   .pj-hero{display:flex;justify-content:space-between;gap:16px;align-items:center;flex-wrap:wrap}
   .pj-title{font-size:22px;font-weight:750;margin:0 0 7px}.pj-muted{color:var(--text-muted,#94a3b8);font-size:13px}
   .pj-stats{display:flex;gap:12px;flex-wrap:wrap}.pj-stat{min-width:110px;padding:12px 16px;border:1px solid var(--border,#334155);border-radius:12px;text-align:center}
@@ -13,7 +13,7 @@
   .pj-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
   .pj-filter{display:flex;gap:8px;flex-wrap:wrap}.pj-filter button{background:transparent;border:1px solid var(--border,#334155);color:inherit;border-radius:20px;padding:7px 14px;cursor:pointer}
   .pj-filter button[aria-pressed=true]{background:#2563eb;border-color:#2563eb;color:white}
-  .pj-card{display:grid;gap:18px}.pj-card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+  .pj-card{display:grid;gap:12px;border:0;padding:0;background:transparent}.pj-card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
   .pj-name{font-weight:750;font-size:18px;overflow-wrap:anywhere}.pj-pill{font-size:12px;font-weight:700;border-radius:20px;padding:6px 11px;background:#334155;color:#e2e8f0}
   .pj-pill.warn{background:#78350f;color:#fde68a}.pj-pill.good{background:#064e3b;color:#a7f3d0}.pj-pill.unknown{background:#334155;color:#cbd5e1}
   .pj-flow{display:grid;grid-template-columns:minmax(0,1fr) 24px minmax(0,1fr) 24px minmax(0,1fr);gap:8px;align-items:center}
@@ -21,16 +21,16 @@
   .pj-node.active{border-color:#d97706}.pj-node.good{border-color:#059669}.pj-node h4{margin:0 0 9px;font-size:12px;letter-spacing:.09em;color:#94a3b8}
   .pj-node strong{display:block;font-size:14px;margin-bottom:8px}.pj-node code{font-size:12px;overflow-wrap:anywhere}.pj-arrow{text-align:center;color:#64748b;font-size:23px}
   .pj-actions{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--border,#334155)}
-  .pj-actions button{border:1px solid var(--border,#334155);border-radius:9px;padding:9px 14px;background:#1e293b;color:#cbd5e1;opacity:.6;cursor:not-allowed}
+  .pj-table button{border:1px solid var(--border,#334155);background:#1e293b;color:#94a3b8;padding:7px 9px;border-radius:8px}\n  .pj-actions button{border:1px solid var(--border,#334155);border-radius:9px;padding:9px 14px;background:#1e293b;color:#cbd5e1;opacity:.6;cursor:not-allowed}
   .pj-details summary{cursor:pointer;color:#93c5fd;font-size:13px}.pj-details dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:7px 14px;font-size:13px}
   .pj-details dt{color:#94a3b8}.pj-details dd{margin:0;overflow-wrap:anywhere}
   .pj-notice{padding:13px 16px;border:1px solid #92400e;border-radius:10px;color:#fcd34d;background:rgba(146,64,14,.1)}
-  @media(max-width:760px){.pj-flow{grid-template-columns:1fr}.pj-arrow{transform:rotate(90deg)}.pj-node{min-height:0}.pj-hero{align-items:stretch}}
+  @media(max-width:950px){.pj-workspace{grid-template-columns:1fr}}\n  @media(max-width:760px){.pj-flow{grid-template-columns:1fr}.pj-arrow{transform:rotate(90deg)}.pj-node{min-height:0}.pj-hero{align-items:stretch}}
   `;
   if (!document.getElementById("pj-style")) {
     const style=document.createElement("style");style.id="pj-style";style.textContent=css;document.head.appendChild(style);
   }
-  let filter="all", last=null;
+  let filter="all", last=null, selected=null;
   const pill=(text,type)=>'<span class="pj-pill '+type+'">'+esc(text)+'</span>';
   function status(p) {
     if (p.manifest==="invalid") return {label:"Manifest invàlid",type:"warn",next:"Revisar manifest",rank:0};
@@ -52,25 +52,37 @@
       '<div class="pj-node"><h4>③ P01 · PRODUCCIÓ</h4><strong>Estat no disponible</strong><div class="pj-muted">No es pot inferir del SHA de T01</div></div>'+
       '</div>'+
       '<div class="pj-actions"><div><strong>Següent pas:</strong> '+esc(step)+'<div class="pj-muted">Accions pendents d’API autenticada i autorització</div></div><div><button disabled title="Cal una API d’accions segura">'+esc(step)+'</button></div></div>'+
-      '<details class="pj-details"><summary>Veure commits i detalls</summary><dl>'+
-      '<dt>Preparat T01</dt><dd>'+sha(p.prepared_commit)+'</dd><dt>Desplegat T01</dt><dd>'+sha(p.deployed_commit)+'</dd><dt>Validat T01</dt><dd>'+sha(p.validated_commit)+'</dd><dt>Manifest</dt><dd>'+esc(p.manifest||"—")+'</dd></dl></details>'+
+      '<div class="pj-details"><strong>Commits i detalls</strong><dl>'+
+      '<dt>Preparat T01</dt><dd>'+sha(p.prepared_commit)+'</dd><dt>Desplegat T01</dt><dd>'+sha(p.deployed_commit)+'</dd><dt>Validat T01</dt><dd>'+sha(p.validated_commit)+'</dd><dt>Manifest</dt><dd>'+esc(p.manifest||"—")+'</dd></dl></div>'+
       '</article>';
   }
   function paint(data) {
     const projects=(Array.isArray(data.projects)?data.projects:[]).slice().sort((a,b)=>status(a).rank-status(b).rank||a.id.localeCompare(b.id));
+    if (!projects.some(p=>p.id===selected)) selected=projects[0]?.id||null;
     const attention=projects.filter(p=>status(p).type==="warn").length;
     const shown=projects.filter(p=>filter==="all"||(filter==="attention"?status(p).type==="warn":status(p).type==="good"));
+    const current=projects.find(p=>p.id===selected);
+    const rows=shown.map(p=>'<tr tabindex="0" role="button" aria-label="Detalls de '+esc(p.id)+'" data-id="'+esc(p.id)+'" class="'+(p.id===selected?"selected":"")+'">'+
+      '<td><strong>'+esc(p.id)+'</strong></td><td>'+pill(status(p).label,status(p).type)+'</td>'+
+      '<td>'+sha(p.prepared_commit)+'</td><td>'+sha(p.deployed_commit)+'</td>'+
+      '<td>'+sha(p.validated_commit)+'</td><td><button type="button" disabled title="API autenticada pendent">'+esc(status(p).next)+'</button></td></tr>').join("");
     const root=document.getElementById("content");
     root.innerHTML='<div class="pj-root">'+
-      '<div class="pj-hero"><div><h2 class="pj-title">Centre de lliuraments</h2><div class="pj-muted">REPO → T01 → P01 · '+esc(data.environment||"Entorn no indicat")+' · inventari de només lectura</div></div>'+
-      '<div class="pj-stats"><div class="pj-stat"><strong>'+projects.length+'</strong><span>Projectes</span></div><div class="pj-stat"><strong>'+attention+'</strong><span>Requereixen atenció</span></div><div class="pj-stat"><strong>'+projects.filter(p=>status(p).type==="good").length+'</strong><span>Validats a T01</span></div></div></div>'+
-      (data.stale?'<div class="pj-notice" role="status">⚠ Inventari desactualitzat · '+esc(data.generated_at||"data desconeguda")+'. No s’han de prendre decisions de desplegament amb dades antigues.</div>':'')+
-      '<div class="pj-toolbar"><strong>Pipeline per projecte</strong><div class="pj-filter" role="group" aria-label="Filtrar projectes">'+
+      '<div class="pj-hero"><div><h2 class="pj-title">Centre de lliuraments</h2><div class="pj-muted">REPO → T01 → P01 · '+esc(data.environment||"Entorn no indicat")+'</div></div>'+
+      '<div class="pj-stats"><div class="pj-stat"><strong>'+projects.length+'</strong><span>Projectes</span></div><div class="pj-stat"><strong>'+attention+'</strong><span>Requereixen atenció</span></div><div class="pj-stat"><strong>'+projects.filter(p=>status(p).type==="good").length+'</strong><span>Validats T01</span></div></div></div>'+
+      (data.stale?'<div class="pj-notice" role="status">⚠ Inventari desactualitzat · '+esc(data.generated_at||"data desconeguda")+'</div>':'')+
+      '<div class="pj-toolbar"><strong>Projectes</strong><div class="pj-filter" role="group" aria-label="Filtrar projectes">'+
       [['all','Tots'],['attention','Requereixen atenció'],['ready','Validats T01']].map(([id,label])=>'<button type="button" data-pj-filter="'+id+'" aria-pressed="'+(filter===id)+'">'+label+'</button>').join("")+
       '</div></div>'+
-      (shown.length?shown.map(projectCard).join(""):'<div class="pj-card">No hi ha projectes en aquest filtre.</div>')+
-      '<div class="pj-muted">REPO i P01 es mostren com a desconeguts fins que l’orquestrador proporcioni dades verificades. Cap promoció ni validació es pot executar des d’aquesta vista encara.</div></div>';
+      '<div class="pj-workspace"><div class="pj-table-wrap"><table class="pj-table"><thead><tr><th>PROJECTE</th><th>ESTAT T01</th><th>PREPARAT</th><th>DESPLEGAT</th><th>VALIDAT</th><th>ACCIÓ</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+      '<aside class="pj-side" aria-label="Detall del projecte">'+(current?projectCard(current):'<p>Selecciona un projecte</p>')+'</aside></div>'+
+      '<div class="pj-muted">Les accions es connectaran quan hi hagi un executor autenticat. REPO i P01 requereixen estat verificat.</div></div>';
     root.querySelectorAll("[data-pj-filter]").forEach(b=>b.addEventListener("click",()=>{filter=b.dataset.pjFilter;paint(last);}));
+    root.querySelectorAll("tr[data-id]").forEach(tr=>{
+      const choose=()=>{selected=tr.dataset.id;paint(last);};
+      tr.addEventListener("click",choose);
+      tr.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();choose();}});
+    });
   }
   async function renderProjects() {
     document.getElementById("title").textContent="Projectes";

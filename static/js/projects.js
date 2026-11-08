@@ -44,7 +44,8 @@
   if (!document.getElementById("pj-style")) {
     const style=document.createElement("style");style.id="pj-style";style.textContent=css;document.head.appendChild(style);
   }
-  let filter="all", last=null, selected=null, busy=false, result=null;
+  let filter="all", last=null, selected=null, busy=false, result=null, polling=null, fetching=false;
+  const pendingKey="pcc-projects-pending-action";
   const actionButtons=p=>p.manifest!=="valid" ? '<span class="pj-muted">Manifest invàlid</span>' : ["prepare","deploy"].map(a=>'<button type="button" data-pj-action="'+a+'" data-pj-project="'+esc(p.id)+'" '+(busy?"disabled":"")+'>'+(a==="prepare"?"Preparar":"Desplegar a T01")+"</button>").join(" ");
   const pill=(text,type)=>'<span class="pj-pill '+type+'">'+esc(text)+'</span>';
   function status(p) {
@@ -82,6 +83,7 @@
       '<td>'+sha(p.prepared_commit)+'</td><td>'+sha(p.deployed_commit)+'</td>'+
       '<td>'+sha(p.validated_commit)+'</td><td>'+actionButtons(p)+'</td></tr>').join("");
     const root=document.getElementById("content");
+    const opened=new Set(Array.from(root.querySelectorAll("details[open]")).map((d,i)=>d.closest("[data-project]")?.dataset.project||"selected"));
     root.innerHTML='<div class="pj-root">'+
       '<div class="pj-hero"><div><h2 class="pj-title">Centre de lliuraments</h2><div class="pj-muted">REPO → T01 → P01 · '+esc(data.environment||"Entorn no indicat")+'</div></div>'+
       '<div class="pj-stats"><div class="pj-stat"><strong>'+projects.length+'</strong><span>Projectes</span></div><div class="pj-stat"><strong>'+attention+'</strong><span>Requereixen atenció</span></div><div class="pj-stat"><strong>'+projects.filter(p=>status(p).type==="good").length+'</strong><span>Validats T01</span></div></div></div>'+
@@ -93,6 +95,7 @@
       '<div class="pj-workspace"><div class="pj-table-wrap"><table class="pj-table"><thead><tr><th>PROJECTE</th><th>ESTAT T01</th><th>PREPARAT</th><th>DESPLEGAT</th><th>VALIDAT</th><th>ACCIÓ</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
       '<aside class="pj-side" aria-label="Detall del projecte">'+(current?projectCard(current):'<p>Selecciona un projecte</p>')+'</aside></div>'+
       '<div class="pj-muted">Accions limitades a T01. REPO i P01 requereixen estat verificat.</div></div>';
+    if(opened.has("selected") || opened.has(selected)) root.querySelectorAll(".pj-side details").forEach(d=>d.open=true);
     root.querySelectorAll("[data-pj-filter]").forEach(b=>b.addEventListener("click",()=>{filter=b.dataset.pjFilter;paint(last);}));
     root.querySelectorAll("[data-pj-action]").forEach(b=>b.addEventListener("click",e=>{e.stopPropagation();runAction(b.dataset.pjAction,b.dataset.pjProject);}));
     root.querySelectorAll("tr[data-id]").forEach(tr=>{
@@ -114,42 +117,65 @@
       d.showModal();
     });
   }
+  async function refreshProjects() {
+    if(fetching || currentPage!=="projects") return;
+    fetching=true;
+    try {
+      const response=await fetch("/api/projects",{headers:{"Accept":"application/json"},cache:"no-store"});
+      if(!response.ok) throw new Error("HTTP "+response.status);
+      const data=await response.json();
+      if(!data.ok || currentPage!=="projects") return;
+      const changed=JSON.stringify(last?.projects)!==JSON.stringify(data.projects) || last?.environment!==data.environment;
+      last=data;
+      if(changed && !busy) paint(last);
+      const pending=JSON.parse(sessionStorage.getItem(pendingKey)||"null");
+      if(pending && pending.project) {
+        const p=data.projects?.find(x=>x.id===pending.project);
+        if(p && p.deployed_commit && p.deployed_commit!==pending.before && p.deployed_commit===p.prepared_commit) {
+          sessionStorage.removeItem(pendingKey);
+          busy=false;
+          result={title:"Desplegament detectat · "+pending.project,output:"O01 informa del commit desplegat: "+p.deployed_commit+". Consulta les validacions a l'orquestrador."};
+          paint(last);
+        }
+      }
+    } catch (_) {
+      // Temporary network interruption: preserve last known UI and retry.
+    } finally {fetching=false;}
+  }
   async function runAction(action,project) {
     if(busy || !last?.projects?.some(p=>p.id===project && p.manifest==="valid")) return;
     const verb=action==="prepare"?"preparar":"DESPLEGAR";
     if(!(await confirmProjectAction(verb,project))) return;
+    const before=last.projects.find(p=>p.id===project)?.deployed_commit||null;
     busy=true;result=null;paint(last);
+    sessionStorage.setItem(pendingKey,JSON.stringify({action,project,before}));
     try {
       const response=await fetch("/api/projects/"+encodeURIComponent(project)+"/"+action,{
         method:"POST",headers:{"Accept":"application/json"},cache:"no-store"
       });
       const data=await response.json();
       result={title:(data.ok?"Correcte: ":"Error: ")+action+" · "+project,
-        output:[data.stdout,data.stderr,data.error,data.detail].filter(Boolean).join("\n") || (response.ok?"Acció completada; sense sortida.":"HTTP "+response.status)};
-      if(response.ok && data.ok) {
-        const inventory=await fetch("/api/projects",{cache:"no-store"});
-        const refreshed=await inventory.json();
-        if(inventory.ok&&refreshed.ok) last=refreshed;
-      }
-    } catch (_) {result={title:"Error de connexió",output:"No s'ha pogut completar l'acció."};}
-    finally {busy=false;if(currentPage==="projects")paint(last);}
+        output:[data.stdout,data.stderr,data.error,data.detail].filter(Boolean).join("\\n") || (response.ok?"Acció completada; sense sortida.":"HTTP "+response.status)};
+      sessionStorage.removeItem(pendingKey);
+    } catch (_) {
+      result={title:"Comprovant resultat · "+project,output:"La connexió s'ha interromput. El desplegament pot continuar a O01; no el repeteixis fins que es confirmi l'estat."};
+    } finally {
+      busy=false;
+      if(currentPage==="projects") {paint(last);await refreshProjects();}
+    }
   }
   async function renderProjects() {
     document.getElementById("title").textContent="Projectes";
     document.getElementById("subtitle").textContent="Centre de lliuraments · REPO → T01 → P01";
     document.getElementById("summary").textContent="Inventari i accions de lliurament";
-    document.getElementById("content").innerHTML='<div class="pj-card" role="status">Carregant projectes…</div>';
-    let response,data;
-    try {
-      response=await fetch("/api/projects",{headers:{"Accept":"application/json"},cache:"no-store"});
-      data=await response.json();
-    } catch (_) {data={ok:false};}
-    if (currentPage!=="projects") return;
-    if (!response?.ok||!data?.ok) {
-      document.getElementById("content").innerHTML='<div class="pj-card"><h2>Inventari no disponible</h2><p>Comprova la configuració HTTPS del proveïdor i la disponibilitat de l’orquestrador.</p></div>';
-      return;
-    }
-    last=data;paint(data);
+    if(polling) clearInterval(polling);
+    if(!last) document.getElementById("content").innerHTML='<div class="pj-card" role="status">Carregant projectes…</div>';
+    await refreshProjects();
+    if(currentPage==="projects" && !last) document.getElementById("content").innerHTML='<div class="pj-card" role="status">Inventari no disponible. Reintentant automàticament…</div>';
+    polling=setInterval(()=>{
+      if(currentPage!=="projects"){clearInterval(polling);polling=null;return;}
+      refreshProjects();
+    },5000);
   }
   window.renderProjectsTemplate=renderProjects;
 })();

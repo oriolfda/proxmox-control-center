@@ -645,6 +645,7 @@ plan = {
                  'scope': 'guest', 'action': {'type': 'guest_runtime'}}],
 }
 calls = []
+runtime.verify_runtime_with_private_key = lambda *args, **kwargs: {'current': True}
 runtime.generate_ssh_keypair = lambda: ('MANAGED_PRIVATE', 'ssh-ed25519 MANAGED_PUBLIC')
 runtime.apply_preparation_with_private_key = lambda *args: calls.append('apply-bootstrap')
 runtime.cleanup_bootstrap_with_private_key = lambda *args: calls.append('cleanup-managed')

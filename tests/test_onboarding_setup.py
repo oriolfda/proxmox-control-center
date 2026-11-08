@@ -349,8 +349,10 @@ class OnboardingStaticFrontendTests(unittest.TestCase):
         for forbidden in ("alert(", "window.confirm(", "prompt("):
             self.assertNotIn(forbidden, js)
 
+        # UI host-filter preferences may persist locally; onboarding secrets may not.
+        onboarding = js[js.index("function onboardingPayload()"):]
         for forbidden in ("localStorage", "sessionStorage"):
-            self.assertNotIn(forbidden, js)
+            self.assertNotIn(forbidden, onboarding)
 
     def test_onboarding_field_change_invalidates_validation(self):
         js = (ROOT / "static/js/control-center.js").read_text(

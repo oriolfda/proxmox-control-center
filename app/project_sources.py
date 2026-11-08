@@ -1,0 +1,93 @@
+"""Read-only client for a configurable project-orchestrator HTTP API.
+
+No installation-specific hostnames, environment names or credentials belong here.
+"""
+from datetime import datetime, timezone
+from urllib.parse import urlsplit
+import re
+
+import httpx
+
+_SHA = re.compile(r"^[0-9a-f]{40}$")
+_PROJECT = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+
+
+class ProjectSourceError(RuntimeError):
+    """The project source is unavailable or returned invalid data."""
+
+
+def validate_endpoint(endpoint: str) -> str:
+    if not isinstance(endpoint, str):
+        raise ValueError("Project source URL must be a string.")
+    endpoint = endpoint.strip()
+    parsed = urlsplit(endpoint)
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
+        raise ValueError("Project source requires an HTTPS URL without embedded credentials.")
+    if parsed.path not in ("", "/", "/api/projects"):
+        raise ValueError("Project source URL must point to the service root or /api/projects.")
+    return endpoint.rstrip("/") if parsed.path == "/api/projects" else endpoint.rstrip("/") + "/api/projects"
+
+
+def normalize_snapshot(payload: dict, *, max_age_seconds: int = 900, now=None) -> dict:
+    if not isinstance(payload, dict) or payload.get("schema") != 1:
+        raise ProjectSourceError("Unsupported project snapshot schema.")
+    projects = payload.get("projects")
+    if not isinstance(projects, list) or len(projects) > 1000:
+        raise ProjectSourceError("Invalid project list.")
+    try:
+        generated = datetime.fromisoformat(payload["generated_at"].replace("Z", "+00:00"))
+        if generated.tzinfo is None:
+            raise ValueError("Missing timezone")
+    except (KeyError, TypeError, AttributeError, ValueError) as exc:
+        raise ProjectSourceError("Invalid snapshot timestamp.") from exc
+    now = now or datetime.now(timezone.utc)
+    age = (now - generated).total_seconds()
+    if age < -60:
+        raise ProjectSourceError("Snapshot timestamp is in the future.")
+    result = []
+    seen = set()
+    for item in projects:
+        if not isinstance(item, dict) or not isinstance(item.get("id"), str) or not _PROJECT.fullmatch(item["id"]):
+            raise ProjectSourceError("Invalid project identifier.")
+        if item["id"] in seen:
+            raise ProjectSourceError("Duplicate project identifier.")
+        seen.add(item["id"])
+        project = {"id": item["id"]}
+        if item.get("manifest") is not None:
+            if item["manifest"] not in ("valid", "invalid"):
+                raise ProjectSourceError("Invalid manifest status.")
+            project["manifest"] = item["manifest"]
+        for field in ("prepared_commit", "deployed_commit", "validated_commit"):
+            value = item.get(field)
+            if value is not None:
+                if not isinstance(value, str) or not _SHA.fullmatch(value):
+                    raise ProjectSourceError("Invalid commit identifier.")
+                project[field] = value
+        result.append(project)
+    return {
+        "schema": 1,
+        "generated_at": generated.isoformat(),
+        "environment": payload.get("environment") if isinstance(payload.get("environment"), str) else None,
+        "stale": age > max_age_seconds,
+        "age_seconds": max(0, int(age)),
+        "projects": result,
+    }
+
+
+async def fetch_projects(endpoint: str, token: str, *, timeout: float = 5.0, max_age_seconds: int = 900) -> dict:
+    url = validate_endpoint(endpoint)
+    if not isinstance(token, str) or not token.strip():
+        raise ValueError("A project-source credential is required.")
+    try:
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=False, trust_env=False) as client:
+            response = await client.get(
+                url,
+                headers={"Authorization": "Bearer " + token, "Accept": "application/json"},
+            )
+            response.raise_for_status()
+            if len(response.content) > 1024 * 1024:
+                raise ProjectSourceError("Project response exceeds size limit.")
+            return normalize_snapshot(response.json(), max_age_seconds=max_age_seconds)
+    except (httpx.HTTPError, ValueError) as exc:
+        # Never include request URLs or Authorization headers in public errors.
+        raise ProjectSourceError("Unable to retrieve projects from the configured source.") from exc

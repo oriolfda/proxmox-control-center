@@ -107,19 +107,24 @@ async def fetch_projects(endpoint: str, token: str, *, timeout: float = 5.0, max
         raise ProjectSourceError("Unable to retrieve projects from the configured source.") from exc
 
 
-async def execute_project_action(endpoint: str, token: str, action: str, project: str, *, ca_file: str | None = None) -> dict:
+async def execute_project_action(endpoint: str, token: str, action: str, project: str, *, expected_sha: str | None = None, ca_file: str | None = None) -> dict:
     """Execute only the explicitly supported T01 operations through the orchestrator."""
     if action not in ("prepare", "deploy", "approve") or not isinstance(project, str) or not _PROJECT.fullmatch(project):
         raise ValueError("Invalid project action.")
     if not isinstance(token, str) or not token.strip():
         raise ValueError("Project action credential is required.")
+    if action == "approve":
+        if not isinstance(expected_sha, str) or not _SHA.fullmatch(expected_sha):
+            raise ValueError("Invalid approval SHA.")
+    elif expected_sha is not None:
+        raise ValueError("Unexpected approval SHA.")
     url = validate_endpoint(endpoint) + "/actions"
     try:
         tls_context = ssl.create_default_context(cafile=ca_file) if ca_file else True
         async with httpx.AsyncClient(timeout=15.0, follow_redirects=False, trust_env=False, verify=tls_context) as client:
             response = await client.post(
                 url,
-                json={"action": action, "project": project},
+                json={"action": action, "project": project, **({"expected_sha": expected_sha} if action == "approve" else {})},
                 headers={"Authorization": "Bearer " + token, "Accept": "application/json"},
             )
             if len(response.content) > 128 * 1024:

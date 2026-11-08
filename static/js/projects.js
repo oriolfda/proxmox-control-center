@@ -58,56 +58,36 @@
   .pj-side .pj-details dd{min-width:0}
   .pj-side .pj-actions{padding-top:8px}
   #content:has(> .pj-root){height:100%;min-height:0;overflow:hidden}
-  /* Compact chevron delivery pipeline: one line per project. */
-  .pj-pipeline-table{width:100%;border-collapse:collapse;table-layout:fixed}
-  .pj-pipeline-table th{padding:9px 10px;text-align:left;background:#162235;color:#94a3b8;font-size:11px;letter-spacing:.04em}
-  .pj-pipeline-table td{padding:5px 8px;border-bottom:1px solid var(--border,#334155);vertical-align:middle}
-  .pj-pipeline-table tr[data-id]{cursor:pointer}
-  .pj-pipeline-table tr[data-id]:hover{background:#1d2d45}
-  .pj-pipeline-table tr.selected{background:#203451}
-  .pj-project-name{font-size:12px;font-weight:700;overflow-wrap:anywhere}
-  .pj-stages{display:flex;align-items:stretch;width:100%;min-width:0;height:46px;gap:2px}
-  .pj-stage{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:3px;padding:3px 11px 3px 15px;clip-path:polygon(0 0,calc(100% - 11px) 0,100% 50%,calc(100% - 11px) 100%,0 100%,11px 50%);background:#26384d;color:#dbe5f2}
-  .pj-stage:first-child{clip-path:polygon(0 0,calc(100% - 11px) 0,100% 50%,calc(100% - 11px) 100%,0 100%);padding-left:5px}
-  .pj-stage:last-child{clip-path:polygon(0 0,100% 0,100% 100%,0 100%,11px 50%);padding-right:5px}
-  .pj-stage strong{font-size:11px;line-height:1.1;white-space:nowrap}
-  .pj-stage small{font-size:10px;line-height:1.1;white-space:nowrap;color:inherit;opacity:.85}
-  .pj-stage.pending{background:#704510;color:#ffdf98}
-  .pj-stage.good{background:#075b47;color:#b6f7df}
-  .pj-stage.deploy{background:#155cbd;color:white}
-  .pj-stage .pj-stage-button{background:transparent;border:0;color:inherit;font:inherit;font-size:11px;font-weight:750;cursor:pointer;padding:0 3px;white-space:nowrap}
-  .pj-stage .pj-stage-button:disabled{opacity:.55;cursor:wait}
-  .pj-stage .pj-stage-button:not(:disabled):hover{text-decoration:underline}
-  .pj-pipeline-table th:first-child{width:26%}
-  .pj-pipeline-table td:last-child{padding-left:0}
-  @media(max-width:1100px){.pj-pipeline-table th:first-child{width:30%}.pj-stage{padding-left:12px;padding-right:7px}.pj-stage strong{font-size:10px}}
-  /* Refined delivery board: compact, tactile chevrons and clear hierarchy. */
-  .pj-pipeline-table{border-collapse:separate;border-spacing:0 7px;padding:2px 9px 10px}
-  .pj-pipeline-table thead th{background:transparent;border:0;padding:9px 12px 5px;font-size:10px;letter-spacing:.11em}
-  .pj-pipeline-table tbody tr{filter:drop-shadow(0 2px 4px rgba(0,0,0,.12))}
-  .pj-pipeline-table tbody td{height:63px;border-top:1px solid #283e59;border-bottom:1px solid #283e59;background:#101e30;padding:6px 9px}
-  .pj-pipeline-table tbody td:first-child{border-left:1px solid #283e59;border-radius:11px 0 0 11px;padding-left:13px}
-  .pj-pipeline-table tbody td:last-child{border-right:1px solid #283e59;border-radius:0 11px 11px 0;padding-right:10px}
-  .pj-pipeline-table tbody tr.selected td{background:#1b324d;border-color:#3c6593}
-  .pj-pipeline-table tbody tr:hover td{background:#203651}
-  .pj-project-name{font-size:13px;letter-spacing:-.015em}
-  .pj-stages{height:47px;gap:3px}
-  .pj-stage{border-radius:4px;gap:4px;transition:filter .15s ease;clip-path:polygon(0 0,calc(100% - 12px) 0,100% 50%,calc(100% - 12px) 100%,0 100%,12px 50%);background:#283b52}
-  .pj-stage:first-child{border-radius:7px 0 0 7px}
-  .pj-stage:last-child{border-radius:0 7px 7px 0}
-  .pj-stage strong{font-size:11px;font-weight:750;letter-spacing:.015em}
-  .pj-stage small{font-size:10px;opacity:.8}
-  .pj-stage.pending{background:linear-gradient(120deg,#805119,#a26918);color:#fff0cb}
-  .pj-stage.good{background:linear-gradient(120deg,#08634f,#0b8065);color:#d3ffed}
-  .pj-stage.deploy{background:linear-gradient(120deg,#155fc6,#167de8);color:white}
-  .pj-stage .pj-stage-button{font-size:11px;line-height:1.15}
-  .pj-stage.deploy:hover{filter:brightness(1.17)}
-  .pj-pipeline-table th:first-child{width:25%}
-  .pj-side{border-color:#30445e;background:linear-gradient(180deg,rgba(24,41,64,.55),rgba(13,24,39,.12));border-radius:14px}
+  /* Delivery board — understated operational UI, no decorative chevrons. */
+  .pj-board{width:100%;border-collapse:collapse;table-layout:fixed}
+  .pj-board thead th{position:sticky;top:0;z-index:2;text-align:left;padding:15px 16px;background:#142238;border-bottom:1px solid #304158;color:#9fb1c9;font-size:10px;font-weight:750;letter-spacing:.09em}
+  .pj-board thead th:first-child{width:28%}
+  .pj-board thead th:nth-child(2){width:22%}
+  .pj-board thead th:nth-child(3){width:27%}
+  .pj-board tbody td{padding:14px 16px;border-bottom:1px solid #24364b;vertical-align:middle;height:74px}
+  .pj-board tbody tr{cursor:pointer;transition:background .12s ease}
+  .pj-board tbody tr:hover{background:#192a40}
+  .pj-board tbody tr.selected{background:#1c304b;box-shadow:inset 3px 0 #60a5fa}
+  .pj-board-name{font-size:13px;font-weight:750;line-height:1.4;overflow-wrap:anywhere}
+  .pj-board-meta{font-size:10px;color:#8298b3;margin-top:4px}
+  .pj-env{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-width:0}
+  .pj-env-top{display:flex;align-items:center;gap:7px;min-width:0;font-size:12px;font-weight:650}
+  .pj-env-sub{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px;color:#a7b8ce}
+  .pj-env-dot{width:7px;height:7px;flex:none;border-radius:50%;background:#64748b}
+  .pj-env-dot.good{background:#34d399;box-shadow:0 0 0 3px rgba(52,211,153,.09)}
+  .pj-env-dot.warn{background:#fbbf24;box-shadow:0 0 0 3px rgba(251,191,36,.09)}
+  .pj-env-dot.info{background:#60a5fa;box-shadow:0 0 0 3px rgba(96,165,250,.09)}
+  .pj-env-muted{color:#8298b3}
+  .pj-board-action{background:#2563eb;border:1px solid #3b82f6;border-radius:7px;padding:7px 10px;color:white;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap}
+  .pj-board-action:hover{background:#1d4ed8}
+  .pj-board-action:disabled{opacity:.5;cursor:wait}
+  .pj-board-arrow{font-size:17px;color:#57718e;margin-left:auto}
+  .pj-board th:last-child{width:23%}
+  .pj-side{border-color:#30445e;background:#101c2d;border-radius:12px}
+  .pj-hero{background:#111e30}
   .pj-side .pj-flow{gap:5px}
   .pj-side .pj-node{border-radius:9px}
-  .pj-hero{background:linear-gradient(110deg,#14263b,#101b2c)}
-  .pj-pipeline-table .pj-stage{min-width:0}
+  @media(max-width:1100px){.pj-board thead th,.pj-board tbody td{padding-left:10px;padding-right:10px}.pj-board-name{font-size:12px}}
   @media(max-width:950px){.pj-root{height:auto;min-height:0;display:grid;grid-template-rows:auto auto auto auto}.pj-workspace{height:auto;overflow:visible}.pj-side{height:auto;max-height:60vh}}
   @media(max-width:950px){.pj-workspace{grid-template-columns:1fr}}
   @media(max-width:760px){.pj-flow{grid-template-columns:1fr}.pj-arrow{transform:rotate(90deg)}.pj-node{min-height:0}.pj-hero{align-items:stretch}}
@@ -123,19 +103,21 @@
       '<button type="button" data-pj-action="'+a+'" data-pj-project="'+esc(p.id)+'" '+(busy?"disabled":"")+'>Desplegar a T01</button>'
     ).join(" ");
   };
-  function stageMarkup(p) {
-    const canDeploy=Array.isArray(p.available_actions)&&p.available_actions.includes("deploy");
-    const valid=!!p.deployed_commit&&p.validated_commit===p.deployed_commit;
-    const t01Class=canDeploy?"deploy":valid?"good":"pending";
-    const t01Title=canDeploy
-      ?'<button type="button" class="pj-stage-button" data-pj-action="deploy" data-pj-project="'+esc(p.id)+'" '+(busy?"disabled":"")+'>Desplegar a T01</button>'
-      :'<strong>'+(valid?"T01 · Validat":p.deployed_commit?"T01 · Per validar":"T01 · Pendent")+'</strong>';
-    const t01Sha=canDeploy?(p.qa_commit||p.prepared_commit):p.deployed_commit;
-    return '<div class="pj-stages">'+
-      '<div class="pj-stage" title="Últim commit QA conegut per O01"><strong>◇ REPO</strong><small>'+(p.qa_commit?esc(p.qa_commit.slice(0,10)):"Sense dades QA")+'</small></div>'+
-      '<div class="pj-stage '+t01Class+'" title="Entorn de proves T01">'+t01Title+'<small>'+(t01Sha?esc(t01Sha.slice(0,10)):"Sense versió")+'</small></div>'+
-      '<div class="pj-stage" title="O01 encara no publica la versió de producció"><strong>▣ P01 · Sense dades</strong><small>Versió no verificada</small></div>'+
-      '</div>';
+  function boardCells(p) {
+    const actions=Array.isArray(p.available_actions)?p.available_actions:[];
+    const canDeploy=actions.includes("deploy");
+    const deployed=!!p.deployed_commit;
+    const validated=deployed&&p.validated_commit===p.deployed_commit;
+    const state=validated?"Validat a T01":deployed?"Desplegat · pendent de validar":"Sense desplegament verificat";
+    const dot=validated?"good":deployed?"warn":"";
+    const t01='<div class="pj-env"><div class="pj-env-top"><span class="pj-env-dot '+dot+'"></span>'+esc(state)+'</div>'+
+      '<div class="pj-env-sub">'+(deployed?esc(p.deployed_commit.slice(0,10)):"—")+'</div></div>';
+    const p01='<div class="pj-env"><div class="pj-env-top"><span class="pj-env-dot"></span><span class="pj-env-muted">Estat no disponible</span></div>'+
+      '<div class="pj-board-meta">P01 encara no informat per O01</div></div>';
+    const action=canDeploy
+      ?'<button type="button" class="pj-board-action" data-pj-action="deploy" data-pj-project="'+esc(p.id)+'" '+(busy?"disabled":"")+'>Desplegar a T01</button>'
+      :'<span class="pj-board-arrow" aria-hidden="true">›</span>';
+    return '<td>'+t01+'</td><td>'+p01+'</td><td>'+action+'</td>';
   }
   const pill=(text,type)=>'<span class="pj-pill '+type+'">'+esc(text)+'</span>';
   function status(p) {
@@ -169,7 +151,7 @@
     const shown=projects.filter(p=>filter==="all"||(filter==="attention"?status(p).type==="warn":status(p).type==="good"));
     const current=projects.find(p=>p.id===selected);
     const rows=shown.map(p=>'<tr tabindex="0" role="button" aria-label="Detalls de '+esc(p.id)+'" data-id="'+esc(p.id)+'" class="'+(p.id===selected?"selected":"")+'">'+
-      '<td class="pj-project-name">'+esc(p.id)+'</td><td>'+stageMarkup(p)+'</td></tr>').join("");
+      '<td><div class="pj-board-name">'+esc(p.id)+'</div><div class="pj-board-meta">'+(p.qa_commit?'QA '+esc(p.qa_commit.slice(0,10)):'QA no informat')+'</div></td>'+boardCells(p)+'</tr>').join("");
     const root=document.getElementById("content");
     root.innerHTML='<div class="pj-root">'+
       '<div class="pj-hero"><div><h2 class="pj-title">Centre de lliuraments</h2><div class="pj-muted">REPO → T01 → P01 · '+esc(data.environment||"Entorn no indicat")+'</div></div>'+
@@ -179,7 +161,7 @@
       '</div></div>'+
       (busy?'<div class="pj-notice" role="status" aria-live="polite">Executant acció a T01…</div>':"")+
       (result?'<div class="pj-notice" role="status" aria-live="polite"><strong>'+esc(result.title)+'</strong><button type="button" data-pj-dismiss style="float:right;background:transparent;border:1px solid currentColor;border-radius:6px;color:inherit;cursor:pointer" aria-label="Tancar avís">×</button>'+(result.output?'<pre class="pj-result">'+esc(result.output)+'</pre>':"")+'</div>':"")+
-      '<div class="pj-workspace"><div class="pj-table-wrap"><table class="pj-pipeline-table"><thead><tr><th>PROJECTE</th><th>FLUX DE LLIURAMENT · REPO → T01 → P01</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+      '<div class="pj-workspace"><div class="pj-table-wrap"><table class="pj-board"><thead><tr><th>PROJECTE</th><th>T01 · PROVES</th><th>P01 · PRODUCCIÓ</th><th>ACCIÓ DISPONIBLE</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
       '<aside class="pj-side" aria-label="Detall del projecte">'+(current?projectCard(current):'<p>Selecciona un projecte</p>')+'</aside></div>'+
       '<div class="pj-muted">Accions limitades a T01. REPO i P01 requereixen estat verificat.</div></div>';
     root.querySelector("[data-pj-dismiss]")?.addEventListener("click",()=>{result=null;successSeenAt=null;paint(last);});

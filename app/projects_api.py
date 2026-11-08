@@ -3,7 +3,7 @@
 Configuration and credential management are intentionally not exposed over
 HTTP until PCC provides authenticated administrative access.
 """
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Body
 from fastapi.responses import JSONResponse
 
 import app.site_config as site_config_store
@@ -44,15 +44,24 @@ async def project_operation(operation_id: str):
 
 
 @router.post("/{project}/{action}")
-async def project_action(project: str, action: str):
+async def project_action(project: str, action: str, body: dict | None = Body(default=None):
     if action not in ("prepare", "deploy", "approve"):
         raise HTTPException(status_code=404, detail="Unsupported action")
     try:
         snapshot = await read_project_inventory(site_config_store.SITE_CONFIG)
         projects = snapshot.get("projects", [])
-        if not any(p.get("id") == project and p.get("manifest") == "valid" for p in projects):
-            raise HTTPException(status_code=404, detail="Project not authorized")
-        result = await run_project_action(site_config_store.SITE_CONFIG, action, project)
+        item = next((p for p in projects if p.get("id") == project and p.get("manifest") == "valid"), None)
+        if item is None or action not in item.get("available_actions", []):
+            raise HTTPException(status_code=403, detail="Project action not authorized")
+        if action == "approve":
+            expected_sha = (body or {}).get("expected_sha")
+            if expected_sha != item.get("deployed_commit") or not isinstance(expected_sha, str):
+                raise HTTPException(status_code=409, detail="T01 commit has changed")
+        else:
+            if body and "expected_sha" in body:
+                raise HTTPException(status_code=400, detail="Unexpected approval SHA")
+            expected_sha = None
+        result = await run_project_action(site_config_store.SITE_CONFIG, action, project, expected_sha=expected_sha)
     except ProjectSourceError:
         return JSONResponse(status_code=503, content={"ok": False, "error": "Project action unavailable"}, headers={"Cache-Control": "no-store"})
     return JSONResponse(status_code=202 if result.get("accepted") else (200 if result.get("ok") else 409), content=result, headers={"Cache-Control": "no-store"})

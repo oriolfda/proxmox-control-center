@@ -152,7 +152,7 @@
       '</div>'+
       (actionButtons(p)?'<div class="pj-actions"><div>'+actionButtons(p)+'</div></div>':"") +
       '<div class="pj-details"><strong>Commits i detalls</strong><dl>'+
-      '<dt>Preparat T01</dt><dd>'+sha(p.prepared_commit)+'</dd><dt>Desplegat T01</dt><dd>'+sha(p.deployed_commit)+'</dd><dt>Validat T01</dt><dd>'+sha(p.validated_commit)+'</dd><dt>Manifest</dt><dd>'+esc(p.manifest||"—")+'</dd></dl></div>'+
+      '<dt>Preparat T01</dt><dd>'+sha(p.prepared_commit)+'</dd><dt>Desplegat T01</dt><dd>'+sha(p.deployed_commit)+'</dd><dt>Aprovat T01</dt><dd>'+sha(p.validated_commit)+'</dd><dt>Manifest</dt><dd>'+esc(p.manifest||"—")+'</dd></dl></div>'+
       '</article>';
   }
   function paint(data) {
@@ -166,7 +166,7 @@
     const root=document.getElementById("content");
     root.innerHTML='<div class="pj-root">'+
       '<div class="pj-hero"><div><h2 class="pj-title">Centre de lliuraments</h2><div class="pj-muted">REPO → T01 → P01 · '+esc(data.environment||"Entorn no indicat")+'</div></div>'+
-      '<div class="pj-stats"><div class="pj-stat"><strong>'+projects.length+'</strong><span>Projectes</span></div><div class="pj-stat"><strong>'+attention+'</strong><span>Requereixen atenció</span></div><div class="pj-stat"><strong>'+projects.filter(p=>status(p).type==="good").length+'</strong><span>Validats T01</span></div></div></div>'+
+      '<div class="pj-stats"><div class="pj-stat"><strong>'+projects.length+'</strong><span>Projectes</span></div><div class="pj-stat"><strong>'+attention+'</strong><span>Requereixen atenció</span></div><div class="pj-stat"><strong>'+projects.filter(p=>status(p).type==="good").length+'</strong><span>Aprovats T01</span></div></div></div>'+
       '<div class="pj-toolbar"><strong>Projectes</strong><div class="pj-toolbar-status">'+
       (result?'<div class="pj-notice '+(result.success?"success":busy?"":"error")+'" role="status" aria-live="polite"><strong>'+esc(result.title)+'</strong><button type="button" data-pj-dismiss aria-label="Tancar avís">×</button></div>':busy?'<div class="pj-notice" role="status" aria-live="polite">Operació en curs a T01…</div>':"")+
       '<div class="pj-filter" role="group" aria-label="Filtrar projectes">'+
@@ -242,11 +242,13 @@
   async function runAction(action,project) {
     const item=last?.projects?.find(p=>p.id===project);
     if(busy || !["deploy","approve"].includes(action) || !item || !Array.isArray(item.available_actions) || !item.available_actions.includes(action)) return;
-    if(!(await confirmProjectAction(action==="approve"?"APROVAR":"DESPLEGAR",project))) return;
+    const expectedSha=action==="approve"?item.deployed_commit:null;
+    if(action==="approve" && !/^[0-9a-f]{40}$/.test(expectedSha||"")) return;
+    if(!(await confirmProjectAction(action==="approve"?"APROVAR el commit "+expectedSha.slice(0,10)+" de":"DESPLEGAR",project))) return;
     busy=true;result={title:"Sol·licitant "+(action==="approve"?"aprovació":"desplegament")+" · "+project,output:"Esperant confirmació d'O01"};paint(last);
     try {
       const response=await fetch("/api/projects/"+encodeURIComponent(project)+"/"+action,{
-        method:"POST",headers:{"Accept":"application/json"},cache:"no-store"
+        method:"POST",headers:{"Accept":"application/json","Content-Type":"application/json"},body:JSON.stringify(action==="approve"?{expected_sha:expectedSha}:{}),cache:"no-store"
       });
       const data=await response.json();
       if(response.status===202 && data.accepted && /^[0-9a-f]{32}$/.test(data.operation_id)) {

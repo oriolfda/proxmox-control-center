@@ -108,13 +108,14 @@
   const pendingKey="pcc-projects-pending-action";
   const actionButtons=p=>{
     const actions=Array.isArray(p.available_actions) ? p.available_actions : [];
-    return actions.filter(a=>a==="deploy").map(a=>
-      '<button type="button" data-pj-action="'+a+'" data-pj-project="'+esc(p.id)+'" '+(busy?"disabled":"")+'>Desplegar a T01</button>'
+    return actions.filter(a=>a==="deploy"||a==="approve").map(a=>
+      '<button type="button" data-pj-action="'+a+'" data-pj-project="'+esc(p.id)+'" '+(busy?"disabled":"")+'>'+(a==='approve'?'Aprovar T01':'Desplegar a T01')+'</button>'
     ).join(" ");
   };
   function boardCells(p) {
     const actions=Array.isArray(p.available_actions)?p.available_actions:[];
     const canDeploy=actions.includes("deploy");
+    const canApprove=actions.includes("approve");
     const deployed=!!p.deployed_commit;
     const validated=deployed&&p.validated_commit===p.deployed_commit;
     const state=validated?"Validat a T01":deployed?"Desplegat · pendent de validar":"Sense desplegament verificat";
@@ -123,7 +124,9 @@
       '<div class="pj-env-sub">'+(deployed?esc(p.deployed_commit.slice(0,10)):"—")+'</div></div>';
     const p01='<div class="pj-env"><div class="pj-env-top"><span class="pj-env-dot"></span><span class="pj-env-muted">Estat no disponible</span></div>'+
       '<div class="pj-board-meta">P01 encara no informat per O01</div></div>';
-    const action=canDeploy
+    const action=canApprove
+      ?'<button type="button" class="pj-board-action" data-pj-action="approve" data-pj-project="'+esc(p.id)+'" '+(busy?"disabled":"")+'>Aprovar T01</button>'
+      :canDeploy
       ?'<button type="button" class="pj-board-action" data-pj-action="deploy" data-pj-project="'+esc(p.id)+'" '+(busy?"disabled":"")+'>Desplegar a T01</button>'
       :'<span class="pj-board-arrow" aria-hidden="true">›</span>';
     return '<td>'+t01+'</td><td>'+p01+'</td><td>'+action+'</td>';
@@ -228,9 +231,9 @@
         sessionStorage.removeItem(pendingKey);
         busy=false;
         const ok=operation.status==="succeeded";
-        result={title:(ok?"Desplegament completat: ":operation.status==="unknown"?"Resultat desconegut: ":"Error: ")+pending.project,
+        result={title:(ok?(pending.action==="approve"?"Aprovació registrada: ":"Desplegament completat: "):operation.status==="unknown"?"Resultat desconegut: ":"Error: ")+pending.project,
           success:ok,
-          output:ok?"O01 ha confirmat el desplegament.":([operation.result?.stdout,operation.result?.stderr,operation.result?.error].filter(Boolean).join("\\n") || "Estat confirmat per O01: "+operation.status)};
+          output:ok?(pending.action==="approve"?"O01 ha registrat l’aprovació.":"O01 ha confirmat el desplegament."):([operation.result?.stdout,operation.result?.stderr,operation.result?.error].filter(Boolean).join("\\n") || "Estat confirmat per O01: "+operation.status)};
         successSeenAt=ok?Date.now():null;
       }
       if(currentPage==="projects" && last) paint(last);
@@ -238,9 +241,9 @@
   }
   async function runAction(action,project) {
     const item=last?.projects?.find(p=>p.id===project);
-    if(busy || action!=="deploy" || !item || !Array.isArray(item.available_actions) || !item.available_actions.includes(action)) return;
-    if(!(await confirmProjectAction("DESPLEGAR",project))) return;
-    busy=true;result={title:"Sol·licitant desplegament · "+project,output:"Esperant confirmació d'O01"};paint(last);
+    if(busy || !["deploy","approve"].includes(action) || !item || !Array.isArray(item.available_actions) || !item.available_actions.includes(action)) return;
+    if(!(await confirmProjectAction(action==="approve"?"APROVAR":"DESPLEGAR",project))) return;
+    busy=true;result={title:"Sol·licitant "+(action==="approve"?"aprovació":"desplegament")+" · "+project,output:"Esperant confirmació d'O01"};paint(last);
     try {
       const response=await fetch("/api/projects/"+encodeURIComponent(project)+"/"+action,{
         method:"POST",headers:{"Accept":"application/json"},cache:"no-store"

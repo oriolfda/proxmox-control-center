@@ -46,7 +46,7 @@
   }
   let filter="all", last=null, selected=null, busy=false, result=null, polling=null, fetching=false;
   const pendingKey="pcc-projects-pending-action";
-  const actionButtons=p=>p.manifest!=="valid" ? '<span class="pj-muted">Manifest invàlid</span>' : ["prepare","deploy"].map(a=>'<button type="button" data-pj-action="'+a+'" data-pj-project="'+esc(p.id)+'" '+(busy?"disabled":"")+'>'+(a==="prepare"?"Preparar":"Desplegar a T01")+"</button>").join(" ");
+  const actionButtons=p=>p.manifest!=="valid" ? '<span class="pj-muted">Manifest invàlid</span>' : (Array.isArray(p.available_actions) ? p.available_actions.filter(a=>a==="deploy") : ["deploy"]).map(a=>'<button type="button" data-pj-action="'+a+'" data-pj-project="'+esc(p.id)+'" '+(busy?"disabled":"")+'>'+(a==="prepare"?"Preparar":"Desplegar a T01")+"</button>").join(" ");
   const pill=(text,type)=>'<span class="pj-pill '+type+'">'+esc(text)+'</span>';
   function status(p) {
     if (p.manifest==="invalid") return {label:"Manifest invàlid",type:"warn",next:"Revisar manifest",rank:0};
@@ -126,39 +126,56 @@
       const changed=JSON.stringify(last?.projects)!==JSON.stringify(data.projects) || last?.environment!==data.environment;
       last=data;
       if(changed && !busy) paint(last);
-      const pending=JSON.parse(sessionStorage.getItem(pendingKey)||"null");
-      if(pending && pending.project) {
-        const p=data.projects?.find(x=>x.id===pending.project);
-        if(pending.action==="deploy" && !data.stale && p && p.deployed_commit && p.deployed_commit!==pending.before && p.deployed_commit===p.prepared_commit) {
-          sessionStorage.removeItem(pendingKey);
-          busy=false;
-          result={title:"Desplegament detectat · "+pending.project,output:"O01 informa del commit desplegat: "+p.deployed_commit+". Consulta les validacions a l'orquestrador."};
-          paint(last);
-        }
-      }
+      await checkPendingOperation();
     } catch (_) {
       // Temporary network interruption: preserve last known UI and retry.
     } finally {fetching=false;}
   }
+  async function checkPendingOperation() {
+    let pending;
+    try { pending=JSON.parse(sessionStorage.getItem(pendingKey)||"null"); } catch (_) { sessionStorage.removeItem(pendingKey);return; }
+    if(!pending?.operation_id || !/^[0-9a-f]{32}$/.test(pending.operation_id)) return;
+    try {
+      const response=await fetch("/api/projects/operations/"+pending.operation_id,{headers:{"Accept":"application/json"},cache:"no-store"});
+      if(!response.ok) return;
+      const operation=await response.json();
+      if(!operation.ok || operation.id!==pending.operation_id || operation.project!==pending.project) return;
+      if(operation.status==="queued" || operation.status==="running") {
+        busy=true;
+        result={title:"Operació "+operation.status+" · "+pending.project,output:"O01 està executant l'operació "+pending.operation_id};
+      } else {
+        sessionStorage.removeItem(pendingKey);
+        busy=false;
+        const ok=operation.status==="succeeded";
+        result={title:(ok?"Correcte: ":operation.status==="unknown"?"Resultat desconegut: ":"Error: ")+pending.project,
+          output:[operation.result?.stdout,operation.result?.stderr,operation.result?.error].filter(Boolean).join("\\n") || "Estat confirmat per O01: "+operation.status};
+      }
+      if(currentPage==="projects" && last) paint(last);
+    } catch (_) { /* O01/PCC may restart; retry next poll */ }
+  }
   async function runAction(action,project) {
-    if(busy || !last?.projects?.some(p=>p.id===project && p.manifest==="valid")) return;
-    const verb=action==="prepare"?"preparar":"DESPLEGAR";
-    if(!(await confirmProjectAction(verb,project))) return;
-    const before=last.projects.find(p=>p.id===project)?.deployed_commit||null;
-    busy=true;result=null;paint(last);
-    sessionStorage.setItem(pendingKey,JSON.stringify({action,project,before}));
+    const item=last?.projects?.find(p=>p.id===project);
+    if(busy || action!=="deploy" || !item || item.manifest!=="valid") return;
+    if(Array.isArray(item.available_actions) && !item.available_actions.includes(action)) return;
+    if(!(await confirmProjectAction("DESPLEGAR",project))) return;
+    busy=true;result={title:"Sol·licitant desplegament · "+project,output:"Esperant confirmació d'O01"};paint(last);
     try {
       const response=await fetch("/api/projects/"+encodeURIComponent(project)+"/"+action,{
         method:"POST",headers:{"Accept":"application/json"},cache:"no-store"
       });
       const data=await response.json();
-      result={title:(data.ok?"Correcte: ":"Error: ")+action+" · "+project,
-        output:[data.stdout,data.stderr,data.error,data.detail].filter(Boolean).join("\n") || (response.ok?"Acció completada; sense sortida.":"HTTP "+response.status)};
-      sessionStorage.removeItem(pendingKey);
+      if(response.status===202 && data.accepted && /^[0-9a-f]{32}$/.test(data.operation_id)) {
+        sessionStorage.setItem(pendingKey,JSON.stringify({action,project,operation_id:data.operation_id}));
+        await checkPendingOperation();
+      } else {
+        result={title:"No s'ha iniciat el desplegament · "+project,
+          output:[data.error,data.detail,data.stderr].filter(Boolean).join("\\n") || "HTTP "+response.status};
+        busy=false;
+      }
     } catch (_) {
-      result={title:"Comprovant resultat · "+project,output:"La connexió s'ha interromput. El desplegament pot continuar a O01; no el repeteixis fins que es confirmi l'estat."};
-    } finally {
+      result={title:"Confirmació pendent · "+project,output:"La connexió s'ha interromput abans de rebre l'identificador. No repeteixis l'acció fins a comprovar O01."};
       busy=false;
+    } finally {
       if(currentPage==="projects") {paint(last);await refreshProjects();}
     }
   }
@@ -167,6 +184,7 @@
     document.getElementById("subtitle").textContent="Centre de lliuraments · REPO → T01 → P01";
     document.getElementById("summary").textContent="Inventari i accions de lliurament";
     if(polling) clearInterval(polling);
+    if(sessionStorage.getItem(pendingKey)) busy=true;
     if(last) paint(last);
     if(!last) document.getElementById("content").innerHTML='<div class="pj-card" role="status">Carregant projectes…</div>';
     await refreshProjects();

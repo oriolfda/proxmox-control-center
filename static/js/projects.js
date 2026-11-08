@@ -44,7 +44,7 @@
   if (!document.getElementById("pj-style")) {
     const style=document.createElement("style");style.id="pj-style";style.textContent=css;document.head.appendChild(style);
   }
-  let filter="all", last=null, selected=null, busy=false, result=null, polling=null, fetching=false;
+  let filter="all", last=null, selected=null, busy=false, result=null, polling=null, fetching=false, successSeenAt=null;
   const pendingKey="pcc-projects-pending-action";
   const actionButtons=p=>{
     const actions=Array.isArray(p.available_actions) ? p.available_actions : [];
@@ -95,10 +95,11 @@
       [['all','Tots'],['attention','Requereixen atenció'],['ready','Validats T01']].map(([id,label])=>'<button type="button" data-pj-filter="'+id+'" aria-pressed="'+(filter===id)+'">'+label+'</button>').join("")+
       '</div></div>'+
       (busy?'<div class="pj-notice" role="status" aria-live="polite">Executant acció a T01…</div>':"")+
-      (result?'<div class="pj-notice" role="status" aria-live="polite"><strong>'+esc(result.title)+'</strong><pre class="pj-result">'+esc(result.output)+'</pre></div>':"")+
+      (result?'<div class="pj-notice" role="status" aria-live="polite"><strong>'+esc(result.title)+'</strong><button type="button" data-pj-dismiss style="float:right;background:transparent;border:1px solid currentColor;border-radius:6px;color:inherit;cursor:pointer" aria-label="Tancar avís">×</button>'+(result.output?'<pre class="pj-result">'+esc(result.output)+'</pre>':"")+'</div>':"")+
       '<div class="pj-workspace"><div class="pj-table-wrap"><table class="pj-table"><thead><tr><th>PROJECTE</th><th>ESTAT T01</th><th>PREPARAT</th><th>DESPLEGAT</th><th>VALIDAT</th><th>ACCIÓ</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
       '<aside class="pj-side" aria-label="Detall del projecte">'+(current?projectCard(current):'<p>Selecciona un projecte</p>')+'</aside></div>'+
       '<div class="pj-muted">Accions limitades a T01. REPO i P01 requereixen estat verificat.</div></div>';
+    root.querySelector("[data-pj-dismiss]")?.addEventListener("click",()=>{result=null;successSeenAt=null;paint(last);});
     root.querySelectorAll("[data-pj-filter]").forEach(b=>b.addEventListener("click",()=>{filter=b.dataset.pjFilter;paint(last);}));
     root.querySelectorAll("[data-pj-action]").forEach(b=>b.addEventListener("click",e=>{e.stopPropagation();runAction(b.dataset.pjAction,b.dataset.pjProject);}));
     root.querySelectorAll("tr[data-id]").forEach(tr=>{
@@ -130,6 +131,7 @@
       if(!data.ok || currentPage!=="projects") return;
       const changed=JSON.stringify(last?.projects)!==JSON.stringify(data.projects) || last?.environment!==data.environment;
       last=data;
+      if(result?.success && successSeenAt!==null && Date.now()-successSeenAt>=10000){result=null;successSeenAt=null;}
       if(changed && !busy) paint(last);
       await checkPendingOperation();
     } catch (_) {
@@ -152,8 +154,10 @@
         sessionStorage.removeItem(pendingKey);
         busy=false;
         const ok=operation.status==="succeeded";
-        result={title:(ok?"Correcte: ":operation.status==="unknown"?"Resultat desconegut: ":"Error: ")+pending.project,
-          output:[operation.result?.stdout,operation.result?.stderr,operation.result?.error].filter(Boolean).join("\\n") || "Estat confirmat per O01: "+operation.status};
+        result={title:(ok?"Desplegament completat: ":operation.status==="unknown"?"Resultat desconegut: ":"Error: ")+pending.project,
+          success:ok,
+          output:ok?"O01 ha confirmat el desplegament.":([operation.result?.stdout,operation.result?.stderr,operation.result?.error].filter(Boolean).join("\\n") || "Estat confirmat per O01: "+operation.status)};
+        successSeenAt=ok?Date.now():null;
       }
       if(currentPage==="projects" && last) paint(last);
     } catch (_) { /* O01/PCC may restart; retry next poll */ }

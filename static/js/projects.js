@@ -83,7 +83,6 @@
       '<td>'+sha(p.prepared_commit)+'</td><td>'+sha(p.deployed_commit)+'</td>'+
       '<td>'+sha(p.validated_commit)+'</td><td>'+actionButtons(p)+'</td></tr>').join("");
     const root=document.getElementById("content");
-    const opened=new Set(Array.from(root.querySelectorAll("details[open]")).map((d,i)=>d.closest("[data-project]")?.dataset.project||"selected"));
     root.innerHTML='<div class="pj-root">'+
       '<div class="pj-hero"><div><h2 class="pj-title">Centre de lliuraments</h2><div class="pj-muted">REPO → T01 → P01 · '+esc(data.environment||"Entorn no indicat")+'</div></div>'+
       '<div class="pj-stats"><div class="pj-stat"><strong>'+projects.length+'</strong><span>Projectes</span></div><div class="pj-stat"><strong>'+attention+'</strong><span>Requereixen atenció</span></div><div class="pj-stat"><strong>'+projects.filter(p=>status(p).type==="good").length+'</strong><span>Validats T01</span></div></div></div>'+
@@ -95,7 +94,6 @@
       '<div class="pj-workspace"><div class="pj-table-wrap"><table class="pj-table"><thead><tr><th>PROJECTE</th><th>ESTAT T01</th><th>PREPARAT</th><th>DESPLEGAT</th><th>VALIDAT</th><th>ACCIÓ</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
       '<aside class="pj-side" aria-label="Detall del projecte">'+(current?projectCard(current):'<p>Selecciona un projecte</p>')+'</aside></div>'+
       '<div class="pj-muted">Accions limitades a T01. REPO i P01 requereixen estat verificat.</div></div>';
-    if(opened.has("selected") || opened.has(selected)) root.querySelectorAll(".pj-side details").forEach(d=>d.open=true);
     root.querySelectorAll("[data-pj-filter]").forEach(b=>b.addEventListener("click",()=>{filter=b.dataset.pjFilter;paint(last);}));
     root.querySelectorAll("[data-pj-action]").forEach(b=>b.addEventListener("click",e=>{e.stopPropagation();runAction(b.dataset.pjAction,b.dataset.pjProject);}));
     root.querySelectorAll("tr[data-id]").forEach(tr=>{
@@ -131,7 +129,7 @@
       const pending=JSON.parse(sessionStorage.getItem(pendingKey)||"null");
       if(pending && pending.project) {
         const p=data.projects?.find(x=>x.id===pending.project);
-        if(p && p.deployed_commit && p.deployed_commit!==pending.before && p.deployed_commit===p.prepared_commit) {
+        if(pending.action==="deploy" && !data.stale && p && p.deployed_commit && p.deployed_commit!==pending.before && p.deployed_commit===p.prepared_commit) {
           sessionStorage.removeItem(pendingKey);
           busy=false;
           result={title:"Desplegament detectat · "+pending.project,output:"O01 informa del commit desplegat: "+p.deployed_commit+". Consulta les validacions a l'orquestrador."};
@@ -155,7 +153,7 @@
       });
       const data=await response.json();
       result={title:(data.ok?"Correcte: ":"Error: ")+action+" · "+project,
-        output:[data.stdout,data.stderr,data.error,data.detail].filter(Boolean).join("\\n") || (response.ok?"Acció completada; sense sortida.":"HTTP "+response.status)};
+        output:[data.stdout,data.stderr,data.error,data.detail].filter(Boolean).join("\n") || (response.ok?"Acció completada; sense sortida.":"HTTP "+response.status)};
       sessionStorage.removeItem(pendingKey);
     } catch (_) {
       result={title:"Comprovant resultat · "+project,output:"La connexió s'ha interromput. El desplegament pot continuar a O01; no el repeteixis fins que es confirmi l'estat."};
@@ -169,9 +167,11 @@
     document.getElementById("subtitle").textContent="Centre de lliuraments · REPO → T01 → P01";
     document.getElementById("summary").textContent="Inventari i accions de lliurament";
     if(polling) clearInterval(polling);
+    if(last) paint(last);
     if(!last) document.getElementById("content").innerHTML='<div class="pj-card" role="status">Carregant projectes…</div>';
     await refreshProjects();
     if(currentPage==="projects" && !last) document.getElementById("content").innerHTML='<div class="pj-card" role="status">Inventari no disponible. Reintentant automàticament…</div>';
+    if(currentPage!=="projects") return;
     polling=setInterval(()=>{
       if(currentPage!=="projects"){clearInterval(polling);polling=null;return;}
       refreshProjects();

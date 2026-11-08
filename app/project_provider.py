@@ -1,4 +1,4 @@
-"""Generic read-only project inventory provider.
+"""Generic project inventory and restricted action provider.
 
 Configuration lives in SiteConfig.providers["projects"]; secrets remain in the
 existing credential store. This module never embeds site-specific addresses.
@@ -9,9 +9,10 @@ from app.credential_store import (
     load_credential_secret,
     MissingCredentialError,
 )
-from app.project_sources import fetch_projects, validate_endpoint, ProjectSourceError
+from app.project_sources import fetch_projects, validate_endpoint, execute_project_action, ProjectSourceError
 
 PROJECT_CREDENTIAL_REF = make_secret_ref("projects", "orchestrator")
+PROJECT_ACTION_CREDENTIAL_REF = make_secret_ref("projects", "actions")
 
 
 def public_project_source(site_config):
@@ -43,3 +44,20 @@ async def read_project_inventory(site_config):
         return await fetch_projects(url, token, ca_file=ca_file)
     except (ValueError, MissingCredentialError) as exc:
         raise ProjectSourceError("Project source configuration is invalid.") from exc
+
+
+async def run_project_action(site_config, action: str, project: str) -> dict:
+    settings = site_config.provider_config("projects")
+    endpoint = settings.get("endpoint")
+    if not endpoint:
+        raise ProjectSourceError("Project source is not configured.")
+    try:
+        url = validate_endpoint(endpoint)
+        values = load_credential_secret(PROJECT_ACTION_CREDENTIAL_REF)
+        token = values.get("token")
+        ca_file = settings.get("ca_file")
+        if ca_file is not None and (not isinstance(ca_file, str) or not ca_file.startswith("/")):
+            raise ValueError("Project CA path must be absolute.")
+        return await execute_project_action(url, token, action, project, ca_file=ca_file)
+    except (ValueError, MissingCredentialError) as exc:
+        raise ProjectSourceError("Project action configuration is invalid.") from exc

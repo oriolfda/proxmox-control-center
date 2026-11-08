@@ -9,6 +9,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
+from app.projects_api import router as projects_router
 from dotenv import load_dotenv
 import app.site_config as site_config_store
 import app.feature_config as feature_config_store
@@ -1434,6 +1435,9 @@ app = FastAPI(
     title="Proxmox Control Center",
     lifespan=lifespan
 )
+
+app.include_router(projects_router)
+
 
 @app.get("/api/health")
 async def health():

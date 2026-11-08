@@ -1,3 +1,52 @@
+
+function renderProjectsTemplate(){
+  const title=document.getElementById("title");
+  const subtitle=document.getElementById("subtitle");
+  const summary=document.getElementById("summary");
+  const content=document.getElementById("content");
+  title.textContent="Projectes";
+  subtitle.textContent="Validació i promoció de projectes · vista preliminar";
+  summary.innerHTML='<span style="opacity:.7">Plantilla · sense operacions habilitades</span>';
+  content.innerHTML=`
+    <section style="display:grid;gap:18px;max-width:1180px;margin:0 auto">
+      <div style="padding:24px;border:1px solid var(--border,#374151);border-radius:16px;background:var(--card-bg,rgba(127,127,127,.05))">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px">
+          <div><div style="font-size:12px;letter-spacing:.09em;text-transform:uppercase;opacity:.65">URIester · Project delivery</div>
+            <h2 style="margin:8px 0">Centre de projectes</h2>
+            <p style="margin:0;opacity:.7">Un únic espai per descobrir projectes, revisar QA i controlar-ne la promoció.</p></div>
+          <span style="border:1px solid currentColor;border-radius:999px;padding:7px 12px;font-size:12px;opacity:.65">Mode demostració</span>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px">
+        <div style="padding:18px;border:1px solid var(--border,#374151);border-radius:12px"><div style="opacity:.65;font-size:13px">Projectes registrats</div><div style="font-size:27px;font-weight:700;margin-top:7px">—</div><small style="opacity:.6">Pendent de connectar l'inventari</small></div>
+        <div style="padding:18px;border:1px solid var(--border,#374151);border-radius:12px"><div style="opacity:.65;font-size:13px">Pendents de validar</div><div style="font-size:27px;font-weight:700;margin-top:7px">—</div><small style="opacity:.6">Entorn T01</small></div>
+        <div style="padding:18px;border:1px solid var(--border,#374151);border-radius:12px"><div style="opacity:.65;font-size:13px">Pendents de promoció</div><div style="font-size:27px;font-weight:700;margin-top:7px">—</div><small style="opacity:.6">Destinació P01</small></div>
+      </div>
+      <div style="border:1px solid var(--border,#374151);border-radius:14px;overflow:hidden">
+        <div style="padding:18px 20px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;border-bottom:1px solid var(--border,#374151)">
+          <div><h3 style="margin:0 0 5px">Catàleg de projectes</h3><span style="font-size:13px;opacity:.65">Els projectes apareixeran aquí quan s'activi el descobriment.</span></div>
+          <button type="button" disabled title="Disponible en una fase posterior" style="padding:9px 14px;border-radius:8px;opacity:.45;cursor:not-allowed">+ Afegir / descobrir</button>
+        </div>
+        <div style="padding:38px 20px;text-align:center">
+          <div style="font-size:32px;opacity:.6">◇</div>
+          <h3 style="margin:12px 0 6px">Encara no hi ha projectes carregats</h3>
+          <p style="opacity:.65;margin:0">Aquesta vista no consulta repositoris ni executa cap acció.</p>
+        </div>
+      </div>
+      <div style="border:1px solid var(--border,#374151);border-radius:14px;padding:20px">
+        <h3 style="margin:0 0 14px">Flux de lliurament previst</h3>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px">
+          <span style="padding:10px 14px;border:1px solid var(--border,#374151);border-radius:9px">GitHub / qa</span><span aria-hidden="true">→</span>
+          <span style="padding:10px 14px;border:1px solid var(--border,#374151);border-radius:9px">Forgejo / qa</span><span aria-hidden="true">→</span>
+          <span style="padding:10px 14px;border:1px solid var(--border,#374151);border-radius:9px">T01 · Validació</span><span aria-hidden="true">→</span>
+          <span style="padding:10px 14px;border:1px solid var(--border,#374151);border-radius:9px">O01 · Aprovació</span><span aria-hidden="true">→</span>
+          <span style="padding:10px 14px;border:1px solid var(--border,#374151);border-radius:9px">P01 · Producció</span>
+        </div>
+        <p style="font-size:13px;opacity:.65;margin:14px 0 0">Les polítiques de desplegament i promoció (manual / automàtica) es configuraran per projecte.</p>
+      </div>
+    </section>`;
+}
+
 let currentPage="overview";
 let refreshTimer=null;
 let selectedApp=null;
@@ -12527,7 +12576,7 @@ async function render(){
     }else if(currentPage==="disks"){
       await loadDisks();
     }else if(currentPage==="projects"){
-      placeholder("Projectes","Vista funcional d'aplicacions i infraestructura");
+      renderProjectsTemplate();
     }else if(currentPage==="settings"){
       await renderSettings();
     }

@@ -46,7 +46,7 @@ async def read_project_inventory(site_config):
         raise ProjectSourceError("Project source configuration is invalid.") from exc
 
 
-async def run_project_action(site_config, action: str, project: str) -> dict:
+async def run_project_action(site_config, action: str, project: str, *, expected_sha: str | None = None) -> dict:
     settings = site_config.provider_config("projects")
     endpoint = settings.get("endpoint")
     if not endpoint:
@@ -58,7 +58,7 @@ async def run_project_action(site_config, action: str, project: str) -> dict:
         ca_file = settings.get("ca_file")
         if ca_file is not None and (not isinstance(ca_file, str) or not ca_file.startswith("/")):
             raise ValueError("Project CA path must be absolute.")
-        return await execute_project_action(url, token, action, project, ca_file=ca_file)
+        return await execute_project_action(url, token, action, project, expected_sha=expected_sha, ca_file=ca_file)
     except (ValueError, MissingCredentialError) as exc:
         raise ProjectSourceError("Project action configuration is invalid.") from exc
 

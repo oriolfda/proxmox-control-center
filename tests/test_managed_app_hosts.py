@@ -633,7 +633,7 @@ class ManagedAppHostAdoptionTests(unittest.TestCase):
         self.assertNotIn("compose", ids)
         self.assertNotIn("storage", ids)
 
-    def test_adopted_host_is_managed_for_existing_apps_but_not_install_placement(self):
+    def test_adopted_host_is_managed_and_allows_install_placement(self):
         item = resource(214, resource_type="qemu")
         preflight = build_preflight(
             item,
@@ -649,7 +649,7 @@ class ManagedAppHostAdoptionTests(unittest.TestCase):
         )
         self.assertEqual(host.policy.mode, POLICY_MANAGED)
         self.assertNotIn("managed_storage", host.capabilities)
-        self.assertFalse(host.install_placement_allowed)
+        self.assertTrue(host.install_placement_allowed)
 
     def test_partial_legacy_adoption_with_empty_storage_remains_adoptable(self):
         item = resource()
@@ -686,7 +686,7 @@ class ManagedAppHostAdoptionTests(unittest.TestCase):
         self.assertEqual(free["status"], "warning")
 
 class ManagedAdoptedCandidateRegressionTests(unittest.TestCase):
-    def test_adopted_ready_host_is_managed_even_without_install_storage(self):
+    def test_adopted_ready_host_is_managed_and_installable_without_precreated_storage(self):
         item = resource(resource_type="lxc")
         adopted_preflight = build_preflight(
             item,
@@ -700,7 +700,7 @@ class ManagedAdoptedCandidateRegressionTests(unittest.TestCase):
             credential_ref="credential:ssh/adopted",
             now=123,
         )
-        self.assertFalse(host.install_placement_allowed)
+        self.assertTrue(host.install_placement_allowed)
         candidates = build_candidates([item], site().with_host(host))
         self.assertEqual(candidates[0]["classification"], "managed")
         self.assertFalse(candidates[0]["selectable"])

@@ -64,6 +64,17 @@ def normalize_snapshot(payload: dict, *, max_age_seconds: int = 900, now=None) -
                 if not isinstance(value, str) or not _SHA.fullmatch(value):
                     raise ProjectSourceError("Invalid commit identifier.")
                 project[field] = value
+        actions = item.get("available_actions", [])
+        if (not isinstance(actions, list) or len(actions) > 10
+                or any(a != "deploy" for a in actions)
+                or len(actions) != len(set(actions))):
+            raise ProjectSourceError("Invalid available actions.")
+        project["available_actions"] = actions
+        qa_commit = item.get("qa_commit")
+        if qa_commit is not None:
+            if not isinstance(qa_commit, str) or not _SHA.fullmatch(qa_commit):
+                raise ProjectSourceError("Invalid QA commit.")
+            project["qa_commit"] = qa_commit
         result.append(project)
     return {
         "schema": 1,

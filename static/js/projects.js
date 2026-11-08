@@ -5,7 +5,16 @@
   const sha = v => v ? '<code title="'+esc(v)+'">'+esc(v.slice(0,10))+'</code>' : '<span class="pj-muted">Sense dades</span>';
   const css = `
   .pj-root{width:100%;max-width:none;margin:0;display:grid;gap:12px;color:var(--text,#e5e7eb)}
-  .pj-workspace{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(330px,1fr);gap:14px;min-height:460px}\n  .pj-table-wrap{overflow:auto;min-width:0;border:1px solid var(--border,#334155);border-radius:12px}\n  .pj-table{border-collapse:collapse;width:100%;text-align:left;font-size:13px}\n  .pj-table th,.pj-table td{padding:13px 11px;border-bottom:1px solid var(--border,#334155);white-space:nowrap}\n  .pj-table th{font-size:11px;color:#94a3b8;letter-spacing:.05em;background:#162235}\n  .pj-table tr[data-id]{cursor:pointer}.pj-table tr[data-id]:hover{background:#1d2d45}.pj-table tr.selected{background:#203451}\n  .pj-side{border:1px solid var(--border,#334155);border-radius:12px;padding:18px;min-width:0;align-self:start;display:grid;gap:14px}\n  .pj-side .pj-flow{grid-template-columns:1fr;gap:4px}.pj-side .pj-arrow{transform:rotate(90deg);font-size:15px}\n  .pj-side .pj-node{min-height:0;padding:11px}.pj-side .pj-details dl{grid-template-columns:1fr;gap:3px}.pj-side .pj-details dt{margin-top:8px}\n  .pj-hero,.pj-card{border:1px solid var(--border,#334155);background:var(--surface,#101827);border-radius:16px;padding:22px}
+  .pj-workspace{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(330px,1fr);gap:14px;min-height:460px}
+  .pj-table-wrap{overflow:auto;min-width:0;border:1px solid var(--border,#334155);border-radius:12px}
+  .pj-table{border-collapse:collapse;width:100%;text-align:left;font-size:13px}
+  .pj-table th,.pj-table td{padding:13px 11px;border-bottom:1px solid var(--border,#334155);white-space:nowrap}
+  .pj-table th{font-size:11px;color:#94a3b8;letter-spacing:.05em;background:#162235}
+  .pj-table tr[data-id]{cursor:pointer}.pj-table tr[data-id]:hover{background:#1d2d45}.pj-table tr.selected{background:#203451}
+  .pj-side{border:1px solid var(--border,#334155);border-radius:12px;padding:18px;min-width:0;align-self:start;display:grid;gap:14px}
+  .pj-side .pj-flow{grid-template-columns:1fr;gap:4px}.pj-side .pj-arrow{transform:rotate(90deg);font-size:15px}
+  .pj-side .pj-node{min-height:0;padding:11px}.pj-side .pj-details dl{grid-template-columns:1fr;gap:3px}.pj-side .pj-details dt{margin-top:8px}
+  .pj-hero,.pj-card{border:1px solid var(--border,#334155);background:var(--surface,#101827);border-radius:16px;padding:22px}
   .pj-hero{display:flex;justify-content:space-between;gap:16px;align-items:center;flex-wrap:wrap}
   .pj-title{font-size:22px;font-weight:750;margin:0 0 7px}.pj-muted{color:var(--text-muted,#94a3b8);font-size:13px}
   .pj-stats{display:flex;gap:12px;flex-wrap:wrap}.pj-stat{min-width:110px;padding:12px 16px;border:1px solid var(--border,#334155);border-radius:12px;text-align:center}
@@ -21,11 +30,16 @@
   .pj-node.active{border-color:#d97706}.pj-node.good{border-color:#059669}.pj-node h4{margin:0 0 9px;font-size:12px;letter-spacing:.09em;color:#94a3b8}
   .pj-node strong{display:block;font-size:14px;margin-bottom:8px}.pj-node code{font-size:12px;overflow-wrap:anywhere}.pj-arrow{text-align:center;color:#64748b;font-size:23px}
   .pj-actions{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--border,#334155)}
-  .pj-table button{border:1px solid var(--border,#334155);background:#1e293b;color:#94a3b8;padding:7px 9px;border-radius:8px}\n  .pj-actions button{border:1px solid var(--border,#334155);border-radius:9px;padding:9px 14px;background:#1e293b;color:#cbd5e1;cursor:pointer}
-  .pj-actions button:disabled,.pj-table button:disabled{opacity:.5;cursor:not-allowed}\n  .pj-actions button:not(:disabled):hover,.pj-table button:not(:disabled):hover{background:#2563eb;color:#fff}\n  .pj-result{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;max-height:250px;overflow:auto}\n  .pj-details summary{cursor:pointer;color:#93c5fd;font-size:13px}.pj-details dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:7px 14px;font-size:13px}
+  .pj-table button{border:1px solid var(--border,#334155);background:#1e293b;color:#94a3b8;padding:7px 9px;border-radius:8px}
+  .pj-actions button{border:1px solid var(--border,#334155);border-radius:9px;padding:9px 14px;background:#1e293b;color:#cbd5e1;cursor:pointer}
+  .pj-actions button:disabled,.pj-table button:disabled{opacity:.5;cursor:not-allowed}
+  .pj-actions button:not(:disabled):hover,.pj-table button:not(:disabled):hover{background:#2563eb;color:#fff}
+  .pj-result{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;max-height:250px;overflow:auto}
+  .pj-details summary{cursor:pointer;color:#93c5fd;font-size:13px}.pj-details dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:7px 14px;font-size:13px}
   .pj-details dt{color:#94a3b8}.pj-details dd{margin:0;overflow-wrap:anywhere}
   .pj-notice{padding:13px 16px;border:1px solid #92400e;border-radius:10px;color:#fcd34d;background:rgba(146,64,14,.1)}
-  @media(max-width:950px){.pj-workspace{grid-template-columns:1fr}}\n  @media(max-width:760px){.pj-flow{grid-template-columns:1fr}.pj-arrow{transform:rotate(90deg)}.pj-node{min-height:0}.pj-hero{align-items:stretch}}
+  @media(max-width:950px){.pj-workspace{grid-template-columns:1fr}}
+  @media(max-width:760px){.pj-flow{grid-template-columns:1fr}.pj-arrow{transform:rotate(90deg)}.pj-node{min-height:0}.pj-hero{align-items:stretch}}
   `;
   if (!document.getElementById("pj-style")) {
     const style=document.createElement("style");style.id="pj-style";style.textContent=css;document.head.appendChild(style);
@@ -90,7 +104,7 @@
   async function runAction(action,project) {
     if(busy || !last?.projects?.some(p=>p.id===project && p.manifest==="valid")) return;
     const verb=action==="prepare"?"preparar":"DESPLEGAR";
-    if(!window.confirm("Vols "+verb+" "+project+" a T01?\\n\\nP01 i producció no es modificaran.")) return;
+    if(!window.confirm("Vols "+verb+" "+project+" a T01?\n\nP01 i producció no es modificaran.")) return;
     busy=true;result=null;paint(last);
     try {
       const response=await fetch("/api/projects/"+encodeURIComponent(project)+"/"+action,{
@@ -98,7 +112,7 @@
       });
       const data=await response.json();
       result={title:(data.ok?"Correcte: ":"Error: ")+action+" · "+project,
-        output:[data.stdout,data.stderr,data.error].filter(Boolean).join("\\n") || "Sense sortida"};
+        output:[data.stdout,data.stderr,data.error].filter(Boolean).join("\n") || "Sense sortida"};
       if(data.ok) {
         const inventory=await fetch("/api/projects",{cache:"no-store"});
         const refreshed=await inventory.json();

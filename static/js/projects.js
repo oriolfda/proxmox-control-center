@@ -175,7 +175,7 @@
     polling=setInterval(()=>{
       if(currentPage!=="projects"){clearInterval(polling);polling=null;return;}
       refreshProjects();
-    },5000);
+    },10000);
   }
   window.renderProjectsTemplate=renderProjects;
 })();

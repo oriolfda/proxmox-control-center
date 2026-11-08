@@ -104,7 +104,7 @@ async def execute_project_action(endpoint: str, token: str, action: str, project
     url = validate_endpoint(endpoint) + "/actions"
     try:
         tls_context = ssl.create_default_context(cafile=ca_file) if ca_file else True
-        async with httpx.AsyncClient(timeout=630.0, follow_redirects=False, trust_env=False, verify=tls_context) as client:
+        async with httpx.AsyncClient(timeout=15.0, follow_redirects=False, trust_env=False, verify=tls_context) as client:
             response = await client.post(
                 url,
                 json={"action": action, "project": project},
@@ -112,9 +112,18 @@ async def execute_project_action(endpoint: str, token: str, action: str, project
             )
             if len(response.content) > 128 * 1024:
                 raise ProjectSourceError("Project action response exceeds size limit.")
-            if response.status_code not in (200, 409):
+            if response.status_code not in (200, 202, 409):
                 raise ProjectSourceError("Project action service rejected the request.")
             payload = response.json()
+            if response.status_code == 202:
+                if (not isinstance(payload, dict) or payload.get("action") != action
+                        or payload.get("project") != project
+                        or not isinstance(payload.get("id"), str)
+                        or not re.fullmatch(r"[0-9a-f]{32}", payload["id"])
+                        or payload.get("status") not in ("queued", "running")):
+                    raise ProjectSourceError("Invalid asynchronous operation response.")
+                return {"accepted": True, "operation_id": payload["id"],
+                        "action": action, "project": project, "status": payload["status"]}
             if not isinstance(payload, dict) or payload.get("action") != action or payload.get("project") != project or not isinstance(payload.get("ok"), bool):
                 raise ProjectSourceError("Invalid project action response.")
             return {
@@ -128,3 +137,37 @@ async def execute_project_action(endpoint: str, token: str, action: str, project
             }
     except (httpx.HTTPError, ValueError, OSError, ssl.SSLError) as exc:
         raise ProjectSourceError("Project action service unavailable.") from exc
+
+async def fetch_project_operation(endpoint: str, token: str, operation_id: str, *, ca_file: str | None = None) -> dict:
+    """Read an authoritative persisted operation result from O01."""
+    if not isinstance(operation_id, str) or not re.fullmatch(r"[0-9a-f]{32}", operation_id):
+        raise ValueError("Invalid operation ID.")
+    if not isinstance(token, str) or not token.strip():
+        raise ValueError("Project-source credential is required.")
+    url = validate_endpoint(endpoint) + "/operations/" + operation_id
+    try:
+        tls_context = ssl.create_default_context(cafile=ca_file) if ca_file else True
+        async with httpx.AsyncClient(timeout=8.0, follow_redirects=False, trust_env=False, verify=tls_context) as client:
+            response = await client.get(url, headers={
+                "Authorization": "Bearer " + token, "Accept": "application/json"})
+            if response.status_code == 404:
+                raise ProjectSourceError("Operation not found.")
+            response.raise_for_status()
+            if len(response.content) > 128 * 1024:
+                raise ProjectSourceError("Operation response exceeds size limit.")
+            payload = response.json()
+            if (not isinstance(payload, dict) or payload.get("id") != operation_id
+                    or payload.get("status") not in ("queued", "running", "succeeded", "failed", "unknown")
+                    or not isinstance(payload.get("project"), str)
+                    or not _PROJECT.fullmatch(payload["project"])
+                    or payload.get("action") not in ("prepare", "deploy")):
+                raise ProjectSourceError("Invalid operation response.")
+            result = payload.get("result") if isinstance(payload.get("result"), dict) else {}
+            return {"id": operation_id, "project": payload["project"],
+                    "action": payload["action"], "status": payload["status"],
+                    "result": {"ok": result.get("ok") is True,
+                               "stdout": str(result.get("stdout") or "")[-12000:],
+                               "stderr": str(result.get("stderr") or "")[-12000:],
+                               "error": str(result.get("error") or payload.get("error") or "")[:500]}}
+    except (httpx.HTTPError, ValueError, OSError, ssl.SSLError) as exc:
+        raise ProjectSourceError("Unable to retrieve project operation.") from exc

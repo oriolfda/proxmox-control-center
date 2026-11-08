@@ -37,7 +37,7 @@
   .pj-dialog{border:1px solid #475569;border-radius:16px;background:#101827;color:#e5e7eb;padding:24px;max-width:520px}.pj-dialog::backdrop{background:#000a}.pj-dialog button{padding:10px;margin:8px;border-radius:8px}\n  .pj-result{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;max-height:250px;overflow:auto}
   .pj-details summary{cursor:pointer;color:#93c5fd;font-size:13px}.pj-details dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:7px 14px;font-size:13px}
   .pj-details dt{color:#94a3b8}.pj-details dd{margin:0;overflow-wrap:anywhere}
-  .pj-notice{padding:13px 16px;border:1px solid #92400e;border-radius:10px;color:#fcd34d;background:rgba(146,64,14,.1)}
+  .pj-notice{display:flex;align-items:center;gap:10px;min-width:0;max-width:65%;padding:6px 10px;border:1px solid #365273;border-radius:8px;color:#cbd5e1;background:#17273c;font-size:11px;line-height:1.35}.pj-notice.success{border-color:#17634f;color:#a7f3d0;background:#10332d}.pj-notice.error{border-color:#92400e;color:#fcd34d;background:#35261b}.pj-notice strong{font-size:11px}.pj-notice .pj-result{display:none}.pj-notice button{background:transparent;border:0;color:inherit;cursor:pointer;font-size:15px;line-height:1;margin-left:auto}.pj-toolbar{min-height:30px}.pj-toolbar-status{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0;flex-wrap:wrap}
   /* Fit Projects into the available workspace, like Apps/Containers. */
   .pj-root{height:100%;min-height:0;grid-template-rows:auto auto minmax(0,1fr) auto;gap:10px}
   .pj-hero{padding:12px 16px;border-radius:12px}
@@ -165,11 +165,11 @@
     root.innerHTML='<div class="pj-root">'+
       '<div class="pj-hero"><div><h2 class="pj-title">Centre de lliuraments</h2><div class="pj-muted">REPO → T01 → P01 · '+esc(data.environment||"Entorn no indicat")+'</div></div>'+
       '<div class="pj-stats"><div class="pj-stat"><strong>'+projects.length+'</strong><span>Projectes</span></div><div class="pj-stat"><strong>'+attention+'</strong><span>Requereixen atenció</span></div><div class="pj-stat"><strong>'+projects.filter(p=>status(p).type==="good").length+'</strong><span>Validats T01</span></div></div></div>'+
-      '<div class="pj-toolbar"><strong>Projectes</strong><div class="pj-filter" role="group" aria-label="Filtrar projectes">'+
+      '<div class="pj-toolbar"><strong>Projectes</strong><div class="pj-toolbar-status">'+
+      (result?'<div class="pj-notice '+(result.success?"success":busy?"":"error")+'" role="status" aria-live="polite"><strong>'+esc(result.title)+'</strong><button type="button" data-pj-dismiss aria-label="Tancar avís">×</button></div>':busy?'<div class="pj-notice" role="status" aria-live="polite">Operació en curs a T01…</div>':"")+
+      '<div class="pj-filter" role="group" aria-label="Filtrar projectes">'+
       [['all','Tots'],['attention','Requereixen atenció'],['ready','Validats T01']].map(([id,label])=>'<button type="button" data-pj-filter="'+id+'" aria-pressed="'+(filter===id)+'">'+label+'</button>').join("")+
-      '</div></div>'+
-      (busy?'<div class="pj-notice" role="status" aria-live="polite">Executant acció a T01…</div>':"")+
-      (result?'<div class="pj-notice" role="status" aria-live="polite"><strong>'+esc(result.title)+'</strong><button type="button" data-pj-dismiss style="float:right;background:transparent;border:1px solid currentColor;border-radius:6px;color:inherit;cursor:pointer" aria-label="Tancar avís">×</button>'+(result.output?'<pre class="pj-result">'+esc(result.output)+'</pre>':"")+'</div>':"")+
+      '</div></div></div>'+
       '<div class="pj-workspace"><div class="pj-table-wrap"><table class="pj-board"><thead><tr><th>PROJECTE</th><th>T01 · PROVES</th><th>P01 · PRODUCCIÓ</th><th>ACCIÓ DISPONIBLE</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
       '<aside class="pj-side" aria-label="Detall del projecte">'+(current?projectCard(current):'<p>Selecciona un projecte</p>')+'</aside></div>'+
       '<div class="pj-muted">Accions limitades a T01. REPO i P01 requereixen estat verificat.</div></div>';

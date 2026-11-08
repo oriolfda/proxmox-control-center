@@ -81,6 +81,33 @@
   .pj-pipeline-table th:first-child{width:26%}
   .pj-pipeline-table td:last-child{padding-left:0}
   @media(max-width:1100px){.pj-pipeline-table th:first-child{width:30%}.pj-stage{padding-left:12px;padding-right:7px}.pj-stage strong{font-size:10px}}
+  /* Refined delivery board: compact, tactile chevrons and clear hierarchy. */
+  .pj-pipeline-table{border-collapse:separate;border-spacing:0 7px;padding:2px 9px 10px}
+  .pj-pipeline-table thead th{background:transparent;border:0;padding:9px 12px 5px;font-size:10px;letter-spacing:.11em}
+  .pj-pipeline-table tbody tr{filter:drop-shadow(0 2px 4px rgba(0,0,0,.12))}
+  .pj-pipeline-table tbody td{height:63px;border-top:1px solid #283e59;border-bottom:1px solid #283e59;background:#101e30;padding:6px 9px}
+  .pj-pipeline-table tbody td:first-child{border-left:1px solid #283e59;border-radius:11px 0 0 11px;padding-left:13px}
+  .pj-pipeline-table tbody td:last-child{border-right:1px solid #283e59;border-radius:0 11px 11px 0;padding-right:10px}
+  .pj-pipeline-table tbody tr.selected td{background:#1b324d;border-color:#3c6593}
+  .pj-pipeline-table tbody tr:hover td{background:#203651}
+  .pj-project-name{font-size:13px;letter-spacing:-.015em}
+  .pj-stages{height:47px;gap:3px}
+  .pj-stage{border-radius:4px;gap:4px;transition:filter .15s ease;clip-path:polygon(0 0,calc(100% - 12px) 0,100% 50%,calc(100% - 12px) 100%,0 100%,12px 50%);background:#283b52}
+  .pj-stage:first-child{border-radius:7px 0 0 7px}
+  .pj-stage:last-child{border-radius:0 7px 7px 0}
+  .pj-stage strong{font-size:11px;font-weight:750;letter-spacing:.015em}
+  .pj-stage small{font-size:10px;opacity:.8}
+  .pj-stage.pending{background:linear-gradient(120deg,#805119,#a26918);color:#fff0cb}
+  .pj-stage.good{background:linear-gradient(120deg,#08634f,#0b8065);color:#d3ffed}
+  .pj-stage.deploy{background:linear-gradient(120deg,#155fc6,#167de8);color:white}
+  .pj-stage .pj-stage-button{font-size:11px;line-height:1.15}
+  .pj-stage.deploy:hover{filter:brightness(1.17)}
+  .pj-pipeline-table th:first-child{width:25%}
+  .pj-side{border-color:#30445e;background:linear-gradient(180deg,rgba(24,41,64,.55),rgba(13,24,39,.12));border-radius:14px}
+  .pj-side .pj-flow{gap:5px}
+  .pj-side .pj-node{border-radius:9px}
+  .pj-hero{background:linear-gradient(110deg,#14263b,#101b2c)}
+  .pj-pipeline-table .pj-stage{min-width:0}
   @media(max-width:950px){.pj-root{height:auto;min-height:0;display:grid;grid-template-rows:auto auto auto auto}.pj-workspace{height:auto;overflow:visible}.pj-side{height:auto;max-height:60vh}}
   @media(max-width:950px){.pj-workspace{grid-template-columns:1fr}}
   @media(max-width:760px){.pj-flow{grid-template-columns:1fr}.pj-arrow{transform:rotate(90deg)}.pj-node{min-height:0}.pj-hero{align-items:stretch}}
@@ -105,9 +132,9 @@
       :'<strong>'+(valid?"T01 · Validat":p.deployed_commit?"T01 · Per validar":"T01 · Pendent")+'</strong>';
     const t01Sha=canDeploy?(p.qa_commit||p.prepared_commit):p.deployed_commit;
     return '<div class="pj-stages">'+
-      '<div class="pj-stage"><strong>REPO</strong><small>'+(p.qa_commit?esc(p.qa_commit.slice(0,10)):"Estat desconegut")+'</small></div>'+
-      '<div class="pj-stage '+t01Class+'">'+t01Title+'<small>'+(t01Sha?esc(t01Sha.slice(0,10)):"Sense versió")+'</small></div>'+
-      '<div class="pj-stage"><strong>P01 · Desconegut</strong><small>Sense dades verificades</small></div>'+
+      '<div class="pj-stage" title="Últim commit QA conegut per O01"><strong>◇ REPO</strong><small>'+(p.qa_commit?esc(p.qa_commit.slice(0,10)):"Sense dades QA")+'</small></div>'+
+      '<div class="pj-stage '+t01Class+'" title="Entorn de proves T01">'+t01Title+'<small>'+(t01Sha?esc(t01Sha.slice(0,10)):"Sense versió")+'</small></div>'+
+      '<div class="pj-stage" title="O01 encara no publica la versió de producció"><strong>▣ P01 · Sense dades</strong><small>Versió no verificada</small></div>'+
       '</div>';
   }
   const pill=(text,type)=>'<span class="pj-pill '+type+'">'+esc(text)+'</span>';

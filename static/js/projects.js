@@ -30,7 +30,8 @@
   if (!document.getElementById("pj-style")) {
     const style=document.createElement("style");style.id="pj-style";style.textContent=css;document.head.appendChild(style);
   }
-  let filter="all", last=null, selected=null, busy=false, result=null;\n  const actionButtons=p=>p.manifest!=="valid" ? '<span class="pj-muted">Manifest invàlid</span>' : ["prepare","deploy"].map(a=>'<button type="button" data-pj-action="'+a+'" data-pj-project="'+esc(p.id)+'" '+(busy?"disabled":"")+'>'+(a==="prepare"?"Preparar":"Desplegar a T01")+"</button>").join(" ");
+  let filter="all", last=null, selected=null, busy=false, result=null;
+  const actionButtons=p=>p.manifest!=="valid" ? '<span class="pj-muted">Manifest invàlid</span>' : ["prepare","deploy"].map(a=>'<button type="button" data-pj-action="'+a+'" data-pj-project="'+esc(p.id)+'" '+(busy?"disabled":"")+'>'+(a==="prepare"?"Preparar":"Desplegar a T01")+"</button>").join(" ");
   const pill=(text,type)=>'<span class="pj-pill '+type+'">'+esc(text)+'</span>';
   function status(p) {
     if (p.manifest==="invalid") return {label:"Manifest invàlid",type:"warn",next:"Revisar manifest",rank:0};

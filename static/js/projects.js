@@ -15,7 +15,7 @@
     title.textContent = "Projectes";
     subtitle.textContent = "Inventari de lliuraments · només lectura";
     summary.textContent = "Sense operacions de desplegament";
-    content.innerHTML = panel('<h2>Projectes</h2><p>Carregant inventari…</p>');
+    content.innerHTML = panel('<p role="status">Carregant inventari…</p>');
     let response, data;
     try {
       response = await fetch("/api/projects", {headers: {"Accept": "application/json"}, cache: "no-store"});
@@ -23,14 +23,14 @@
     } catch (_) {
       data = {ok: false, error: "No s’ha pogut contactar amb el backend."};
     }
-    if (window.currentPage !== "projects") return;
+    if (currentPage !== "projects") return;
     if (!response?.ok || !data?.ok) {
       let source = null;
       try {
         const status = await fetch("/api/projects/source", {cache: "no-store"});
         if (status.ok) source = (await status.json()).source;
       } catch (_) {}
-      if (window.currentPage !== "projects") return;
+      if (currentPage !== "projects") return;
       const detail = source?.configured
         ? "La font està configurada però l’inventari no està disponible. Comproveu la connexió segura i l’estat de l’orquestrador."
         : "La font de projectes encara no està configurada. Cal definir l’endpoint HTTPS i una credencial al proveïdor Projectes.";

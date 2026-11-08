@@ -9,7 +9,7 @@ from app.credential_store import (
     load_credential_secret,
     MissingCredentialError,
 )
-from app.project_sources import fetch_projects, validate_endpoint, execute_project_action, ProjectSourceError
+from app.project_sources import fetch_projects, validate_endpoint, execute_project_action, fetch_project_operation, ProjectSourceError
 
 PROJECT_CREDENTIAL_REF = make_secret_ref("projects", "orchestrator")
 PROJECT_ACTION_CREDENTIAL_REF = make_secret_ref("projects", "actions")
@@ -61,3 +61,19 @@ async def run_project_action(site_config, action: str, project: str) -> dict:
         return await execute_project_action(url, token, action, project, ca_file=ca_file)
     except (ValueError, MissingCredentialError) as exc:
         raise ProjectSourceError("Project action configuration is invalid.") from exc
+
+async def read_project_operation(site_config, operation_id: str) -> dict:
+    settings = site_config.provider_config("projects")
+    endpoint = settings.get("endpoint")
+    if not endpoint:
+        raise ProjectSourceError("Project source is not configured.")
+    try:
+        url = validate_endpoint(endpoint)
+        values = load_credential_secret(PROJECT_CREDENTIAL_REF)
+        token = values.get("token")
+        ca_file = settings.get("ca_file")
+        if ca_file is not None and (not isinstance(ca_file, str) or not ca_file.startswith("/")):
+            raise ValueError("Project CA path must be absolute.")
+        return await fetch_project_operation(url, token, operation_id, ca_file=ca_file)
+    except (ValueError, MissingCredentialError) as exc:
+        raise ProjectSourceError("Project operation configuration is invalid.") from exc

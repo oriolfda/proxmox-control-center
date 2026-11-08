@@ -88,10 +88,10 @@
       '<div class="pj-toolbar"><strong>Projectes</strong><div class="pj-filter" role="group" aria-label="Filtrar projectes">'+
       [['all','Tots'],['attention','Requereixen atenció'],['ready','Validats T01']].map(([id,label])=>'<button type="button" data-pj-filter="'+id+'" aria-pressed="'+(filter===id)+'">'+label+'</button>').join("")+
       '</div></div>'+
-      (busy?'<div class="pj-notice" role="status">Executant acció a T01…</div>':"")+
+      (busy?'<div class="pj-notice" role="status" aria-live="polite">Executant acció a T01…</div>':"")+
+      (result?'<div class="pj-notice" role="status" aria-live="polite"><strong>'+esc(result.title)+'</strong><pre class="pj-result">'+esc(result.output)+'</pre></div>':"")+
       '<div class="pj-workspace"><div class="pj-table-wrap"><table class="pj-table"><thead><tr><th>PROJECTE</th><th>ESTAT T01</th><th>PREPARAT</th><th>DESPLEGAT</th><th>VALIDAT</th><th>ACCIÓ</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
       '<aside class="pj-side" aria-label="Detall del projecte">'+(current?projectCard(current):'<p>Selecciona un projecte</p>')+'</aside></div>'+
-      (result?'<div class="pj-notice" role="status"><strong>'+esc(result.title)+'</strong><pre class="pj-result">'+esc(result.output)+'</pre></div>':"")+
       '<div class="pj-muted">Accions limitades a T01. REPO i P01 requereixen estat verificat.</div></div>';
     root.querySelectorAll("[data-pj-filter]").forEach(b=>b.addEventListener("click",()=>{filter=b.dataset.pjFilter;paint(last);}));
     root.querySelectorAll("[data-pj-action]").forEach(b=>b.addEventListener("click",e=>{e.stopPropagation();runAction(b.dataset.pjAction,b.dataset.pjProject);}));
@@ -125,8 +125,8 @@
       });
       const data=await response.json();
       result={title:(data.ok?"Correcte: ":"Error: ")+action+" · "+project,
-        output:[data.stdout,data.stderr,data.error].filter(Boolean).join("\n") || "Sense sortida"};
-      if(data.ok) {
+        output:[data.stdout,data.stderr,data.error,data.detail].filter(Boolean).join("\n") || (response.ok?"Acció completada; sense sortida.":"HTTP "+response.status)};
+      if(response.ok && data.ok) {
         const inventory=await fetch("/api/projects",{cache:"no-store"});
         const refreshed=await inventory.json();
         if(inventory.ok&&refreshed.ok) last=refreshed;

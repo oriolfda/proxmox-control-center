@@ -44,7 +44,7 @@ async def project_operation(operation_id: str):
 
 
 @router.post("/{project}/{action}")
-async def project_action(project: str, action: str, body: dict | None = Body(default=None):
+async def project_action(project: str, action: str, body: dict | None = Body(default=None)):
     if action not in ("prepare", "deploy", "approve"):
         raise HTTPException(status_code=404, detail="Unsupported action")
     try:

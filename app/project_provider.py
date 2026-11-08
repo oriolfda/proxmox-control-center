@@ -1,0 +1,42 @@
+"""Generic read-only project inventory provider.
+
+Configuration lives in SiteConfig.providers["projects"]; secrets remain in the
+existing credential store. This module never embeds site-specific addresses.
+"""
+from app.credential_store import (
+    make_secret_ref,
+    get_public_credential_status,
+    load_credential_secret,
+    MissingCredentialError,
+)
+from app.project_sources import fetch_projects, validate_endpoint, ProjectSourceError
+
+PROJECT_CREDENTIAL_REF = make_secret_ref("projects", "orchestrator")
+
+
+def public_project_source(site_config):
+    settings = site_config.provider_config("projects")
+    endpoint = settings.get("endpoint")
+    status = get_public_credential_status(PROJECT_CREDENTIAL_REF)
+    return {
+        "configured": bool(endpoint) and status["configured"],
+        "endpoint": endpoint if isinstance(endpoint, str) else None,
+        "credential_ref": PROJECT_CREDENTIAL_REF,
+        "credential": status,
+    }
+
+
+async def read_project_inventory(site_config):
+    settings = site_config.provider_config("projects")
+    endpoint = settings.get("endpoint")
+    if not endpoint:
+        raise ProjectSourceError("Project source is not configured.")
+    try:
+        url = validate_endpoint(endpoint)
+        values = load_credential_secret(PROJECT_CREDENTIAL_REF)
+        token = values.get("token")
+        if not isinstance(token, str) or not token:
+            raise ProjectSourceError("Project source credential is incomplete.")
+        return await fetch_projects(url, token)
+    except (ValueError, MissingCredentialError) as exc:
+        raise ProjectSourceError("Project source configuration is invalid.") from exc

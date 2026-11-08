@@ -66,7 +66,7 @@ def normalize_snapshot(payload: dict, *, max_age_seconds: int = 900, now=None) -
                 project[field] = value
         actions = item.get("available_actions", [])
         if (not isinstance(actions, list) or len(actions) > 10
-                or any(a != "deploy" for a in actions)
+                or any(a not in ("deploy", "approve") for a in actions)
                 or len(actions) != len(set(actions))):
             raise ProjectSourceError("Invalid available actions.")
         project["available_actions"] = actions
@@ -109,7 +109,7 @@ async def fetch_projects(endpoint: str, token: str, *, timeout: float = 5.0, max
 
 async def execute_project_action(endpoint: str, token: str, action: str, project: str, *, ca_file: str | None = None) -> dict:
     """Execute only the explicitly supported T01 operations through the orchestrator."""
-    if action not in ("prepare", "deploy") or not isinstance(project, str) or not _PROJECT.fullmatch(project):
+    if action not in ("prepare", "deploy", "approve") or not isinstance(project, str) or not _PROJECT.fullmatch(project):
         raise ValueError("Invalid project action.")
     if not isinstance(token, str) or not token.strip():
         raise ValueError("Project action credential is required.")
@@ -172,7 +172,7 @@ async def fetch_project_operation(endpoint: str, token: str, operation_id: str, 
                     or payload.get("status") not in ("queued", "running", "succeeded", "failed", "unknown")
                     or not isinstance(payload.get("project"), str)
                     or not _PROJECT.fullmatch(payload["project"])
-                    or payload.get("action") not in ("prepare", "deploy")):
+                    or payload.get("action") not in ("prepare", "deploy", "approve")):
                 raise ProjectSourceError("Invalid operation response.")
             result = payload.get("result") if isinstance(payload.get("result"), dict) else {}
             return {"id": operation_id, "project": payload["project"],

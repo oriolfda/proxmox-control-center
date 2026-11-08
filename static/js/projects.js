@@ -96,6 +96,15 @@
     const style=document.createElement("style");style.id="pj-style";style.textContent=css;document.head.appendChild(style);
   }
   let filter="all", last=null, selected=null, busy=false, result=null, polling=null, fetching=false, successSeenAt=null;
+  const DEFAULT_POLL_MS=10000;
+  let nextPollMs=DEFAULT_POLL_MS;
+  const pollDelay=value=>Number.isInteger(value)&&value>=1000&&value<=60000?value:DEFAULT_POLL_MS;
+  function schedulePoll(){
+    if(polling) clearTimeout(polling);
+    polling=null;
+    if(currentPage!=="projects") return;
+    polling=setTimeout(()=>{polling=null;refreshProjects();},nextPollMs);
+  }
   const pendingKey="pcc-projects-pending-action";
   const actionButtons=p=>{
     const actions=Array.isArray(p.available_actions) ? p.available_actions : [];
@@ -196,12 +205,13 @@
       if(!data.ok || currentPage!=="projects") return;
       const changed=JSON.stringify(last?.projects)!==JSON.stringify(data.projects) || last?.environment!==data.environment;
       last=data;
+      nextPollMs=pollDelay(data.next_poll_ms);
       if(result?.success && successSeenAt!==null && Date.now()-successSeenAt>=10000){result=null;successSeenAt=null;}
       if(changed && !busy) paint(last);
       await checkPendingOperation();
     } catch (_) {
       // Temporary network interruption: preserve last known UI and retry.
-    } finally {fetching=false;}
+    } finally {fetching=false;schedulePoll();}
   }
   async function checkPendingOperation() {
     let pending;
@@ -256,17 +266,15 @@
     document.getElementById("title").textContent="Projectes";
     document.getElementById("subtitle").textContent="Centre de lliuraments · REPO → T01 → P01";
     document.getElementById("summary").textContent="Inventari i accions de lliurament";
-    if(polling) clearInterval(polling);
+    if(polling) clearTimeout(polling);
+    polling=null;
     if(sessionStorage.getItem(pendingKey)) busy=true;
     if(last) paint(last);
     if(!last) document.getElementById("content").innerHTML='<div class="pj-card" role="status">Carregant projectes…</div>';
     await refreshProjects();
     if(currentPage==="projects" && !last) document.getElementById("content").innerHTML='<div class="pj-card" role="status">Inventari no disponible. Reintentant automàticament…</div>';
     if(currentPage!=="projects") return;
-    polling=setInterval(()=>{
-      if(currentPage!=="projects"){clearInterval(polling);polling=null;return;}
-      refreshProjects();
-    },10000);
+    schedulePoll();
   }
   window.renderProjectsTemplate=renderProjects;
 })();

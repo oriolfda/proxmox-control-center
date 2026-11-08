@@ -78,6 +78,7 @@ def normalize_snapshot(payload: dict, *, max_age_seconds: int = 900, now=None) -
         result.append(project)
     return {
         "schema": 1,
+        "next_poll_ms": payload.get("next_poll_ms") if type(payload.get("next_poll_ms")) is int and 1000 <= payload["next_poll_ms"] <= 60000 else 10000,
         "generated_at": generated.isoformat(),
         "environment": payload.get("environment") if isinstance(payload.get("environment"), str) else None,
         "stale": age > max_age_seconds,

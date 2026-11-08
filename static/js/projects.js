@@ -34,7 +34,7 @@
   .pj-actions button{border:1px solid var(--border,#334155);border-radius:9px;padding:9px 14px;background:#1e293b;color:#cbd5e1;cursor:pointer}
   .pj-actions button:disabled,.pj-table button:disabled{opacity:.5;cursor:not-allowed}
   .pj-actions button:not(:disabled):hover,.pj-table button:not(:disabled):hover{background:#2563eb;color:#fff}
-  .pj-result{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;max-height:250px;overflow:auto}
+  .pj-dialog{border:1px solid #475569;border-radius:16px;background:#101827;color:#e5e7eb;padding:24px;max-width:520px}.pj-dialog::backdrop{background:#000a}.pj-dialog button{padding:10px;margin:8px;border-radius:8px}\n  .pj-result{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;max-height:250px;overflow:auto}
   .pj-details summary{cursor:pointer;color:#93c5fd;font-size:13px}.pj-details dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:7px 14px;font-size:13px}
   .pj-details dt{color:#94a3b8}.pj-details dd{margin:0;overflow-wrap:anywhere}
   .pj-notice{padding:13px 16px;border:1px solid #92400e;border-radius:10px;color:#fcd34d;background:rgba(146,64,14,.1)}
@@ -85,10 +85,10 @@
     root.innerHTML='<div class="pj-root">'+
       '<div class="pj-hero"><div><h2 class="pj-title">Centre de lliuraments</h2><div class="pj-muted">REPO → T01 → P01 · '+esc(data.environment||"Entorn no indicat")+'</div></div>'+
       '<div class="pj-stats"><div class="pj-stat"><strong>'+projects.length+'</strong><span>Projectes</span></div><div class="pj-stat"><strong>'+attention+'</strong><span>Requereixen atenció</span></div><div class="pj-stat"><strong>'+projects.filter(p=>status(p).type==="good").length+'</strong><span>Validats T01</span></div></div></div>'+
-      (data.stale?'<div class="pj-notice" role="status">⚠ Inventari desactualitzat · '+esc(data.generated_at||"data desconeguda")+'</div>':'')+
       '<div class="pj-toolbar"><strong>Projectes</strong><div class="pj-filter" role="group" aria-label="Filtrar projectes">'+
       [['all','Tots'],['attention','Requereixen atenció'],['ready','Validats T01']].map(([id,label])=>'<button type="button" data-pj-filter="'+id+'" aria-pressed="'+(filter===id)+'">'+label+'</button>').join("")+
       '</div></div>'+
+      (busy?'<div class="pj-notice" role="status">Executant acció a T01…</div>':"")+
       '<div class="pj-workspace"><div class="pj-table-wrap"><table class="pj-table"><thead><tr><th>PROJECTE</th><th>ESTAT T01</th><th>PREPARAT</th><th>DESPLEGAT</th><th>VALIDAT</th><th>ACCIÓ</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
       '<aside class="pj-side" aria-label="Detall del projecte">'+(current?projectCard(current):'<p>Selecciona un projecte</p>')+'</aside></div>'+
       (result?'<div class="pj-notice" role="status"><strong>'+esc(result.title)+'</strong><pre class="pj-result">'+esc(result.output)+'</pre></div>':"")+
@@ -101,10 +101,23 @@
       tr.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();choose();}});
     });
   }
+  function confirmProjectAction(verb,project) {
+    return new Promise(resolve=>{
+      const d=document.createElement("dialog");
+      d.className="pj-dialog";
+      d.innerHTML='<h3>Confirmar acció a T01</h3><p>Vols '+esc(verb)+' <strong>'+esc(project)+'</strong> a T01?</p><p>P01 i producció no es modificaran.</p><button type="button" data-cancel>Cancel·lar</button><button type="button" data-confirm>Confirmar</button>';
+      document.body.appendChild(d);
+      let confirmed=false;
+      d.querySelector("[data-confirm]").addEventListener("click",()=>{confirmed=true;d.close();});
+      d.querySelector("[data-cancel]").addEventListener("click",()=>d.close());
+      d.addEventListener("close",()=>{d.remove();resolve(confirmed);},{once:true});
+      d.showModal();
+    });
+  }
   async function runAction(action,project) {
     if(busy || !last?.projects?.some(p=>p.id===project && p.manifest==="valid")) return;
     const verb=action==="prepare"?"preparar":"DESPLEGAR";
-    if(!window.confirm("Vols "+verb+" "+project+" a T01?\n\nP01 i producció no es modificaran.")) return;
+    if(!(await confirmProjectAction(verb,project))) return;
     busy=true;result=null;paint(last);
     try {
       const response=await fetch("/api/projects/"+encodeURIComponent(project)+"/"+action,{

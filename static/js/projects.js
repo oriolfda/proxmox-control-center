@@ -47,11 +47,10 @@
   let filter="all", last=null, selected=null, busy=false, result=null, polling=null, fetching=false;
   const pendingKey="pcc-projects-pending-action";
   const actionButtons=p=>{
-    if(p.manifest!=="valid") return '<span class="pj-muted">Manifest invàlid</span>';
-    const pending=!!p.prepared_commit && p.prepared_commit!==p.deployed_commit;
-    if(!pending) return '<span class="pj-muted">Sense canvis pendents</span>';
-    if(Array.isArray(p.available_actions) && !p.available_actions.includes("deploy")) return '<span class="pj-muted">Desplegament no autoritzat</span>';
-    return '<button type="button" data-pj-action="deploy" data-pj-project="'+esc(p.id)+'" '+(busy?"disabled":"")+'>Desplegar a T01</button>';
+    const actions=Array.isArray(p.available_actions) ? p.available_actions : [];
+    return actions.filter(a=>a==="deploy").map(a=>
+      '<button type="button" data-pj-action="'+a+'" data-pj-project="'+esc(p.id)+'" '+(busy?"disabled":"")+'>Desplegar a T01</button>'
+    ).join(" ");
   };
   const pill=(text,type)=>'<span class="pj-pill '+type+'">'+esc(text)+'</span>';
   function status(p) {
@@ -161,8 +160,7 @@
   }
   async function runAction(action,project) {
     const item=last?.projects?.find(p=>p.id===project);
-    if(busy || action!=="deploy" || !item || item.manifest!=="valid" || !item.prepared_commit || item.prepared_commit===item.deployed_commit) return;
-    if(Array.isArray(item.available_actions) && !item.available_actions.includes(action)) return;
+    if(busy || action!=="deploy" || !item || !Array.isArray(item.available_actions) || !item.available_actions.includes(action)) return;
     if(!(await confirmProjectAction("DESPLEGAR",project))) return;
     busy=true;result={title:"Sol·licitant desplegament · "+project,output:"Esperant confirmació d'O01"};paint(last);
     try {

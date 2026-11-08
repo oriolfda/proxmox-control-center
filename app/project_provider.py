@@ -37,6 +37,9 @@ async def read_project_inventory(site_config):
         token = values.get("token")
         if not isinstance(token, str) or not token:
             raise ProjectSourceError("Project source credential is incomplete.")
-        return await fetch_projects(url, token)
+        ca_file = settings.get("ca_file")
+        if ca_file is not None and (not isinstance(ca_file, str) or not ca_file.startswith("/")):
+            raise ValueError("Project CA path must be absolute.")
+        return await fetch_projects(url, token, ca_file=ca_file)
     except (ValueError, MissingCredentialError) as exc:
         raise ProjectSourceError("Project source configuration is invalid.") from exc

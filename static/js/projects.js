@@ -138,17 +138,16 @@
   }
   function projectCard(p) {
     const s=status(p), valid=p.validated_commit===p.deployed_commit&&!!p.deployed_commit;
-    const step=p.manifest==="invalid"?"Revisar manifest":s.next;
     return '<article class="pj-card" data-project="'+esc(p.id)+'">'+
-      '<div class="pj-card-head"><div><div class="pj-name">'+esc(p.id)+'</div><div class="pj-muted">Manifest: '+esc(p.manifest||"desconegut")+'</div></div>'+pill(s.label,s.type)+'</div>'+
+      '<div class="pj-card-head"><div><div class="pj-name">'+esc(p.id)+'</div><div class="pj-muted">Manifest: '+esc(p.manifest||"desconegut")+'</div></div></div>'+
       '<div class="pj-flow">'+
       '<div class="pj-node"><h4>① REPO · QA / MAIN</h4><strong>Estat no disponible</strong><div class="pj-muted">Cal consultar les branques remotes</div></div>'+
       '<div class="pj-arrow" aria-hidden="true">→</div>'+
-      '<div class="pj-node '+(valid?"good":s.type==="warn"?"active":"")+'"><h4>② T01 · PROVES</h4><strong>'+(valid?"Desplegat i validat":p.deployed_commit?"Desplegat · validació pendent":"No desplegat")+'</strong><div>'+sha(p.deployed_commit)+'</div><div class="pj-muted">Preparat: '+sha(p.prepared_commit)+'</div></div>'+
+      '<div class="pj-node '+(valid?"good":s.type==="warn"?"active":"")+'"><h4>② T01 · PROVES</h4><div>Commit: '+sha(p.deployed_commit)+'</div><div class="pj-muted">Preparat: '+sha(p.prepared_commit)+'</div></div>'+
       '<div class="pj-arrow" aria-hidden="true">→</div>'+
       '<div class="pj-node"><h4>③ P01 · PRODUCCIÓ</h4><strong>Estat no disponible</strong><div class="pj-muted">No es pot inferir del SHA de T01</div></div>'+
       '</div>'+
-      '<div class="pj-actions"><div><strong>Següent pas:</strong> '+esc(step)+'<div class="pj-muted">Accions disponibles exclusivament a T01</div></div><div>'+actionButtons(p)+'</div></div>'+
+      (actionButtons(p)?'<div class="pj-actions"><div>'+actionButtons(p)+'</div></div>':"") +
       '<div class="pj-details"><strong>Commits i detalls</strong><dl>'+
       '<dt>Preparat T01</dt><dd>'+sha(p.prepared_commit)+'</dd><dt>Desplegat T01</dt><dd>'+sha(p.deployed_commit)+'</dd><dt>Validat T01</dt><dd>'+sha(p.validated_commit)+'</dd><dt>Manifest</dt><dd>'+esc(p.manifest||"—")+'</dd></dl></div>'+
       '</article>';

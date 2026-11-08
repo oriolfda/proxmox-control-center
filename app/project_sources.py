@@ -1,4 +1,4 @@
-"""Read-only client for a configurable project-orchestrator HTTP API.
+"""Client for a configurable project-orchestrator HTTPS API.
 
 No installation-specific hostnames, environment names or credentials belong here.
 """
@@ -93,3 +93,38 @@ async def fetch_projects(endpoint: str, token: str, *, timeout: float = 5.0, max
     except (httpx.HTTPError, ValueError, OSError, ssl.SSLError) as exc:
         # Never include request URLs or Authorization headers in public errors.
         raise ProjectSourceError("Unable to retrieve projects from the configured source.") from exc
+
+
+async def execute_project_action(endpoint: str, token: str, action: str, project: str, *, ca_file: str | None = None) -> dict:
+    """Execute only the explicitly supported T01 operations through the orchestrator."""
+    if action not in ("prepare", "deploy") or not isinstance(project, str) or not _PROJECT.fullmatch(project):
+        raise ValueError("Invalid project action.")
+    if not isinstance(token, str) or not token.strip():
+        raise ValueError("Project action credential is required.")
+    url = validate_endpoint(endpoint) + "/actions"
+    try:
+        tls_context = ssl.create_default_context(cafile=ca_file) if ca_file else True
+        async with httpx.AsyncClient(timeout=630.0, follow_redirects=False, trust_env=False, verify=tls_context) as client:
+            response = await client.post(
+                url,
+                json={"action": action, "project": project},
+                headers={"Authorization": "Bearer " + token, "Accept": "application/json"},
+            )
+            if len(response.content) > 128 * 1024:
+                raise ProjectSourceError("Project action response exceeds size limit.")
+            if response.status_code not in (200, 409):
+                raise ProjectSourceError("Project action service rejected the request.")
+            payload = response.json()
+            if not isinstance(payload, dict) or payload.get("action") != action or payload.get("project") != project or not isinstance(payload.get("ok"), bool):
+                raise ProjectSourceError("Invalid project action response.")
+            return {
+                "ok": payload["ok"],
+                "action": action,
+                "project": project,
+                "exit_code": payload.get("exit_code"),
+                "stdout": str(payload.get("stdout") or "")[-12000:],
+                "stderr": str(payload.get("stderr") or "")[-12000:],
+                "error": str(payload.get("error") or "")[:500],
+            }
+    except (httpx.HTTPError, ValueError, OSError, ssl.SSLError) as exc:
+        raise ProjectSourceError("Project action service unavailable.") from exc

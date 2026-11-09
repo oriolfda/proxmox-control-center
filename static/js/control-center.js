@@ -9389,7 +9389,7 @@ function settingsOrchestratorsHtml(data){
   const items=Array.isArray(data?.items)?data.items:[];
   const status=data?.status||"unavailable";
   const hint=status==="not_configured"
-    ?"Encara no hi ha cap orquestrador registrat."
+    ?(data?.existing_provider_present?"No hi ha registres natius. Es mostra la integració de Projectes ja configurada.":"Encara no hi ha cap orquestrador registrat.")
     :status==="invalid_configuration"
       ?"La configuració dels orquestradors no és vàlida."
       :status==="unavailable"
@@ -9403,11 +9403,11 @@ function settingsOrchestratorsHtml(data){
       ${items.map(item=>`
         <div class="settings-row">
           <div>
-            <strong>${esc(item.id)}</strong>
-            <span>${esc(item.endpoint)} · ${esc(item.adapter_kind)}</span>
+            <strong>${esc(item.adapter_kind==="existing-projects"?"Proveïdor existent de Projectes":item.id)}</strong>
+            <span>${esc(item.endpoint)} · ${esc(item.adapter_kind==="existing-projects"?"Integració existent · protocol de descoberta pendent de verificar":item.adapter_kind)}</span>
           </div>
           <div class="settings-integration-actions">
-            <span class="badge">${esc(item.status==="disabled"?"Desactivat":"Sense verificar")}</span>
+            <span class="badge">${esc(item.status==="disabled"?"Desactivat":item.status==="configured_not_verified"?"Configurat · no verificat":"Sense verificar")}</span>
           </div>
         </div>
       `).join("")}

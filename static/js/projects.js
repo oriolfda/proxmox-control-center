@@ -144,7 +144,7 @@
     return '<article class="pj-card" data-project="'+esc(p.id)+'">'+
       '<div class="pj-card-head"><div><div class="pj-name">'+esc(p.id)+'</div><div class="pj-muted">Manifest: '+esc(p.manifest||"desconegut")+'</div></div></div>'+
       '<div class="pj-flow">'+
-      '<div class="pj-node"><h4>① REPO · QA / MAIN</h4><strong>Estat no disponible</strong><div class="pj-muted">Cal consultar les branques remotes</div></div>'+
+      '<div class="pj-node '+(p.qa_commit&&p.qa_commit===p.deployed_commit?'good':p.qa_commit?'active':'')+'"><h4>① REPO · QA / MAIN</h4><strong>'+esc(!p.qa_commit?'QA no informat':p.qa_commit===p.deployed_commit?'QA desplegat a T01':'QA pendent de desplegar')+'</strong><div>QA observat: '+sha(p.qa_commit)+'</div><div class="pj-muted">Últim push Forgejo/qa observat · no verificació remota en temps real</div></div>'+
       '<div class="pj-arrow" aria-hidden="true">→</div>'+
       '<div class="pj-node '+(valid?"good":s.type==="warn"?"active":"")+'"><h4>② T01 · PROVES</h4><div>Commit: '+sha(p.deployed_commit)+'</div><div class="pj-muted">Preparat: '+sha(p.prepared_commit)+'</div></div>'+
       '<div class="pj-arrow" aria-hidden="true">→</div>'+

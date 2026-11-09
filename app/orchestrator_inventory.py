@@ -63,3 +63,51 @@ def read_inventory(path=None):
                 "items": sorted(items, key=lambda row: row["id"]), "status": "configured"}
     except (TypeError, ValueError, KeyError):
         return dict(empty, status="invalid_configuration")
+
+
+def existing_projects_provider(site_config):
+    """Read-only representation of PCC's configured Projects provider.
+
+    This is NOT a native-v1 orchestrator registration or proof of connectivity.
+    The endpoint comes from the active site configuration, not a guessed O01 URL.
+    """
+    try:
+        settings = site_config.provider_config("projects")
+    except (AttributeError, TypeError, ValueError):
+        return None
+    endpoint = settings.get("endpoint")
+    if not isinstance(endpoint, str) or not endpoint:
+        return None
+    try:
+        url = urlsplit(endpoint)
+        if (url.scheme != "https" or not url.hostname
+                or url.username is not None or url.password is not None
+                or url.query or url.fragment
+                or url.path not in ("", "/", "/api/projects")):
+            return None
+    except ValueError:
+        return None
+    return {
+        "id": "projects-provider",
+        "adapter_kind": "existing-projects",
+        "endpoint": endpoint,
+        "enabled": True,
+        "status": "configured_not_verified",
+        "source": "site_config.providers.projects",
+        "actions_available": [],
+    }
+
+
+def read_settings_inventory(site_config, path=None):
+    """Combine native registry and existing provider without network calls."""
+    result = read_inventory(path)
+    provider = existing_projects_provider(site_config)
+    if provider is None:
+        return result
+    # Keep the existing provider distinct from a native-v1 registration.
+    result["items"] = sorted(
+        [*result["items"], provider],
+        key=lambda item: (item["id"], item["adapter_kind"]),
+    )
+    result["existing_provider_present"] = True
+    return result

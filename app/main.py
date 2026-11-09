@@ -7,6 +7,7 @@ import time
 import httpx
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
+from app.orchestrator_inventory import read_inventory
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from app.projects_api import router as projects_router
@@ -1437,6 +1438,12 @@ app = FastAPI(
 )
 
 app.include_router(projects_router)
+
+
+@app.get("/api/orchestrators")
+async def orchestrator_inventory():
+    """Public read-only metadata; never connects to orchestrators."""
+    return read_inventory()
 
 
 @app.get("/api/health")

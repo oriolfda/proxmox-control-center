@@ -122,8 +122,8 @@
     const dot=validated?"good":deployed?"warn":"";
     const t01='<div class="pj-env"><div class="pj-env-top"><span class="pj-env-dot '+dot+'"></span>'+esc(state)+'</div>'+
       '<div class="pj-env-sub">'+(deployed?esc(p.deployed_commit.slice(0,10)):"—")+'</div></div>';
-    const p01='<div class="pj-env"><div class="pj-env-top"><span class="pj-env-dot"></span><span class="pj-env-muted">Estat no disponible</span></div>'+
-      '<div class="pj-board-meta">P01 encara no informat per O01</div></div>';
+    const p01='<div class="pj-env"><div class="pj-env-top"><span class="pj-env-dot"></span><span class="pj-env-muted">Promoció no configurada</span></div>'+
+      '<div class="pj-board-meta">Promoció T01 → P01 no implementada · estat productiu no verificat</div></div>';
     const action=canApprove
       ?'<button type="button" class="pj-board-action" data-pj-action="approve" data-pj-project="'+esc(p.id)+'" '+(busy?"disabled":"")+'>Aprovar T01</button>'
       :canDeploy
@@ -148,7 +148,7 @@
       '<div class="pj-arrow" aria-hidden="true">→</div>'+
       '<div class="pj-node '+(valid?"good":s.type==="warn"?"active":"")+'"><h4>② T01 · PROVES</h4><div>Commit: '+sha(p.deployed_commit)+'</div><div class="pj-muted">Preparat: '+sha(p.prepared_commit)+'</div></div>'+
       '<div class="pj-arrow" aria-hidden="true">→</div>'+
-      '<div class="pj-node"><h4>③ P01 · PRODUCCIÓ</h4><strong>Estat no disponible</strong><div class="pj-muted">No es pot inferir del SHA de T01</div></div>'+
+      '<div class="pj-node"><h4>③ P01 · PRODUCCIÓ</h4><strong>Promoció no configurada</strong><div class="pj-muted">Promoció T01 → P01 no implementada · estat productiu no verificat</div></div>'+
       '</div>'+
       (actionButtons(p)?'<div class="pj-actions"><div>'+actionButtons(p)+'</div></div>':"") +
       '<div class="pj-details"><strong>Commits i detalls</strong><dl>'+

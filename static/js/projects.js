@@ -106,28 +106,33 @@
     polling=setTimeout(()=>{polling=null;refreshProjects();},nextPollMs);
   }
   const pendingKey="pcc-projects-pending-action";
-  const actionButtons=p=>{
-    const actions=Array.isArray(p.available_actions) ? p.available_actions : [];
-    return actions.filter(a=>a==="deploy"||a==="approve").map(a=>
-      '<button type="button" data-pj-action="'+a+'" data-pj-project="'+esc(p.id)+'" '+(busy?"disabled":"")+'>'+(a==='approve'?'Aprovar T01':'Desplegar a T01')+'</button>'
-    ).join(" ");
-  };
-  function boardCells(p) {
+  // A newer QA commit supersedes approval of a previously deployed revision.
+  const newerQa=p=>/^[0-9a-f]{40}$/.test(p.qa_commit||"") &&
+    p.qa_commit!==p.deployed_commit;
+  const permittedActions=p=>{
     const actions=Array.isArray(p.available_actions)?p.available_actions:[];
+    if(newerQa(p)) return actions.includes("deploy")?["deploy"]:[];
+    return actions.filter(a=>a==="deploy"||a==="approve");
+  };
+  const actionButtons=p=>permittedActions(p).map(a=>
+    '<button type="button" data-pj-action="'+a+'" data-pj-project="'+esc(p.id)+'" '+(busy?"disabled":"")+'>'+(a==="approve"?"Aprovar T01":"Desplegar a T01")+'</button>'
+  ).join(" ");
+  function boardCells(p) {
+    const actions=permittedActions(p);
     const canDeploy=actions.includes("deploy");
     const canApprove=actions.includes("approve");
     const deployed=!!p.deployed_commit;
     const validated=deployed&&p.validated_commit===p.deployed_commit;
-    const state=validated?"Validat a T01":deployed?"Desplegat · pendent de validar":"Sense desplegament verificat";
-    const dot=validated?"good":deployed?"warn":"";
+    const state=newerQa(p)?"Nova QA pendent de desplegar":validated?"Validat a T01":deployed?"Desplegat · pendent de validar":"Sense desplegament verificat";
+    const dot=newerQa(p)?"warn":validated?"good":deployed?"warn":"";
     const t01='<div class="pj-env"><div class="pj-env-top"><span class="pj-env-dot '+dot+'"></span>'+esc(state)+'</div>'+
       '<div class="pj-env-sub">'+(deployed?esc(p.deployed_commit.slice(0,10)):"—")+'</div></div>';
     const p01='<div class="pj-env"><div class="pj-env-top"><span class="pj-env-dot"></span><span class="pj-env-muted">Promoció no configurada</span></div>'+
       '<div class="pj-board-meta">Promoció T01 → P01 no implementada · estat productiu no verificat</div></div>';
-    const action=canApprove
-      ?'<button type="button" class="pj-board-action" data-pj-action="approve" data-pj-project="'+esc(p.id)+'" '+(busy?"disabled":"")+'>Aprovar T01</button>'
-      :canDeploy
+    const action=canDeploy
       ?'<button type="button" class="pj-board-action" data-pj-action="deploy" data-pj-project="'+esc(p.id)+'" '+(busy?"disabled":"")+'>Desplegar a T01</button>'
+      :canApprove
+      ?'<button type="button" class="pj-board-action" data-pj-action="approve" data-pj-project="'+esc(p.id)+'" '+(busy?"disabled":"")+'>Aprovar T01</button>'
       :'<span class="pj-board-arrow" aria-hidden="true">›</span>';
     return '<td>'+t01+'</td><td>'+p01+'</td><td>'+action+'</td>';
   }
@@ -241,7 +246,7 @@
   }
   async function runAction(action,project) {
     const item=last?.projects?.find(p=>p.id===project);
-    if(busy || !["deploy","approve"].includes(action) || !item || !Array.isArray(item.available_actions) || !item.available_actions.includes(action)) return;
+    if(busy || !["deploy","approve"].includes(action) || !item || !Array.isArray(item.available_actions) || !permittedActions(item).includes(action)) return;
     const expectedSha=action==="approve"?item.deployed_commit:null;
     if(action==="approve" && !/^[0-9a-f]{40}$/.test(expectedSha||"")) return;
     if(!(await confirmProjectAction(action==="approve"?"APROVAR el commit "+expectedSha.slice(0,10)+" de":"DESPLEGAR",project))) return;

@@ -9443,7 +9443,7 @@ function settingsOrchestratorsHtml(data){
           </div>
           <div class="settings-integration-actions">
             <span class="badge" data-orchestrator-status="${esc(item.id)}">${esc(item.adapter_kind==="existing-projects"&&check&&check.endpoint===item.endpoint?(check.status==="reachable"?"Accessible · "+check.projectCount+" projectes":"No disponible"):item.status==="disabled"?"Desactivat":item.status==="configured_not_verified"?"Configurat · no verificat":"Sense verificar")}</span>
-            ${item.adapter_kind==="existing-projects"?'<button type="button" class="mini-btn" data-orchestrator-check="projects-provider" data-orchestrator-endpoint="${esc(item.endpoint)}">Comprovar connexió</button>':""}
+            ${item.adapter_kind==="existing-projects"?`<button type="button" class="mini-btn" data-orchestrator-check="projects-provider" data-orchestrator-endpoint="${esc(item.endpoint)}">Comprovar connexió</button>`:""}
           </div>
         </div>
       `).join("")}

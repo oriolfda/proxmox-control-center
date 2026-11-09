@@ -1440,6 +1440,33 @@ app = FastAPI(
 app.include_router(projects_router)
 
 
+@app.get("/api/orchestrators/check")
+async def orchestrator_existing_projects_check():
+    """Explicit read-only connectivity test through the existing Projects provider."""
+    from fastapi.responses import JSONResponse
+    from app.project_provider import read_project_inventory
+    from app.project_sources import ProjectSourceError
+
+    try:
+        snapshot = await read_project_inventory(site_config_store.SITE_CONFIG)
+        projects = snapshot.get("projects") if isinstance(snapshot, dict) else None
+        if not isinstance(projects, list):
+            raise ValueError("Unexpected inventory")
+        return JSONResponse(
+            content={"ok": True, "id": "projects-provider",
+                     "status": "reachable", "project_count": len(projects),
+                     "native_v1_compatible": False},
+            headers={"Cache-Control": "no-store"},
+        )
+    except (ProjectSourceError, ValueError, TypeError):
+        return JSONResponse(
+            status_code=503,
+            content={"ok": False, "id": "projects-provider", "status": "unavailable",
+                     "native_v1_compatible": False},
+            headers={"Cache-Control": "no-store"},
+        )
+
+
 @app.get("/api/orchestrators")
 async def orchestrator_inventory():
     """Public read-only metadata; never connects to orchestrators."""

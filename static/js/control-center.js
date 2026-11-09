@@ -9344,6 +9344,24 @@ async function renderSettings(){
       renderSettings();
     };
   });
+  document.querySelectorAll("[data-orchestrator-check]").forEach(button=>{
+    button.onclick=async()=>{
+      button.disabled=true;
+      const badge=document.querySelector('[data-orchestrator-status="projects-provider"]');
+      if(badge)badge.textContent="Comprovant…";
+      try{
+        const response=await fetch("/api/orchestrators/check",{cache:"no-store"});
+        const result=await response.json();
+        if(badge)badge.textContent=response.ok&&result.ok
+          ?"Accessible · "+Number(result.project_count)+" projectes"
+          :"No disponible";
+      }catch(_error){
+        if(badge)badge.textContent="No disponible";
+      }finally{
+        button.disabled=false;
+      }
+    };
+  });
   bindSystemSetupInteractions(()=>renderSettings());
   bindSystemSetupLinks();
   document.querySelectorAll("[data-attention-resource]").forEach(button=>{ button.onclick=async()=>{ selectedResource=button.dataset.attentionContainerId||button.dataset.attentionResource; currentPage="containers"; document.querySelectorAll("nav button").forEach(item=>item.classList.toggle("active",item.dataset.page==="containers")); await render(); }; });
@@ -9387,27 +9405,32 @@ async function renderSettings(){
 
 function settingsOrchestratorsHtml(data){
   const items=Array.isArray(data?.items)?data.items:[];
+  const existing=items.some(item=>item.adapter_kind==="existing-projects");
   const status=data?.status||"unavailable";
-  const hint=status==="not_configured"
-    ?(data?.existing_provider_present?"No hi ha registres natius. Es mostra la integració de Projectes ja configurada.":"Encara no hi ha cap orquestrador registrat.")
-    :status==="invalid_configuration"
-      ?"La configuració dels orquestradors no és vàlida."
-      :status==="unavailable"
-        ?"No s'ha pogut consultar el registre."
-        :"Registre local. La connectivitat encara no s'ha verificat.";
+  const hint=status==="invalid_configuration"
+    ?"El registre d'orquestradors natius no és vàlid."
+    :status==="unavailable"
+      ?"No s'ha pogut consultar l'inventari."
+      :existing
+        ?"Integració existent de Projectes detectada. Els orquestradors natius encara no estan registrats."
+        :items.length===0
+          ?"Encara no hi ha orquestradors configurats."
+          :"Inventari local. La connectivitat no s'ha verificat.";
   return `
     <h2>Infraestructura · Orquestradors</h2>
-    <p class="overview-muted">Inventari de només lectura. No s'executen accions ni connexions remotes.</p>
+    <p class="overview-muted">Inventari i comprovació de lectura. Sense accions de desplegament ni canvis de configuració.</p>
     <p class="overview-muted">${esc(hint)}</p>
     <div class="settings-list">
       ${items.map(item=>`
         <div class="settings-row">
           <div>
-            <strong>${esc(item.adapter_kind==="existing-projects"?"Proveïdor existent de Projectes":item.id)}</strong>
-            <span>${esc(item.endpoint)} · ${esc(item.adapter_kind==="existing-projects"?"Integració existent · protocol de descoberta pendent de verificar":item.adapter_kind)}</span>
+            <strong>${esc(item.adapter_kind==="existing-projects"?"O01 · Orquestrador de Projectes":item.id)}</strong>
+            <span>${esc(item.endpoint)} · ${esc(item.adapter_kind==="existing-projects"?"Integració de lliuraments existent":item.adapter_kind)}</span>
+            ${item.adapter_kind==="existing-projects"?'<small>Protocol natiu v1 pendent de comprovar</small>':""}
           </div>
           <div class="settings-integration-actions">
-            <span class="badge">${esc(item.status==="disabled"?"Desactivat":item.status==="configured_not_verified"?"Configurat · no verificat":"Sense verificar")}</span>
+            <span class="badge" data-orchestrator-status="${esc(item.id)}">${esc(item.status==="disabled"?"Desactivat":item.status==="configured_not_verified"?"Configurat · no verificat":"Sense verificar")}</span>
+            ${item.adapter_kind==="existing-projects"?'<button type="button" class="mini-btn" data-orchestrator-check="projects-provider">Comprovar connexió</button>':""}
           </div>
         </div>
       `).join("")}

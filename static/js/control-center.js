@@ -9297,7 +9297,12 @@ function settingsAttentionHtml(attention){
 
 async function renderSettings(){
   const features=(await loadFeatureState()).features||{};
-  setHead("Configuració","Sistema, Features, integrations i Overview.");
+  setHead("Configuració","Sistema, Features, Integrations, Orquestradors i Overview.");
+  const orchestrators=overviewSettingsTab==="orchestrators"
+    ? await fetch("/api/orchestrators",{cache:"no-store"})
+        .then(response=>{if(!response.ok)throw new Error("Inventory unavailable");return response.json();})
+        .catch(()=>({status:"unavailable",items:[]}))
+    : null;
 
   const providers=(await fetch("/api/health",{cache:"no-store"})
     .then(response=>response.json())).providers||{};
@@ -9316,6 +9321,7 @@ async function renderSettings(){
         </button>
         <button class="${overviewSettingsTab==="features"?"active":""}" data-settings-tab="features">Features</button>
         <button class="${overviewSettingsTab==="integrations"?"active":""}" data-settings-tab="integrations">Integrations</button>
+        <button class="${overviewSettingsTab==="orchestrators"?"active":""}" data-settings-tab="orchestrators">Orquestradors</button>
         <button class="${overviewSettingsTab==="overview"?"active":""}" data-settings-tab="overview">Overview</button>
       </aside>
       <div class="settings-panel">
@@ -9325,7 +9331,9 @@ async function renderSettings(){
           ? settingsIntegrationsHtml(providers)
           : overviewSettingsTab==="overview"
             ? settingsOverviewHtml(overview)
-            : settingsFeaturesHtml(features)}
+            : overviewSettingsTab==="orchestrators"
+              ? settingsOrchestratorsHtml(orchestrators)
+              : settingsFeaturesHtml(features)}
       </div>
     </section>`;
 
@@ -9375,6 +9383,35 @@ async function renderSettings(){
       await renderSettings();
     };
   }
+}
+
+function settingsOrchestratorsHtml(data){
+  const items=Array.isArray(data?.items)?data.items:[];
+  const status=data?.status||"unavailable";
+  const hint=status==="not_configured"
+    ?"Encara no hi ha cap orquestrador registrat."
+    :status==="invalid_configuration"
+      ?"La configuració dels orquestradors no és vàlida."
+      :status==="unavailable"
+        ?"No s'ha pogut consultar el registre."
+        :"Registre local. La connectivitat encara no s'ha verificat.";
+  return `
+    <h2>Infraestructura · Orquestradors</h2>
+    <p class="overview-muted">Inventari de només lectura. No s'executen accions ni connexions remotes.</p>
+    <p class="overview-muted">${esc(hint)}</p>
+    <div class="settings-list">
+      ${items.map(item=>`
+        <div class="settings-row">
+          <div>
+            <strong>${esc(item.id)}</strong>
+            <span>${esc(item.endpoint)} · ${esc(item.adapter_kind)}</span>
+          </div>
+          <div class="settings-integration-actions">
+            <span class="badge">${esc(item.status==="disabled"?"Desactivat":"Sense verificar")}</span>
+          </div>
+        </div>
+      `).join("")}
+    </div>`;
 }
 
 function settingsFeaturesHtml(features){

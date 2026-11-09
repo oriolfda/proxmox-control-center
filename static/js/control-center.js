@@ -178,6 +178,8 @@ let overviewDraft=null;
 let overviewDraftDirty=false;
 let overviewResize=null;
 let overviewSettingsTab="system";
+// Session-only last result; never persisted or treated as protocol-v1 verification.
+let projectsOrchestratorCheck=null;
 let managedHostWorkspaceOpen=false;
 let managedHostSetup={
   loading:false,
@@ -9346,19 +9348,29 @@ async function renderSettings(){
   });
   document.querySelectorAll("[data-orchestrator-check]").forEach(button=>{
     button.onclick=async()=>{
+      if(button.disabled)return;
       button.disabled=true;
       const badge=document.querySelector('[data-orchestrator-status="projects-provider"]');
       if(badge)badge.textContent="Comprovant…";
       try{
         const response=await fetch("/api/orchestrators/check",{cache:"no-store"});
         const result=await response.json();
-        if(badge)badge.textContent=response.ok&&result.ok
-          ?"Accessible · "+Number(result.project_count)+" projectes"
-          :"No disponible";
+        const valid=response.ok&&result?.ok===true&&result?.status==="reachable"&&
+          Number.isSafeInteger(result.project_count)&&result.project_count>=0;
+        projectsOrchestratorCheck={
+          status:valid?"reachable":"unavailable",
+          projectCount:valid?result.project_count:null,
+          checkedAt:Date.now(),
+          endpoint:button.dataset.orchestratorEndpoint||""
+        };
       }catch(_error){
-        if(badge)badge.textContent="No disponible";
+        projectsOrchestratorCheck={
+          status:"unavailable",projectCount:null,checkedAt:Date.now(),
+          endpoint:button.dataset.orchestratorEndpoint||""
+        };
       }finally{
         button.disabled=false;
+        if(overviewSettingsTab==="orchestrators")renderSettings();
       }
     };
   });
@@ -9416,6 +9428,7 @@ function settingsOrchestratorsHtml(data){
         :items.length===0
           ?"Encara no hi ha orquestradors configurats."
           :"Inventari local. La connectivitat no s'ha verificat.";
+  const check=projectsOrchestratorCheck;
   return `
     <h2>Infraestructura · Orquestradors</h2>
     <p class="overview-muted">Inventari i comprovació de lectura. Sense accions de desplegament ni canvis de configuració.</p>
@@ -9426,11 +9439,11 @@ function settingsOrchestratorsHtml(data){
           <div>
             <strong>${esc(item.adapter_kind==="existing-projects"?"Orquestrador de Projectes · existent":item.id)}</strong>
             <span>${esc(item.endpoint)} · ${esc(item.adapter_kind==="existing-projects"?"Integració de lliuraments existent":item.adapter_kind)}</span>
-            ${item.adapter_kind==="existing-projects"?'<small>Protocol natiu v1 pendent de comprovar</small>':""}
+            ${item.adapter_kind==="existing-projects"?`<small>Protocol natiu v1 pendent de comprovar</small>${check&&check.endpoint===item.endpoint?`<small>Última comprovació: ${esc(new Date(check.checkedAt).toLocaleTimeString("ca-ES"))}</small>`:""}`:""}
           </div>
           <div class="settings-integration-actions">
-            <span class="badge" data-orchestrator-status="${esc(item.id)}">${esc(item.status==="disabled"?"Desactivat":item.status==="configured_not_verified"?"Configurat · no verificat":"Sense verificar")}</span>
-            ${item.adapter_kind==="existing-projects"?'<button type="button" class="mini-btn" data-orchestrator-check="projects-provider">Comprovar connexió</button>':""}
+            <span class="badge" data-orchestrator-status="${esc(item.id)}">${esc(item.adapter_kind==="existing-projects"&&check&&check.endpoint===item.endpoint?(check.status==="reachable"?"Accessible · "+check.projectCount+" projectes":"No disponible"):item.status==="disabled"?"Desactivat":item.status==="configured_not_verified"?"Configurat · no verificat":"Sense verificar")}</span>
+            ${item.adapter_kind==="existing-projects"?'<button type="button" class="mini-btn" data-orchestrator-check="projects-provider" data-orchestrator-endpoint="${esc(item.endpoint)}">Comprovar connexió</button>':""}
           </div>
         </div>
       `).join("")}

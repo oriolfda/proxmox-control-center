@@ -54,6 +54,10 @@ async def project_action(project: str, action: str, body: dict | None = Body(def
         if item is None or action not in item.get("available_actions", []):
             raise HTTPException(status_code=403, detail="Project action not authorized")
         if action == "approve":
+            # A newer observed QA revision invalidates approval of the old T01 build.
+            qa_commit = item.get("qa_commit")
+            if qa_commit is not None and qa_commit != item.get("deployed_commit"):
+                raise HTTPException(status_code=409, detail="New QA commit pending deployment")
             expected_sha = (body or {}).get("expected_sha")
             if expected_sha != item.get("deployed_commit") or not isinstance(expected_sha, str):
                 raise HTTPException(status_code=409, detail="T01 commit has changed")

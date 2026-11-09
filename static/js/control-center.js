@@ -9424,7 +9424,7 @@ function settingsOrchestratorsHtml(data){
       ${items.map(item=>`
         <div class="settings-row">
           <div>
-            <strong>${esc(item.adapter_kind==="existing-projects"?"O01 · Orquestrador de Projectes":item.id)}</strong>
+            <strong>${esc(item.adapter_kind==="existing-projects"?"Orquestrador de Projectes · existent":item.id)}</strong>
             <span>${esc(item.endpoint)} · ${esc(item.adapter_kind==="existing-projects"?"Integració de lliuraments existent":item.adapter_kind)}</span>
             ${item.adapter_kind==="existing-projects"?'<small>Protocol natiu v1 pendent de comprovar</small>':""}
           </div>

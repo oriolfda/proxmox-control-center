@@ -5,6 +5,10 @@ on:
     branches:
       - qa
 
+concurrency:
+  group: forgejo-qa-sync
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
@@ -24,7 +28,22 @@ jobs:
         run: |
           test -n "$FORGEJO_QA_TOKEN" || { echo "Missing FORGEJO_QA_TOKEN"; exit 1; }
           AUTH="$(printf 'oriol:%s' "$FORGEJO_QA_TOKEN" | base64 -w0)"
+          REMOTE="https://git.uriester.cat/Uriester/proxmox-control-center.git"
+          # Fetch the destination before pushing. Never rewrite Forgejo history.
           git -c http.extraHeader="Authorization: Basic $AUTH" \
-            push https://git.uriester.cat/Uriester/proxmox-control-center.git \
-            HEAD:refs/heads/qa
+            fetch --no-tags "$REMOTE" refs/heads/qa
+          TARGET="$(git rev-parse FETCH_HEAD)"
+          SOURCE="$(git rev-parse HEAD)"
+          echo "GitHub QA: $SOURCE"
+          echo "Forgejo QA: $TARGET"
+          if ! git merge-base --is-ancestor "$TARGET" "$SOURCE"; then
+            echo "::error::Forgejo/qa is not an ancestor of GitHub/qa. Refusing non-fast-forward sync; inspect divergent commits before reconciling."
+            echo "Forgejo-only commits:"
+            git log --oneline "$SOURCE..$TARGET" --max-count=15
+            echo "GitHub-only commits:"
+            git log --oneline "$TARGET..$SOURCE" --max-count=15
+            exit 1
+          fi
+          git -c http.extraHeader="Authorization: Basic $AUTH" \
+            push "$REMOTE" HEAD:refs/heads/qa
           unset AUTH

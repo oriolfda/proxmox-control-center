@@ -36,6 +36,10 @@ jobs:
           SOURCE="$(git rev-parse HEAD)"
           echo "GitHub QA: $SOURCE"
           echo "Forgejo QA: $TARGET"
+          if git merge-base --is-ancestor "$SOURCE" "$TARGET"; then
+            echo "Forgejo/qa already contains this GitHub commit; no push needed."
+            exit 0
+          fi
           if ! git merge-base --is-ancestor "$TARGET" "$SOURCE"; then
             echo "::error::Forgejo/qa is not an ancestor of GitHub/qa. Refusing non-fast-forward sync; inspect divergent commits before reconciling."
             echo "Forgejo-only commits:"

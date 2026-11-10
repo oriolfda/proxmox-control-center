@@ -38,6 +38,9 @@ def check_native_orchestrator(orchestrator_id: str):
     return JSONResponse(headers=headers, content={
         "ok": True, "id": orchestrator_id, "status": "reachable",
         "native_v1_compatible": True,
+        "discovery_verified": True,
+        "protocol_identity_verified": True,
+        "runtime_identity_verified": False,
         "read_only": True,
         "project_count": len(snapshot["projects"]["bindings"]),
     })

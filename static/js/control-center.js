@@ -9397,7 +9397,9 @@ async function renderSettings(){
           status:valid?"reachable":"unavailable",
           projectCount:valid?result.project_count:null,
           checkedAt:Date.now(),
-          endpoint:button.dataset.orchestratorEndpoint||""
+          endpoint:button.dataset.orchestratorEndpoint||"",
+          discoveryVerified:native&&valid&&result.discovery_verified===true,
+          protocolIdentityVerified:native&&valid&&result.protocol_identity_verified===true
         };
         if(native)nativeOrchestratorChecks.set(orchestratorId,checkResult);
         else projectsOrchestratorCheck=checkResult;
@@ -9507,6 +9509,9 @@ function settingsOrchestratorsHtml(data){
             <strong>${esc(item.adapter_kind==="existing-projects"?"Orquestrador de Projectes · existent":item.id)}</strong>
             <span>${esc(item.endpoint)} · ${esc(item.adapter_kind==="existing-projects"?"Integració de lliuraments existent":item.adapter_kind)}</span>
             ${item.adapter_kind==="existing-projects" ? '<small>Protocol natiu v1 pendent de comprovar</small>' + (check && check.endpoint===item.endpoint ? ' <small>Última comprovació (anterior): ' + esc(new Date(check.checkedAt).toLocaleTimeString("ca-ES")) + '</small>' : "") : (nativeOrchestratorChecks.get(item.id)?.endpoint===item.endpoint ? '<small>Última comprovació (anterior): ' + esc(new Date(nativeOrchestratorChecks.get(item.id).checkedAt).toLocaleTimeString("ca-ES")) + '</small>' : "")}
+            ${item.adapter_kind==="native-v1"&&nativeOrchestratorChecks.get(item.id)?.endpoint===item.endpoint&&nativeOrchestratorChecks.get(item.id)?.discoveryVerified===true
+              ?'<small>Descoberta HTTPS i identitat del protocol verificades · identitat del runtime i procedència de la versió pendents</small>'
+              :""}
             ${orchestratorLifecycleHtml(item)}
           </div>
           <div class="settings-integration-actions">

@@ -99,7 +99,7 @@ def fetch_json(entry, route, *, resolve_secret, connection_factory=None, ca_file
     return payload
 
 
-def inspect_registered(entry, *, resolve_secret, connection_factory=None):
+def inspect_registered(entry, *, resolve_secret, connection_factory=None, ca_file=None):
     """Read-only snapshot with identity/version checks; no writes."""
     def get(route):
         return fetch_json(entry, route, resolve_secret=resolve_secret,

@@ -31,8 +31,10 @@ jobs:
           REMOTE="https://git.uriester.cat/Uriester/proxmox-control-center.git"
           # Always take the current GitHub/qa tip, not the triggering event SHA.
           # Older queued jobs may checkout a superseded (even diverged) commit.
-          git fetch --no-tags origin refs/heads/qa:refs/remotes/origin/qa
-          SOURCE="$(git rev-parse refs/remotes/origin/qa)"
+          # Fetch to FETCH_HEAD without updating origin/qa: queued runs may have
+          # checked out a newer ref than the event SHA after a rewritten QA history.
+          git fetch --no-tags origin refs/heads/qa
+          SOURCE="$(git rev-parse FETCH_HEAD)"
           EVENT_SHA="$(git rev-parse HEAD)"
           echo "Workflow event commit: $EVENT_SHA"
           echo "Current GitHub QA: $SOURCE"

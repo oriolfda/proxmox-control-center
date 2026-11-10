@@ -163,3 +163,25 @@ docker compose logs --tail=200 renderer
 
 - If onboarding cannot connect to Proxmox, fix that in the browser setup flow;
   do not place Proxmox secrets in `.env` or Compose.
+
+## Planned optional Default Orchestrator installation (not implemented yet)
+
+The current installer **does not** provision or start the native Default Orchestrator.
+Future initial setup must offer PCC and an independently selectable, opt-in native
+Default component. The target Linux/Docker host or CT must be selectable without
+assuming the installer itself runs in that CT. Remote deployment needs an
+explicitly authorized transport and preflight; it must not modify Proxmox hosts
+or protected infrastructure implicitly.
+
+The installer must provision persistent configuration, a random token, a
+hostname-valid TLS certificate and CA trust, the PCC credential-store reference
+and native registry entry, then run the read-only connectivity check before
+reporting success. Secrets and private keys must never be committed or printed.
+Re-runs must preserve existing configuration and credentials, and fail safely on
+incompatible existing instances. Users must be able to add the optional service
+later without reinstalling PCC. No legacy O01 or production deployment changes
+are part of this feature.
+
+Until this feature is implemented and tested, use the isolated QA preflight in
+`docs/DEFAULT_ORCHESTRATOR_QA_PREFLIGHT.md`; do not assume the installer has
+already configured the native service.

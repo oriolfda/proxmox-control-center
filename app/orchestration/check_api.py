@@ -9,6 +9,10 @@ from app.orchestration.registry_inspection import (
     inspect_registry_entry, RegistryInspectionError,
 )
 from app.orchestration.discovery import SecureDiscoveryError
+from app.orchestration.simulation_probe import probe_rejected_plan
+from app.orchestration.registry import parse_registry
+import json
+from pathlib import Path
 
 router = APIRouter()
 _ID = re.compile(r"^[a-z][a-z0-9-]{0,62}$")
@@ -43,4 +47,40 @@ def check_native_orchestrator(orchestrator_id: str):
         "runtime_identity_verified": False,
         "read_only": True,
         "project_count": len(snapshot["projects"]["bindings"]),
+    })
+
+@router.get("/api/orchestrators/native/{orchestrator_id}/simulation-probe")
+def check_native_simulation(orchestrator_id: str):
+    """Opt-in negative probe. Never creates a project or executes a plan."""
+    headers = {"Cache-Control": "no-store"}
+    if not _ID.fullmatch(orchestrator_id):
+        return JSONResponse(status_code=400, headers=headers,
+                            content={"ok": False, "status": "invalid_id"})
+    path = os.environ.get(
+        "PCC_ORCHESTRATOR_REGISTRY_FILE",
+        "/app/data/orchestrators/registry.json",
+    )
+    try:
+        registry = parse_registry(json.loads(Path(path).read_text(encoding="utf-8")))
+        matches = [item for item in registry.entries if item.id == orchestrator_id and item.enabled]
+        if len(matches) != 1:
+            raise ValueError("Orchestrator not available")
+        entry = matches[0]
+        snapshot = inspect_registry_entry(
+            path, orchestrator_id,
+            ca_file=os.environ.get("PCC_ORCHESTRATOR_CA_FILE") or None,
+        )
+        if any(binding["project_id"] == "pcc-probe-unregistered"
+               for binding in snapshot["projects"]["bindings"]):
+            raise ValueError("Reserved probe identifier is registered")
+        result = probe_rejected_plan(
+            entry, ca_file=os.environ.get("PCC_ORCHESTRATOR_CA_FILE") or None,
+        )
+    except (RegistryInspectionError, SecureDiscoveryError, ValueError, OSError):
+        return JSONResponse(status_code=503, headers=headers,
+                            content={"ok": False, "id": orchestrator_id,
+                                     "status": "unavailable"})
+    return JSONResponse(headers=headers, content={
+        "ok": True, "id": orchestrator_id, "status": "simulation_probe_passed",
+        **result,
     })

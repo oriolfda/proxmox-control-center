@@ -15,14 +15,10 @@ characters, mode `0600`. Do not commit the token or real configuration.
 Validate the mounted configuration **without starting the service**:
 
 ```sh
-docker compose -f compose.default-orchestrator.yml --profile default-orchestrator run --rm default-orchestrator python -m app.orchestration.runtime_config --config /app/data/orchestration/default-config.json --token-file /app/data/orchestration/default-token --check-config
+docker compose -f compose.yml -f compose.default-orchestrator.yml --profile default-orchestrator run --rm --no-deps default-orchestrator python -m app.orchestration.runtime_config --config /app/data/orchestration/default-config.json --token-file /app/data/orchestration/default-token --check-config
 ```
 
-The opt-in Compose service currently uses `network_mode: none` and a
-loopback-only listener. PCC therefore **cannot connect to it yet**. This
-isolated configuration is intentional for preflight, not production.
-Do not register this runtime in Settings until a verified HTTPS ingress and
-credential integration are available. Existing O01 remains unchanged.
+The opt-in Compose service now listens with HTTPS on the **internal Compose\nnetwork only**. It publishes no host port. When started using both\n`compose.yml` and `compose.default-orchestrator.yml`, PCC and the Default\nservice share that network. A TLS certificate and private key must be\nprovisioned at `data/orchestration/tls/server.crt` and `server.key`; the\ncertificate must cover DNS name `default-orchestrator` and PCC must trust\nits issuing CA. The certificate and token must never be committed.\n\nThe service is still **opt-in** and is not automatically started by PCC.\nDo not register it in Settings until certificate trust and PCC credential\nresolution have been integrated and validated. Existing O01 remains unchanged.
 
 Run unit tests with:
 

@@ -9498,7 +9498,7 @@ function settingsOrchestratorsHtml(data){
           <div>
             <strong>${esc(item.adapter_kind==="existing-projects"?"Orquestrador de Projectes · existent":item.id)}</strong>
             <span>${esc(item.endpoint)} · ${esc(item.adapter_kind==="existing-projects"?"Integració de lliuraments existent":item.adapter_kind)}</span>
-            ${item.adapter_kind==="existing-projects"?`<small>Protocol natiu v1 pendent de comprovar</small> \${check&&check.endpoint===item.endpoint?`<small>Última comprovació (anterior): ${esc(new Date(check.checkedAt).toLocaleTimeString("ca-ES"))}</small>`:""}`:nativeOrchestratorChecks.get(item.id)?.endpoint===item.endpoint?`<small>Última comprovació (anterior): ${esc(new Date(nativeOrchestratorChecks.get(item.id).checkedAt).toLocaleTimeString("ca-ES"))}</small>`:""}
+            ${item.adapter_kind==="existing-projects" ? '<small>Protocol natiu v1 pendent de comprovar</small>' + (check && check.endpoint===item.endpoint ? '<small>Última comprovació (anterior): ' + esc(new Date(check.checkedAt).toLocaleTimeString("ca-ES")) + '</small>' : "") : (nativeOrchestratorChecks.get(item.id)?.endpoint===item.endpoint ? '<small>Última comprovació (anterior): ' + esc(new Date(nativeOrchestratorChecks.get(item.id).checkedAt).toLocaleTimeString("ca-ES")) + '</small>' : "")}
             ${orchestratorLifecycleHtml(item)}
           </div>
           <div class="settings-integration-actions">

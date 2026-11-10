@@ -178,9 +178,41 @@ let overviewDraft=null;
 let overviewDraftDirty=false;
 let overviewResize=null;
 let overviewSettingsTab="system";
-// Session-only last result; never persisted or treated as protocol-v1 verification.
-let projectsOrchestratorCheck=null;
-const nativeOrchestratorChecks=new Map();
+// Keep last manual checks across reloads within this browser tab only.
+// Cached results are historical, never live health or protocol verification.
+const ORCHESTRATOR_CHECK_STORAGE_KEY="pcc-orchestrator-checks-v1";
+const ORCHESTRATOR_CHECK_MAX_AGE_MS=15*60*1000;
+function restoreOrchestratorChecks(){
+  try{
+    const data=JSON.parse(sessionStorage.getItem(ORCHESTRATOR_CHECK_STORAGE_KEY)||"{}");
+    if(!data||typeof data!=="object")return {};
+    const valid=check=>check&&typeof check==="object"&&
+      (check.status==="reachable"||check.status==="unavailable")&&
+      typeof check.endpoint==="string"&&
+      Number.isSafeInteger(check.checkedAt)&&
+      check.checkedAt<=Date.now()&&Date.now()-check.checkedAt<ORCHESTRATOR_CHECK_MAX_AGE_MS&&
+      (check.projectCount===null||(Number.isSafeInteger(check.projectCount)&&check.projectCount>=0));
+    const projects=valid(data.projects)?data.projects:null;
+    const native={};
+    if(data.native&&typeof data.native==="object"){
+      for(const [id,check] of Object.entries(data.native)){
+        if(/^[a-z][a-z0-9-]{0,62}$/.test(id)&&valid(check))native[id]=check;
+      }
+    }
+    return {projects,native};
+  }catch(_error){return {};}
+}
+const restoredOrchestratorChecks=restoreOrchestratorChecks();
+let projectsOrchestratorCheck=restoredOrchestratorChecks.projects||null;
+const nativeOrchestratorChecks=new Map(Object.entries(restoredOrchestratorChecks.native||{}));
+function rememberOrchestratorChecks(){
+  try{
+    sessionStorage.setItem(ORCHESTRATOR_CHECK_STORAGE_KEY,JSON.stringify({
+      projects:projectsOrchestratorCheck,
+      native:Object.fromEntries(nativeOrchestratorChecks)
+    }));
+  }catch(_error){/* Storage may be disabled; checks still work in memory. */}
+}
 let managedHostWorkspaceOpen=false;
 let managedHostSetup={
   loading:false,
@@ -9466,7 +9498,7 @@ function settingsOrchestratorsHtml(data){
           <div>
             <strong>${esc(item.adapter_kind==="existing-projects"?"Orquestrador de Projectes · existent":item.id)}</strong>
             <span>${esc(item.endpoint)} · ${esc(item.adapter_kind==="existing-projects"?"Integració de lliuraments existent":item.adapter_kind)}</span>
-            ${item.adapter_kind==="existing-projects"?`<small>Protocol natiu v1 pendent de comprovar</small>${check&&check.endpoint===item.endpoint?`<small>Última comprovació: ${esc(new Date(check.checkedAt).toLocaleTimeString("ca-ES"))}</small>`:""}:nativeOrchestratorChecks.get(item.id)?.endpoint===item.endpoint?`<small>Última comprovació: ${esc(new Date(nativeOrchestratorChecks.get(item.id).checkedAt).toLocaleTimeString("ca-ES"))}</small>`:""}
+            ${item.adapter_kind==="existing-projects"?`<small>Protocol natiu v1 pendent de comprovar</small> ${check&&check.endpoint===item.endpoint?`<small>Última comprovació (anterior): ${esc(new Date(check.checkedAt).toLocaleTimeString("ca-ES"))}</small>`:""}:nativeOrchestratorChecks.get(item.id)?.endpoint===item.endpoint?`<small>Última comprovació (anterior): ${esc(new Date(nativeOrchestratorChecks.get(item.id).checkedAt).toLocaleTimeString("ca-ES"))}</small>`:""}
             ${orchestratorLifecycleHtml(item)}
           </div>
           <div class="settings-integration-actions">

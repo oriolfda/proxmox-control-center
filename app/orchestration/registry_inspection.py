@@ -14,7 +14,7 @@ class RegistryInspectionError(ValueError):
 
 
 def inspect_registry_entry(registry_path, orchestrator_id, *,
-                           credential_root=None, connection_factory=None):
+                           credential_root=None, connection_factory=None, ca_file=None):
     """Inspect exactly one enabled registered entry; never execute actions."""
     try:
         raw = json.loads(Path(registry_path).read_text(encoding="utf-8"))
@@ -30,5 +30,5 @@ def inspect_registry_entry(registry_path, orchestrator_id, *,
         raise RegistryInspectionError("Orchestrator disabled")
     return inspect_with_pcc_credentials(
         entry, credential_root=credential_root,
-        connection_factory=connection_factory,
+        connection_factory=connection_factory, ca_file=ca_file,
     )

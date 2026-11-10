@@ -1,7 +1,10 @@
 services:
   default-orchestrator:
     profiles: ["default-orchestrator"]
-    build: .
+    build:
+      context: .
+      args:
+        PCC_SOURCE_COMMIT: ${PCC_SOURCE_COMMIT:-unknown}
     command:
       - python
       - -m

@@ -29,12 +29,17 @@ jobs:
           test -n "$FORGEJO_QA_TOKEN" || { echo "Missing FORGEJO_QA_TOKEN"; exit 1; }
           AUTH="$(printf 'oriol:%s' "$FORGEJO_QA_TOKEN" | base64 -w0)"
           REMOTE="https://git.uriester.cat/Uriester/proxmox-control-center.git"
-          # Fetch the destination before pushing. Never rewrite Forgejo history.
+          # Always take the current GitHub/qa tip, not the triggering event SHA.
+          # Older queued jobs may checkout a superseded (even diverged) commit.
+          git fetch --no-tags origin refs/heads/qa:refs/remotes/origin/qa
+          SOURCE="$(git rev-parse refs/remotes/origin/qa)"
+          EVENT_SHA="$(git rev-parse HEAD)"
+          echo "Workflow event commit: $EVENT_SHA"
+          echo "Current GitHub QA: $SOURCE"
+          # Fetch destination before pushing; never rewrite Forgejo history.
           git -c http.extraHeader="Authorization: Basic $AUTH" \
             fetch --no-tags "$REMOTE" refs/heads/qa
           TARGET="$(git rev-parse FETCH_HEAD)"
-          SOURCE="$(git rev-parse HEAD)"
-          echo "GitHub QA: $SOURCE"
           echo "Forgejo QA: $TARGET"
           if git merge-base --is-ancestor "$SOURCE" "$TARGET"; then
             echo "Forgejo/qa already contains this GitHub commit; no push needed."
@@ -49,5 +54,5 @@ jobs:
             exit 1
           fi
           git -c http.extraHeader="Authorization: Basic $AUTH" \
-            push "$REMOTE" HEAD:refs/heads/qa
+            push "$REMOTE" "$SOURCE":refs/heads/qa
           unset AUTH

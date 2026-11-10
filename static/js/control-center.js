@@ -9393,19 +9393,24 @@ async function renderSettings(){
         const result=await response.json();
         const valid=response.ok&&result?.ok===true&&result?.status==="reachable"&&
           Number.isSafeInteger(result.project_count)&&result.project_count>=0;
-        projectsOrchestratorCheck={
+        const checkResult={
           status:valid?"reachable":"unavailable",
           projectCount:valid?result.project_count:null,
           checkedAt:Date.now(),
           endpoint:button.dataset.orchestratorEndpoint||""
         };
+        if(native)nativeOrchestratorChecks.set(orchestratorId,checkResult);
+        else projectsOrchestratorCheck=checkResult;
       }catch(_error){
-        projectsOrchestratorCheck={
+        const checkResult={
           status:"unavailable",projectCount:null,checkedAt:Date.now(),
           endpoint:button.dataset.orchestratorEndpoint||""
         };
+        if(native)nativeOrchestratorChecks.set(orchestratorId,checkResult);
+        else projectsOrchestratorCheck=checkResult;
       }finally{
         button.disabled=false;
+        rememberOrchestratorChecks();
         if(overviewSettingsTab==="orchestrators")renderSettings();
       }
     };
@@ -9477,13 +9482,16 @@ function orchestratorLifecycleHtml(item){
 function settingsOrchestratorsHtml(data){
   const items=Array.isArray(data?.items)?data.items:[];
   const existing=items.some(item=>item.adapter_kind==="existing-projects");
+  const nativeCount=items.filter(item=>item.adapter_kind==="native-v1").length;
   const status=data?.status||"unavailable";
   const hint=status==="invalid_configuration"
     ?"El registre d'orquestradors natius no és vàlid."
     :status==="unavailable"
       ?"No s'ha pogut consultar l'inventari."
-      :existing
-        ?"Integració existent de Projectes detectada. Els orquestradors natius encara no estan registrats."
+      :nativeCount>0
+        ?"Orquestradors natius registrats: "+nativeCount+". Comprova manualment la connexió per veure'n l'estat."
+        :existing
+          ?"Integració existent de Projectes detectada. Encara no hi ha orquestradors natius registrats."
         :items.length===0
           ?"Encara no hi ha orquestradors configurats."
           :"Inventari local. La connectivitat no s'ha verificat.";

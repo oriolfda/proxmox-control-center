@@ -5,7 +5,6 @@ The caller provides an operator-owned JSON configuration and a separate token fi
 """
 import argparse
 import json
-import os
 from pathlib import Path
 import re
 from types import SimpleNamespace
@@ -70,9 +69,14 @@ def main(argv=None):
     parser.add_argument("--config", required=True)
     parser.add_argument("--token-file", required=True)
     parser.add_argument("--port", type=int, default=8789)
+    parser.add_argument("--check-config", action="store_true", help="Validate config without opening a listener")
     args = parser.parse_args(argv)
     settings, inventory, token = load_configuration(args.config, args.token_file)
-    serve_loopback(make_app(settings, inventory, token), args.port)
+    app = make_app(settings, inventory, token)
+    if args.check_config:
+        print("Default orchestrator configuration valid (listener not started)")
+        return
+    serve_loopback(app, args.port)
 
 
 if __name__ == "__main__":

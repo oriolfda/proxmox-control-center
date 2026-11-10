@@ -28,6 +28,11 @@ class OrchestratorSettingsUITests(unittest.TestCase):
         self.assertIn("const nativeCount=items.filter(item=>item.adapter_kind", self.source)
         self.assertIn("Orquestradors natius registrats:", self.source)
 
+    def test_discovery_proof_is_distinct_from_runtime_identity(self):
+        self.assertIn("result.discovery_verified===true", self.source)
+        self.assertIn("result.protocol_identity_verified===true", self.source)
+        self.assertIn("identitat del runtime i procedència de la versió pendents", self.source)
+
     def test_no_local_storage_of_result(self):
         section = self.source.split("function settingsOrchestratorsHtml(data){", 1)[1].split("function settingsFeaturesHtml", 1)[0]
         self.assertNotIn("localStorage", section)

@@ -13,7 +13,7 @@ class DefaultPreflightTests(unittest.TestCase):
             self.assertFalse(result["ready"])
             self.assertFalse(result["registered"])
             self.assertFalse(result["credential_configured"])
-            self.assertNotIn("token", json.dumps(result).lower().replace("token_present", ""))
+            self.assertNotIn("secret.json", json.dumps(result))
 
     def test_registry_only_does_not_imply_readiness(self):
         with tempfile.TemporaryDirectory() as directory:

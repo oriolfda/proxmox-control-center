@@ -60,31 +60,46 @@ def check_native_simulation(orchestrator_id: str):
         "PCC_ORCHESTRATOR_REGISTRY_FILE",
         "/app/data/orchestrators/registry.json",
     )
+    def failure(stage, status="unavailable"):
+        return JSONResponse(status_code=503, headers=headers,
+                            content={"ok": False, "id": orchestrator_id,
+                                     "status": status, "stage": stage,
+                                     "diagnostic_version": 2})
+
     try:
         registry = parse_registry(json.loads(Path(path).read_text(encoding="utf-8")))
-        matches = [item for item in registry.entries if item.id == orchestrator_id and item.enabled]
+        matches = [item for item in registry.entries
+                   if item.id == orchestrator_id and item.enabled]
         if len(matches) != 1:
             raise ValueError("Orchestrator not available")
         entry = matches[0]
+    except (OSError, UnicodeError, ValueError):
+        return failure("registry")
+
+    try:
         snapshot = inspect_registry_entry(
             path, orchestrator_id,
             ca_file=os.environ.get("PCC_ORCHESTRATOR_CA_FILE") or None,
         )
+    except (RegistryInspectionError, SecureDiscoveryError, ValueError, OSError):
+        return failure("discovery")
+
+    try:
         if any(binding["project_id"] == "pcc-probe-unregistered"
                for binding in snapshot["projects"]["bindings"]):
-            raise ValueError("Reserved probe identifier is registered")
+            return failure("reserved_identifier")
+    except (KeyError, TypeError, ValueError):
+        return failure("inventory")
+
+    try:
         result = probe_rejected_plan(
             entry, ca_file=os.environ.get("PCC_ORCHESTRATOR_CA_FILE") or None,
         )
     except SimulationEndpointNotSupported:
-        return JSONResponse(status_code=503, headers=headers,
-                            content={"ok": False, "id": orchestrator_id,
-                                     "status": "endpoint_not_supported"})
-    except (RegistryInspectionError, SecureDiscoveryError, ValueError, OSError):
-        return JSONResponse(status_code=503, headers=headers,
-                            content={"ok": False, "id": orchestrator_id,
-                                     "status": "unavailable"})
+        return failure("plan_request", "endpoint_not_supported")
+    except (SecureDiscoveryError, ValueError, OSError):
+        return failure("plan_request")
     return JSONResponse(headers=headers, content={
-        "ok": True, "id": orchestrator_id, "status": "simulation_probe_passed",
+        "ok": True, "id": orchestrator_id, "status": "simulation_probe_passed", "diagnostic_version": 2,
         **result,
     })

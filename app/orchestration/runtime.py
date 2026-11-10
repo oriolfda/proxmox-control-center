@@ -6,6 +6,7 @@ Use a TLS-terminating reverse proxy; do not expose the WSGI listener publicly.
 """
 import hmac
 import json
+import ssl
 from wsgiref.simple_server import make_server
 
 from app.orchestration.contracts import capabilities, health
@@ -53,4 +54,20 @@ def serve_loopback(app, port):
     if type(port) is not int or not 1 <= port <= 65535:
         raise ValueError("Invalid port")
     with make_server("127.0.0.1", port, app) as server:
+        server.serve_forever()
+
+
+def serve_https(app, host, port, certificate, private_key):
+    """Serve authenticated HTTPS; deployment must supply trusted certificates.
+
+    This does not configure client trust, certificate issuance or firewall rules.
+    Never expose the listener to the internet without an explicit deployment review.
+    """
+    if not isinstance(host, str) or not host or type(port) is not int or not 1 <= port <= 65535:
+        raise ValueError("Invalid HTTPS listener")
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.load_cert_chain(certfile=certificate, keyfile=private_key)
+    with make_server(host, port, app) as server:
+        server.socket = context.wrap_socket(server.socket, server_side=True)
         server.serve_forever()

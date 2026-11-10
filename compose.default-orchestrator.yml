@@ -12,6 +12,12 @@ services:
       - /app/data/orchestration/default-token
       - --port
       - "8789"
+      - --tls-host
+      - "0.0.0.0"
+      - --tls-cert
+      - /app/data/orchestration/tls/server.crt
+      - --tls-key
+      - /app/data/orchestration/tls/server.key
     restart: unless-stopped
     read_only: true
     tmpfs:
@@ -22,4 +28,7 @@ services:
       - no-new-privileges:true
     volumes:
       - ./data:/app/data:ro
-    network_mode: none
+    # No published ports; reachable only by services on the same Compose network.
+    # Certificate must be valid for the service hostname default-orchestrator.
+    networks:
+      - default

@@ -11,6 +11,10 @@ from app.orchestration.discovery import _origin, SecureDiscoveryError
 from app.orchestration.credentials import resolve_orchestrator_token
 
 
+class SimulationEndpointNotSupported(SecureDiscoveryError):
+    """The authenticated native service does not implement POST /v1/plan."""
+
+
 def probe_rejected_plan(entry, *, ca_file=None, connection_factory=None, credential_root=None):
     if not entry.enabled:
         raise SecureDiscoveryError("Orchestrator disabled")
@@ -39,6 +43,8 @@ def probe_rejected_plan(entry, *, ca_file=None, connection_factory=None, credent
             "Connection": "close",
         })
         response = conn.getresponse()
+        if response.status in (404, 405):
+            raise SimulationEndpointNotSupported("Native simulation API not available")
         if response.status != 400:
             raise SecureDiscoveryError("Unexpected simulation probe status")
         if not response.getheader("Content-Type", "").lower().startswith("application/json"):

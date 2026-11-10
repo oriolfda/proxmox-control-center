@@ -9,7 +9,8 @@ import json
 import ssl
 from wsgiref.simple_server import make_server
 
-from app.orchestration.contracts import capabilities, health
+from app.orchestration.contracts import capabilities, health, parse_binding, ContractError
+from app.orchestration.planning import plan_operation
 
 
 def make_app(settings, project_inventory, token):
@@ -19,6 +20,11 @@ def make_app(settings, project_inventory, token):
         raise ValueError("Invalid project inventory")
     if project_inventory["schema_version"] != 1 or not isinstance(project_inventory["bindings"], list):
         raise ValueError("Invalid project inventory")
+
+    try:
+        validated_bindings = tuple(parse_binding(raw, settings) for raw in project_inventory["bindings"])
+    except (ContractError, TypeError, AttributeError) as exc:
+        raise ValueError("Invalid project bindings") from exc
 
     routes = {
         "/v1/health": lambda: health(settings),
@@ -39,9 +45,43 @@ def make_app(settings, project_inventory, token):
         supplied = environ.get("HTTP_AUTHORIZATION", "")
         if not hmac.compare_digest(supplied, "Bearer " + token):
             return respond("401 Unauthorized", {"error": "unauthorized"})
-        if environ.get("REQUEST_METHOD") != "GET":
+        method = environ.get("REQUEST_METHOD")
+        path = environ.get("PATH_INFO", "")
+        if path == "/v1/plan":
+            if method != "POST":
+                return respond("405 Method Not Allowed", {"error": "method_not_allowed"})
+            if environ.get("CONTENT_TYPE", "").split(";", 1)[0].strip().lower() != "application/json":
+                return respond("415 Unsupported Media Type", {"error": "unsupported_media_type"})
+            try:
+                raw_length = environ.get("CONTENT_LENGTH", "")
+                if not raw_length.isascii() or not raw_length.isdecimal():
+                    raise ValueError("Missing length")
+                length = int(raw_length)
+                if not 1 <= length <= 4096:
+                    return respond("413 Content Too Large", {"error": "invalid_body_size"})
+                stream = environ.get("wsgi.input")
+                if stream is None:
+                    raise ValueError("Missing request body")
+                body = stream.read(length)
+                if len(body) != length:
+                    raise ValueError("Truncated body")
+                payload = json.loads(body)
+                if not isinstance(payload, dict) or set(payload) != {
+                    "project_id", "environment_id", "action", "expected_commit"
+                }:
+                    raise ValueError("Invalid plan request")
+                plan = plan_operation(
+                    validated_bindings, project_id=payload["project_id"],
+                    environment_id=payload["environment_id"],
+                    action=payload["action"],
+                    expected_commit=payload["expected_commit"],
+                )
+            except (ValueError, UnicodeError, TypeError, ContractError):
+                return respond("400 Bad Request", {"error": "invalid_plan_request"})
+            return respond("200 OK", plan.public_dict())
+        if method != "GET":
             return respond("405 Method Not Allowed", {"error": "method_not_allowed"})
-        route = routes.get(environ.get("PATH_INFO", ""))
+        route = routes.get(path)
         if route is None:
             return respond("404 Not Found", {"error": "not_found"})
         return respond("200 OK", route())

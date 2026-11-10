@@ -8,6 +8,8 @@ import os
 import re
 from urllib.parse import urlsplit
 
+from app.orchestration.readiness import public_lifecycle_readiness
+
 DEFAULT_REGISTRY_PATH = "/app/data/orchestrators/registry.json"
 _ID = re.compile(r"^[a-z][a-z0-9-]{0,62}$")
 _REF = re.compile(r"^credential:orchestrator/[a-z0-9][a-z0-9_.-]*$")
@@ -59,6 +61,8 @@ def read_inventory(path=None):
                 "status": "not_checked" if row["enabled"] else "disabled",
                 "actions_available": [],
             })
+        for item in items:
+            item["lifecycle"] = public_lifecycle_readiness(item)
         return {"schema_version": 1, "read_only": True,
                 "items": sorted(items, key=lambda row: row["id"]), "status": "configured"}
     except (TypeError, ValueError, KeyError):
@@ -105,6 +109,7 @@ def read_settings_inventory(site_config, path=None):
     if provider is None:
         return result
     # Keep the existing provider distinct from a native-v1 registration.
+    provider["lifecycle"] = public_lifecycle_readiness(provider)
     result["items"] = sorted(
         [*result["items"], provider],
         key=lambda item: (item["id"], item["adapter_kind"]),

@@ -7,7 +7,7 @@ from app.orchestration.discovery import inspect_registered
 from app.orchestration.registry import RegisteredOrchestrator
 
 
-def inspect_with_pcc_credentials(entry, *, credential_root=None, connection_factory=None):
+def inspect_with_pcc_credentials(entry, *, credential_root=None, connection_factory=None, ca_file=None):
     """Inspect an explicitly enabled native orchestrator over verified HTTPS.
 
     The existing discovery transport enforces TLS hostname validation,
@@ -23,4 +23,5 @@ def inspect_with_pcc_credentials(entry, *, credential_root=None, connection_fact
             ref, root=credential_root
         ),
         connection_factory=connection_factory,
+        ca_file=ca_file,
     )

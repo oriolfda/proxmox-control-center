@@ -1,0 +1,25 @@
+services:
+  default-orchestrator:
+    profiles: ["default-orchestrator"]
+    build: .
+    command:
+      - python
+      - -m
+      - app.orchestration.runtime_config
+      - --config
+      - /app/data/orchestration/default-config.json
+      - --token-file
+      - /app/data/orchestration/default-token
+      - --port
+      - "8789"
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./data:/app/data:ro
+    network_mode: none

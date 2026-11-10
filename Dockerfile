@@ -1,5 +1,8 @@
 FROM python:3.13-slim
 
+ARG PCC_SOURCE_COMMIT=unknown
+LABEL org.opencontainers.image.revision="${PCC_SOURCE_COMMIT}"
+
 WORKDIR /app
 
 RUN apt-get update && \

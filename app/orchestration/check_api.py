@@ -9,7 +9,7 @@ from app.orchestration.registry_inspection import (
     inspect_registry_entry, RegistryInspectionError,
 )
 from app.orchestration.discovery import SecureDiscoveryError
-from app.orchestration.simulation_probe import probe_rejected_plan
+from app.orchestration.simulation_probe import probe_rejected_plan, SimulationEndpointNotSupported
 from app.orchestration.registry import parse_registry
 import json
 from pathlib import Path
@@ -76,6 +76,10 @@ def check_native_simulation(orchestrator_id: str):
         result = probe_rejected_plan(
             entry, ca_file=os.environ.get("PCC_ORCHESTRATOR_CA_FILE") or None,
         )
+    except SimulationEndpointNotSupported:
+        return JSONResponse(status_code=503, headers=headers,
+                            content={"ok": False, "id": orchestrator_id,
+                                     "status": "endpoint_not_supported"})
     except (RegistryInspectionError, SecureDiscoveryError, ValueError, OSError):
         return JSONResponse(status_code=503, headers=headers,
                             content={"ok": False, "id": orchestrator_id,

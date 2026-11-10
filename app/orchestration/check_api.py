@@ -27,7 +27,10 @@ def check_native_orchestrator(orchestrator_id: str):
         "/app/data/orchestrators/registry.json",
     )
     try:
-        snapshot = inspect_registry_entry(path, orchestrator_id)
+        snapshot = inspect_registry_entry(
+            path, orchestrator_id,
+            ca_file=os.environ.get("PCC_ORCHESTRATOR_CA_FILE") or None,
+        )
     except (RegistryInspectionError, SecureDiscoveryError, ValueError, OSError):
         return JSONResponse(status_code=503, headers=headers, content={
             "ok": False, "id": orchestrator_id, "status": "unavailable",

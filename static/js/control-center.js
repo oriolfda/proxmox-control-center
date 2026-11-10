@@ -9415,6 +9415,29 @@ async function renderSettings(){
   }
 }
 
+function orchestratorLifecycleHtml(item){
+  const lifecycle=item?.lifecycle;
+  if(!lifecycle)return '<small>Gestió del cicle de vida: dades encara no disponibles en aquesta versió del backend.</small>';
+  const labels={
+    native_protocol_not_verified:"Compatibilitat del protocol natiu pendent",
+    runtime_identity_not_verified:"Identitat del servei instal·lat pendent de verificar",
+    installed_version_unknown:"Versió instal·lada desconeguda",
+    installed_commit_unknown:"Commit instal·lat desconegut",
+    backup_not_verified:"Còpia de seguretat no verificada",
+    discovery_not_verified:"Descoberta segura pendent",
+    registration_disabled:"Registre desactivat",
+    unsupported_adapter:"Adaptador no compatible"
+  };
+  const blockers=Array.isArray(lifecycle.blockers)?lifecycle.blockers:[];
+  return `
+    <div class="overview-muted" style="margin-top:8px">
+      <strong>Cicle de vida · només lectura</strong>
+      <small>Adopció: ${lifecycle.adoption==="blocked"?"Bloquejada":"Pendent de validació"} · Actualització: ${lifecycle.upgrade==="blocked"?"Bloquejada":"Pendent de validació"}</small>
+      ${blockers.length?`<small>Requisits pendents:</small><ul>${blockers.map(code=>`<li>${esc(labels[code]||code)}</li>`).join("")}</ul>`:""}
+      <small>No hi ha accions d'instal·lació ni d'actualització habilitades.</small>
+    </div>`;
+}
+
 function settingsOrchestratorsHtml(data){
   const items=Array.isArray(data?.items)?data.items:[];
   const existing=items.some(item=>item.adapter_kind==="existing-projects");
@@ -9440,6 +9463,7 @@ function settingsOrchestratorsHtml(data){
             <strong>${esc(item.adapter_kind==="existing-projects"?"Orquestrador de Projectes · existent":item.id)}</strong>
             <span>${esc(item.endpoint)} · ${esc(item.adapter_kind==="existing-projects"?"Integració de lliuraments existent":item.adapter_kind)}</span>
             ${item.adapter_kind==="existing-projects"?`<small>Protocol natiu v1 pendent de comprovar</small>${check&&check.endpoint===item.endpoint?`<small>Última comprovació: ${esc(new Date(check.checkedAt).toLocaleTimeString("ca-ES"))}</small>`:""}`:""}
+            ${orchestratorLifecycleHtml(item)}
           </div>
           <div class="settings-integration-actions">
             <span class="badge" data-orchestrator-status="${esc(item.id)}">${esc(item.adapter_kind==="existing-projects"&&check&&check.endpoint===item.endpoint?(check.status==="reachable"?"Accessible · "+check.projectCount+" projectes":"No disponible"):item.status==="disabled"?"Desactivat":item.status==="configured_not_verified"?"Configurat · no verificat":"Sense verificar")}</span>

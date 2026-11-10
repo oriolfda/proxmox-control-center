@@ -4,12 +4,13 @@ Does not create credentials, certificates, registry entries or services.
 Never returns secret values.
 """
 import json
-import os
+import argparse
 from pathlib import Path
 import ssl
 
 from app.orchestration.registry import parse_registry, OrchestratorRegistryError
 from app.credential_store import credential_exists
+from app.orchestration.runtime_config import load_configuration
 
 
 def inspect_default_preflight(data_root, *, ca_file=None):
@@ -32,11 +33,11 @@ def inspect_default_preflight(data_root, *, ca_file=None):
     }
     checks = result["checks"]
     try:
-        raw = json.loads(config.read_text(encoding="utf-8"))
-        if raw.get("orchestrator_id") != "default":
+        settings, _, _ = load_configuration(config, token)
+        if settings.orchestrator_id != "default":
             checks.append("Unexpected orchestrator identity")
-    except (OSError, ValueError, AttributeError):
-        checks.append("Default configuration missing or invalid")
+    except (OSError, ValueError, UnicodeError):
+        checks.append("Default configuration or token missing or invalid")
     if token.is_file() and (token.is_symlink() or token.stat().st_mode & 0o077):
         checks.append("Token file permissions are not restrictive")
     if key.is_file() and (key.is_symlink() or key.stat().st_mode & 0o077):
@@ -66,3 +67,17 @@ def inspect_default_preflight(data_root, *, ca_file=None):
         result["credential_configured"], not checks,
     ])
     return result
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Read-only native Default preflight")
+    parser.add_argument("--data-root", default="/app/data")
+    parser.add_argument("--ca-file", default=None)
+    args = parser.parse_args(argv)
+    result = inspect_default_preflight(args.data_root, ca_file=args.ca_file)
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0 if result["ready"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

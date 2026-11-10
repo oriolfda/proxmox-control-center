@@ -1,6 +1,6 @@
 import json
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from app.orchestration.discovery import fetch_json, SecureDiscoveryError
 from app.orchestration.registry import RegisteredOrchestrator
@@ -30,6 +30,28 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(kwargs["context"].verify_mode, 2)
         self.assertEqual(connection.request.call_args.args[:2], ("GET", "/v1/health"))
         connection.close.assert_called_once()
+
+    @patch("app.orchestration.discovery.ssl.create_default_context")
+    def test_custom_ca_keeps_verification(self, make_context):
+        context = Mock()
+        make_context.return_value = context
+        response = Mock(status=200)
+        response.getheader.return_value = "application/json"
+        response.read.return_value = b"{}"
+        connection = Mock()
+        connection.getresponse.return_value = response
+        fetch_json(self.entry, "/v1/health", resolve_secret=lambda _: self.token,
+                   connection_factory=Mock(return_value=connection),
+                   ca_file="/app/data/orchestration/tls/ca.crt")
+        make_context.assert_called_once_with(cafile="/app/data/orchestration/tls/ca.crt")
+        self.assertTrue(context.check_hostname)
+        self.assertEqual(context.verify_mode, 2)
+
+    @patch("app.orchestration.discovery.ssl.create_default_context", side_effect=OSError("private path"))
+    def test_missing_ca_fails_closed(self, make_context):
+        with self.assertRaisesRegex(SecureDiscoveryError, "TLS trust configuration unavailable"):
+            fetch_json(self.entry, "/v1/health", resolve_secret=lambda _: self.token,
+                       connection_factory=Mock(), ca_file="/missing/ca.crt")
 
     def test_denies_write_route_without_network(self):
         factory = Mock()

@@ -21,6 +21,13 @@ class OrchestratorSettingsUITests(unittest.TestCase):
         self.assertIn('data-orchestrator-endpoint="${esc(item.endpoint)}"', self.source)
         self.assertIn('if(overviewSettingsTab==="orchestrators")renderSettings();', self.source)
 
+    def test_native_checks_do_not_overwrite_existing_projects_status(self):
+        self.assertIn("if(native)nativeOrchestratorChecks.set(orchestratorId,checkResult);", self.source)
+        self.assertIn("else projectsOrchestratorCheck=checkResult;", self.source)
+        self.assertIn("rememberOrchestratorChecks();", self.source)
+        self.assertIn("const nativeCount=items.filter(item=>item.adapter_kind", self.source)
+        self.assertIn("Orquestradors natius registrats:", self.source)
+
     def test_no_local_storage_of_result(self):
         section = self.source.split("function settingsOrchestratorsHtml(data){", 1)[1].split("function settingsFeaturesHtml", 1)[0]
         self.assertNotIn("localStorage", section)

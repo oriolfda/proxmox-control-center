@@ -35,7 +35,7 @@ def _origin(entry):
     return parsed.hostname, port
 
 
-def fetch_json(entry, route, *, resolve_secret, connection_factory=None):
+def fetch_json(entry, route, *, resolve_secret, connection_factory=None, ca_file=None):
     """Fetch one allowlisted route with verified TLS and no redirect following.
 
     resolve_secret(ref) must be supplied by an approved secret store.
@@ -59,7 +59,10 @@ def fetch_json(entry, route, *, resolve_secret, connection_factory=None):
             or not token.isascii() or any(c in token for c in "\r\n")):
         raise SecureDiscoveryError("Credential invalid")
     # Never disable certificate or hostname verification.
-    context = ssl.create_default_context()
+    try:
+        context = ssl.create_default_context(cafile=ca_file)
+    except (OSError, ssl.SSLError, ValueError) as exc:
+        raise SecureDiscoveryError("TLS trust configuration unavailable") from exc
     context.check_hostname = True
     context.verify_mode = ssl.CERT_REQUIRED
     factory = connection_factory or HTTPSConnection
@@ -100,7 +103,7 @@ def inspect_registered(entry, *, resolve_secret, connection_factory=None):
     """Read-only snapshot with identity/version checks; no writes."""
     def get(route):
         return fetch_json(entry, route, resolve_secret=resolve_secret,
-                          connection_factory=connection_factory)
+                          connection_factory=connection_factory, ca_file=ca_file)
 
     health = get("/v1/health")
     capabilities = get("/v1/capabilities")

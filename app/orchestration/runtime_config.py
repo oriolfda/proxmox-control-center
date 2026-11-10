@@ -10,7 +10,7 @@ import re
 from types import SimpleNamespace
 
 from app.orchestration.contracts import parse_binding, ContractError
-from app.orchestration.runtime import make_app, serve_loopback
+from app.orchestration.runtime import make_app, serve_loopback, serve_https
 
 _ID = re.compile(r"^[a-z][a-z0-9-]{0,62}$")
 
@@ -69,6 +69,9 @@ def main(argv=None):
     parser.add_argument("--config", required=True)
     parser.add_argument("--token-file", required=True)
     parser.add_argument("--port", type=int, default=8789)
+    parser.add_argument("--tls-host", help="Explicit TLS bind address; omit for local-only HTTP")
+    parser.add_argument("--tls-cert", help="PEM certificate with trusted hostname")
+    parser.add_argument("--tls-key", help="PEM private key")
     parser.add_argument("--check-config", action="store_true", help="Validate config without opening a listener")
     args = parser.parse_args(argv)
     settings, inventory, token = load_configuration(args.config, args.token_file)
@@ -76,7 +79,13 @@ def main(argv=None):
     if args.check_config:
         print("Default orchestrator configuration valid (listener not started)")
         return
-    serve_loopback(app, args.port)
+    tls_options = (args.tls_host, args.tls_cert, args.tls_key)
+    if any(value is not None for value in tls_options):
+        if not all(tls_options):
+            parser.error("--tls-host, --tls-cert and --tls-key must be supplied together")
+        serve_https(app, args.tls_host, args.port, args.tls_cert, args.tls_key)
+    else:
+        serve_loopback(app, args.port)
 
 
 if __name__ == "__main__":

@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import time
 from .transaction import TransactionError
 
 PROJECT = re.compile(r"pcc-test-[a-z0-9][a-z0-9-]{2,40}\Z")
@@ -50,6 +51,15 @@ class DockerTestRunner:
         return True
 
     def health(self, destination):
+        deadline = time.monotonic() + self.timeout
+        while True:
+            if self._health_once(destination):
+                return True
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(min(1, max(0, deadline - time.monotonic())))
+
+    def _health_once(self, destination):
         result = self._run(destination, "ps", "--all", "--format", "json")
         if result.returncode:
             return False

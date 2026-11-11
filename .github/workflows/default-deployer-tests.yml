@@ -36,3 +36,20 @@ jobs:
         run: |
           python -m unittest discover -s tests -p 'test_default_deployer*.py' -v
           python -m unittest discover -s tests -p 'test_pcc_deployer_capabilities.py' -v
+
+  docker-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Docker availability
+        run: |
+          docker version
+          docker compose version
+      - name: Real disposable Compose deploy and rollback
+        env:
+          PCC_RUN_REAL_DOCKER_TESTS: '1'
+        run: python -m unittest discover -s tests -p 'test_docker_real_integration.py' -v

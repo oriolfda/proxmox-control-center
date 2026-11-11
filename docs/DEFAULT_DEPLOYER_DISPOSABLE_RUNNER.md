@@ -1,0 +1,3 @@
+# Disposable executable healthcheck integration
+
+A local fixture runner executes `healthcheck.sh` with `/bin/sh` under a bounded timeout and restricted environment. `stop` and `start` are deliberately no-ops: this tests actual executable health verification and filesystem rollback, **not** container lifecycle management. It is restricted to direct children of an explicitly supplied disposable root. Tests exercise successful installation, failed healthcheck rollback, and persistence preservation. No Docker, SSH, remote API or live deployment interface is enabled. The next milestone is a separate real container runner with explicit authorization and a test-only target.

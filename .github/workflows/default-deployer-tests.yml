@@ -5,6 +5,7 @@ on:
     paths:
       - 'default_deployer/**'
       - 'tests/test_default_deployer*.py'
+      - 'tests/test_pcc_deployer_capabilities.py'
       - '.github/workflows/default-deployer-tests.yml'
   pull_request:
     paths:
@@ -23,6 +24,8 @@ jobs:
         with:
           python-version: '3.12'
       - name: Syntax
-        run: python -m compileall -q default_deployer tests/test_default_deployer*.py
+        run: python -m compileall -q default_deployer app/deployer_capabilities.py tests/test_default_deployer*.py tests/test_pcc_deployer_capabilities.py
       - name: Deployer unit tests
-        run: python -m unittest discover -s tests -p 'test_default_deployer*.py' -v
+        run: |
+          python -m unittest discover -s tests -p 'test_default_deployer*.py' -v
+          python -m unittest discover -s tests -p 'test_pcc_deployer_capabilities.py' -v

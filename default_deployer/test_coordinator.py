@@ -4,7 +4,8 @@ The coordinator intentionally has no CLI, Docker integration or remote API.
 Do not use it for live application paths.
 """
 from .core import SHA, ConfigError, identifier
-from .recovery import append_operation_event
+from .recovery import _append_operation_event_locked, _read_rows, _operations_path
+from .safety import safe_state_root, binding_lock
 from .transaction import install_test_snapshot, TransactionError
 
 
@@ -17,18 +18,20 @@ def run_disposable_operation(state_root, project_id, target_id, operation_id,
     identifier(target_id, "target id")
     if not isinstance(commit, str) or not SHA.fullmatch(commit):
         raise ConfigError("Exact commit SHA required")
-    append_operation_event(state_root, project_id, target_id, operation_id,
-                           commit, "started")
+    root = safe_state_root(state_root)
+    # Hold one lock from admission through terminal journal event/rollback.
+    # Nested public append calls would re-acquire the same flock and fail.
+    with binding_lock(root, project_id, target_id):
+        record_path = _operations_path(root, project_id, target_id)
+        _read_rows(record_path)  # Fail closed before beginning a new operation.
+        _append_operation_event_locked(root, project_id, target_id, operation_id,
+                                       commit, "started")
 
-    def record(state):
-        append_operation_event(state_root, project_id, target_id, operation_id,
-                               commit, state)
+        def record(state):
+            _append_operation_event_locked(root, project_id, target_id, operation_id,
+                                           commit, state)
 
-    try:
-        result = install_test_snapshot(source, destination, persistence, runner,
-                                       execute=True, on_event=record)
-    except Exception:
-        # A failed rollback or interrupted operation MUST remain unfinished.
-        # No automatic transition to 'failed' is safe without knowing the state.
-        raise
-    return result
+        # A process crash releases the flock, but leaves a non-terminal journal
+        # entry that prevents the next operation from starting.
+        return install_test_snapshot(source, destination, persistence, runner,
+                                     execute=True, on_event=record)

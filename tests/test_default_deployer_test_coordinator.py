@@ -1,4 +1,6 @@
 import tempfile
+import fcntl
+import os
 import unittest
 from pathlib import Path
 
@@ -37,6 +39,30 @@ class CoordinatorTests(unittest.TestCase):
         return run_disposable_operation(
             self.state, "example", "qa", "operation_0001", "a" * 40,
             self.source, self.dest, ["data"], runner, **kwargs)
+
+    def test_lock_held_during_runner_calls(self):
+        state = self.state
+        class LockCheckingRunner(Runner):
+            def stop(self, path):
+                fd = os.open(state / "example--qa.lock", os.O_RDWR)
+                try:
+                    try:
+                        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        return True
+                    raise AssertionError("Transaction lock was released during stop")
+                finally:
+                    os.close(fd)
+        self.run_op(LockCheckingRunner(), execute=True)
+
+    def test_unfinished_operation_blocks_next_run(self):
+        with self.assertRaises(TransactionError):
+            self.run_op(Runner(healthy=False), execute=True)
+        from default_deployer.recovery import RecoveryError
+        with self.assertRaises(RecoveryError):
+            run_disposable_operation(
+                self.state, "example", "qa", "operation_0002", "b" * 40,
+                self.source, self.dest, ["data"], Runner(), execute=True)
 
     def test_opt_in_does_not_create_operation(self):
         with self.assertRaises(TransactionError):

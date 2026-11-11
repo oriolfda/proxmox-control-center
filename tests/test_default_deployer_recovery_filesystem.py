@@ -27,13 +27,13 @@ class JournalFilesystemTests(unittest.TestCase):
 
     def test_missing_newline_fails_closed_even_with_valid_json(self):
         append_operation_event(self.root, "example", "qa", "operation_0001", "a" * 40, "started")
-        self.log.write_bytes(self.log.read_bytes().rstrip(b"\\n"))
+        self.log.write_bytes(self.log.read_bytes().rstrip(b"\n"))
         with self.assertRaises(RecoveryError):
             self.assess()
 
     def test_symlink_log_refused(self):
         other = self.root / "other"
-        other.write_text("{}\\n")
+        other.write_text("{}\n")
         self.log.symlink_to(other)
         with self.assertRaises(RecoveryError):
             self.assess()

@@ -57,7 +57,7 @@ def _read_rows(path):
     finally:
         if fd >= 0:
             os.close(fd)
-    if data and not data.endswith(b"\\n"):
+    if data and not data.endswith(b"\n"):
         raise RecoveryError("Truncated operation log; manual inspection required")
     try:
         lines = data.decode("utf-8").splitlines()

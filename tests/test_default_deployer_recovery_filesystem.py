@@ -44,6 +44,18 @@ class JournalFilesystemTests(unittest.TestCase):
         with self.assertRaises(RecoveryError):
             self.assess()
 
+    def test_hardlink_log_cannot_be_appended(self):
+        append_operation_event(self.root, "example", "qa", "operation_0001", "a" * 40, "started")
+        os.link(self.log, self.root / "duplicate")
+        before = self.log.read_bytes()
+        with self.assertRaises(RecoveryError):
+            append_operation_event(self.root, "example", "qa", "operation_0001", "a" * 40, "staged")
+        self.assertEqual(self.log.read_bytes(), before)
+
+    def test_new_journal_is_private(self):
+        append_operation_event(self.root, "example", "qa", "operation_0001", "a" * 40, "started")
+        self.assertEqual(self.log.stat().st_mode & 0o077, 0)
+
     def test_valid_log_remains_readable(self):
         append_operation_event(self.root, "example", "qa", "operation_0001", "a" * 40, "started")
         self.assertTrue(self.assess()["requires_manual_recovery"])

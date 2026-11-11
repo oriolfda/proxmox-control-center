@@ -122,16 +122,32 @@ def append_operation_event(state_root, project_id, target_id, operation_id, comm
             if any(v not in FINAL for v in other.values()):
                 raise RecoveryError("Another operation requires recovery")
         event = {"operation_id": operation_id, "commit": commit, "state": state}
-        fd = os.open(path, os.O_CREAT | os.O_APPEND | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+        # Refuse pre-existing hard links and unsafe files *before* writing.
+        # O_EXCL prevents an attacker from replacing a missing log between
+        # inspection and creation; a concurrent creator must retry safely.
+        created = False
+        try:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_APPEND | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+            created = True
+        except FileExistsError:
+            fd = os.open(path, os.O_APPEND | os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         try:
             info = os.fstat(fd)
-            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
+                    or info.st_mode & 0o077 or info.st_nlink != 1):
                 raise RecoveryError("Unsafe operation log permissions")
             with os.fdopen(fd, "a", encoding="utf-8") as output:
                 fd = -1
                 output.write(json.dumps(event, sort_keys=True) + "\n")
                 output.flush()
                 os.fsync(output.fileno())
+            if created:
+                # Persist the directory entry as well as the file contents.
+                directory_fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+                try:
+                    os.fsync(directory_fd)
+                finally:
+                    os.close(directory_fd)
         finally:
             if fd >= 0:
                 os.close(fd)

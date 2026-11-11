@@ -33,17 +33,38 @@ def _operations_path(root, project_id, target_id):
     return root / (project_id + "--" + target_id + ".operations.jsonl")
 
 def _read_rows(path):
-    if path.is_symlink():
-        raise RecoveryError("Symlink operation log refused")
-    if not path.exists():
-        return []
-    info = path.stat()
-    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
-        raise RecoveryError("Unsafe operation log")
+    """Read an owned private regular log without following symlinks.
+
+    A truncated final record is treated as an interrupted write, never silently
+    ignored or repaired. An operator must inspect it before any new operation.
+    """
     try:
-        with path.open("r", encoding="utf-8") as stream:
-            rows = [json.loads(line) for line in stream if line.strip()]
-    except (OSError, ValueError) as exc:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return []
+    except OSError as exc:
+        raise RecoveryError("Cannot safely open operation log") from exc
+    try:
+        info = os.fstat(fd)
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
+                or info.st_mode & 0o077 or info.st_nlink != 1):
+            raise RecoveryError("Unsafe operation log")
+        with os.fdopen(fd, "rb") as stream:
+            fd = -1
+            data = stream.read()
+    except OSError as exc:
+        raise RecoveryError("Unreadable operation log; manual inspection required") from exc
+    finally:
+        if fd >= 0:
+            os.close(fd)
+    if data and not data.endswith(b"\\n"):
+        raise RecoveryError("Truncated operation log; manual inspection required")
+    try:
+        lines = data.decode("utf-8").splitlines()
+        if any(not line.strip() for line in lines):
+            raise RecoveryError("Blank operation record")
+        rows = [json.loads(line) for line in lines]
+    except (UnicodeError, ValueError) as exc:
         raise RecoveryError("Unreadable operation log; manual inspection required") from exc
     current = {}
     for row in rows:

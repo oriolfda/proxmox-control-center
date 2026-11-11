@@ -14,6 +14,7 @@ RUN apt-get update && \
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
+COPY default_deployer /app/default_deployer
 COPY app /app/app
 COPY static /app/static
 

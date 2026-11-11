@@ -1,0 +1,117 @@
+"""Read-only assessment of interrupted deployer transactions.
+
+No automatic cleanup or Docker actions. Uses independent operation IDs and
+fail-closed inspection to support future operator-guided recovery.
+"""
+import json
+import os
+from pathlib import Path
+import re
+import stat
+from .core import ConfigError, SHA, identifier
+from .safety import safe_state_root, binding_lock
+
+OPERATION_ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]{7,79}\Z")
+FINAL = frozenset({"healthy", "rolled_back", "failed"})
+ALLOWED = {
+    None: {"started"},
+    "started": {"staged", "failed", "needs_recovery"},
+    "staged": {"stopped", "failed", "needs_recovery"},
+    "stopped": {"installed", "rollback_started", "needs_recovery"},
+    "installed": {"healthy", "rollback_started", "needs_recovery"},
+    "rollback_started": {"rolled_back", "needs_recovery"},
+    "needs_recovery": {"rollback_started", "failed"},
+    "healthy": set(), "rolled_back": set(), "failed": set(),
+}
+
+class RecoveryError(RuntimeError):
+    pass
+
+def _operations_path(root, project_id, target_id):
+    identifier(project_id, "project id")
+    identifier(target_id, "target id")
+    return root / (project_id + "--" + target_id + ".operations.jsonl")
+
+def _read_rows(path):
+    if path.is_symlink():
+        raise RecoveryError("Symlink operation log refused")
+    if not path.exists():
+        return []
+    info = path.stat()
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+        raise RecoveryError("Unsafe operation log")
+    try:
+        with path.open("r", encoding="utf-8") as stream:
+            rows = [json.loads(line) for line in stream if line.strip()]
+    except (OSError, ValueError) as exc:
+        raise RecoveryError("Unreadable operation log; manual inspection required") from exc
+    current = {}
+    for row in rows:
+        if not isinstance(row, dict) or set(row) != {"operation_id", "commit", "state"}:
+            raise RecoveryError("Invalid operation record")
+        op, sha, state = row["operation_id"], row["commit"], row["state"]
+        if not isinstance(op, str) or not OPERATION_ID.fullmatch(op) or not isinstance(sha, str) or not SHA.fullmatch(sha):
+            raise RecoveryError("Invalid operation identity or SHA")
+        if state not in ALLOWED.get(current.get(op, (None, None))[0], set()):
+            raise RecoveryError("Invalid state transition")
+        if op in current and current[op][1] != sha:
+            raise RecoveryError("Commit changed during operation")
+        if op not in current and any(old_state not in FINAL for old_state, _ in current.values()):
+            raise RecoveryError("Concurrent unfinished operations detected")
+        current[op] = (state, sha)
+    return rows
+
+def assess_recovery(state_root, project_id, target_id):
+    """Return status; never mutate state or attempt rollback."""
+    root = safe_state_root(state_root)
+    with binding_lock(root, project_id, target_id):
+        rows = _read_rows(_operations_path(root, project_id, target_id))
+    operations = {}
+    for row in rows:
+        operations[row["operation_id"]] = row
+    pending = [row for row in operations.values() if row["state"] not in FINAL]
+    return {"project_id": project_id, "target_id": target_id,
+            "operations": len(operations), "requires_manual_recovery": bool(pending),
+            "pending_operation_ids": sorted(row["operation_id"] for row in pending),
+            "last_state": rows[-1]["state"] if rows else None}
+
+def append_operation_event(state_root, project_id, target_id, operation_id, commit, state):
+    """Durably append a validated event; one active operation per binding.
+
+    This API does not perform deployment, rollback or automatic recovery.
+    """
+    if not isinstance(operation_id, str) or not OPERATION_ID.fullmatch(operation_id):
+        raise ConfigError("Invalid operation id")
+    if not isinstance(commit, str) or not SHA.fullmatch(commit):
+        raise ConfigError("Invalid commit SHA")
+    if state not in ALLOWED.get(None, set()) | set(ALLOWED):
+        raise ConfigError("Invalid state")
+    root = safe_state_root(state_root)
+    path = _operations_path(root, project_id, target_id)
+    with binding_lock(root, project_id, target_id):
+        rows = _read_rows(path)
+        last = next((row for row in reversed(rows) if row["operation_id"] == operation_id), None)
+        previous = last["state"] if last else None
+        if state not in ALLOWED[previous]:
+            raise RecoveryError("Disallowed state transition")
+        if last and last["commit"] != commit:
+            raise RecoveryError("Commit mismatch")
+        if last is None:
+            other = {row["operation_id"]: row["state"] for row in rows}
+            if any(v not in FINAL for v in other.values()):
+                raise RecoveryError("Another operation requires recovery")
+        event = {"operation_id": operation_id, "commit": commit, "state": state}
+        fd = os.open(path, os.O_CREAT | os.O_APPEND | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+                raise RecoveryError("Unsafe operation log permissions")
+            with os.fdopen(fd, "a", encoding="utf-8") as output:
+                fd = -1
+                output.write(json.dumps(event, sort_keys=True) + "\n")
+                output.flush()
+                os.fsync(output.fileno())
+        finally:
+            if fd >= 0:
+                os.close(fd)
+        return event

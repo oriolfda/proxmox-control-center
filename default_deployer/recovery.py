@@ -96,6 +96,39 @@ def assess_recovery(state_root, project_id, target_id):
             "pending_operation_ids": sorted(row["operation_id"] for row in pending),
             "last_state": rows[-1]["state"] if rows else None}
 
+def inspect_recovery_plan(state_root, project_id, target_id):
+    """Describe next manual inspection step; never perform recovery actions.
+
+    A journal is evidence of intent, NOT proof of filesystem or Docker state.
+    All non-terminal states block new deployments until an operator verifies
+    the target and explicitly resolves the incident.
+    """
+    root = safe_state_root(state_root)
+    with binding_lock(root, project_id, target_id):
+        rows = _read_rows(_operations_path(root, project_id, target_id))
+    latest = {}
+    for row in rows:
+        latest[row["operation_id"]] = row
+    pending = [row for row in latest.values() if row["state"] not in FINAL]
+    if not pending:
+        return {"requires_manual_recovery": False, "action": "none",
+                "operation_id": None, "commit": None, "last_state": rows[-1]["state"] if rows else None,
+                "automatic_actions_allowed": False}
+    if len(pending) != 1:
+        raise RecoveryError("Ambiguous pending operations")
+    row = pending[0]
+    state = row["state"]
+    if state in ("started", "staged"):
+        action = "inspect_staging_and_destination"
+    elif state in ("stopped", "installed"):
+        action = "inspect_destination_backup_and_runtime"
+    else:
+        action = "inspect_rollback_and_runtime"
+    return {"requires_manual_recovery": True, "action": action,
+            "operation_id": row["operation_id"], "commit": row["commit"],
+            "last_state": state, "automatic_actions_allowed": False}
+
+
 def append_operation_event(state_root, project_id, target_id, operation_id, commit, state):
     """Durably append a validated event; one active operation per binding.
 

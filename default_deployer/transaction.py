@@ -29,7 +29,7 @@ def _assert_regular_dir(path, *, may_be_absent=False):
         raise TransactionError("Directory missing")
     return path
 
-def install_test_snapshot(source, destination, persistence, runner, *, execute=False, on_event=None):
+def install_test_snapshot(source, destination, persistence, runner, *, execute=False, on_event=None, on_paths=None):
     """Swap application files with rollback on failed startup.
 
     This is an isolated prototype. The source must already be authenticated
@@ -37,6 +37,8 @@ def install_test_snapshot(source, destination, persistence, runner, *, execute=F
     The runner interface is stop(path), start(path), health(path) -> bool.
     The function never deletes or moves persistent entries.
     """
+    if on_paths is not None and not callable(on_paths):
+        raise ConfigError("on_paths must be callable")
     if on_event is not None and not callable(on_event):
         raise ConfigError("on_event must be callable")
     if not execute:
@@ -70,6 +72,8 @@ def install_test_snapshot(source, destination, persistence, runner, *, execute=F
     backup = Path(tempfile.mkdtemp(prefix=".pcc-backup-", dir=parent))
     stopped = False
     committed = False
+    if on_paths is not None:
+        on_paths(destination, stage, backup)
     if on_event is not None:
         on_event('staged')
     try:

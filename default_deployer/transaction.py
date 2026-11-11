@@ -29,7 +29,7 @@ def _assert_regular_dir(path, *, may_be_absent=False):
         raise TransactionError("Directory missing")
     return path
 
-def install_test_snapshot(source, destination, persistence, runner, *, execute=False):
+def install_test_snapshot(source, destination, persistence, runner, *, execute=False, on_event=None):
     """Swap application files with rollback on failed startup.
 
     This is an isolated prototype. The source must already be authenticated
@@ -37,6 +37,8 @@ def install_test_snapshot(source, destination, persistence, runner, *, execute=F
     The runner interface is stop(path), start(path), health(path) -> bool.
     The function never deletes or moves persistent entries.
     """
+    if on_event is not None and not callable(on_event):
+        raise ConfigError("on_event must be callable")
     if not execute:
         raise TransactionError("Explicit execution authorization required")
     source = _assert_regular_dir(source)
@@ -68,6 +70,8 @@ def install_test_snapshot(source, destination, persistence, runner, *, execute=F
     backup = Path(tempfile.mkdtemp(prefix=".pcc-backup-", dir=parent))
     stopped = False
     committed = False
+    if on_event is not None:
+        on_event('staged')
     try:
         for item in source.iterdir():
             if item.is_dir():
@@ -79,16 +83,24 @@ def install_test_snapshot(source, destination, persistence, runner, *, execute=F
             raise TransactionError("Source contains nested symlinks")
         runner.stop(destination)
         stopped = True
+        if on_event is not None:
+            on_event('stopped')
         try:
             for item in list(destination.iterdir()):
                 if item.name not in persistence:
                     item.rename(backup / item.name)
             for item in list(stage.iterdir()):
                 item.rename(destination / item.name)
+            if on_event is not None:
+                on_event('installed')
             if not runner.start(destination) or not runner.health(destination):
                 raise TransactionError("New version failed health validation")
             committed = True
+            if on_event is not None:
+                on_event('healthy')
         except Exception as original:
+            if on_event is not None:
+                on_event('rollback_started')
             try:
                 runner.stop(destination)
                 for item in list(destination.iterdir()):
@@ -104,6 +116,8 @@ def install_test_snapshot(source, destination, persistence, runner, *, execute=F
             except Exception as rollback:
                 # Keep the backup directory for manual recovery.
                 raise TransactionError("CRITICAL: rollback failed; backup retained at " + str(backup)) from rollback
+            if on_event is not None:
+                on_event('rolled_back')
             raise TransactionError("Deployment failed; previous version restored") from original
         return TransactionResult("deployed", False)
     finally:

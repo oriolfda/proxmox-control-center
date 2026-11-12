@@ -15,6 +15,7 @@ on:
       - 'tests/test_qa_http_pipeline.py'
       - 'tests/test_pcc_projects_qa_panel.py'
       - 'tests/test_pcc_qa_projects_table.py'
+      - 'tests/test_pcc_git_qa_versions.py'
       - 'app/orchestration/qa_approval_store.py'
       - 'tests/test_default_deployer*.py'
       - 'tests/test_qa_deployer_bridge.py'
@@ -64,6 +65,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_qa_http_pipeline.py' -v
           python -m unittest discover -s tests -p 'test_pcc_projects_qa_panel.py' -v
           python -m unittest discover -s tests -p 'test_pcc_qa_projects_table.py' -v
+          python -m unittest discover -s tests -p 'test_pcc_git_qa_versions.py' -v
           node --check static/js/default-qa.js
           node --check static/js/projects.js
 

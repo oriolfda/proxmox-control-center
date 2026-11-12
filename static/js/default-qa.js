@@ -16,6 +16,8 @@ async function render(){
   const title=document.createElement("h3");title.textContent="Default Deployer · Projectes QA";mount.appendChild(title);
   const refresh=document.createElement("button");refresh.type="button";refresh.textContent="Actualitzar estats";refresh.onclick=render;mount.appendChild(refresh);
   if(!inventory.configured||!inventory.bindings.length){const empty=document.createElement("p");empty.textContent="No hi ha projectes configurats al Default Deployer.";mount.appendChild(empty);return;}
+  let versions=[];
+  try{versions=(await get("/api/deployer/git-qa")).versions||[];}catch(_){/* Git may be temporarily unavailable */}
   const statuses=await Promise.all(inventory.bindings.map(async b=>{
    try{return {binding:b,status:await get(endpoint(b.project_id,b.target_id))};}
    catch(error){return {binding:b,error:error.message};}
@@ -23,12 +25,14 @@ async function render(){
   const wrapper=document.createElement("div");wrapper.style.cssText="width:100%;overflow-x:auto";
   const table=document.createElement("table");table.className="pj-table";table.style.width="100%";
   const head=document.createElement("thead");const header=document.createElement("tr");
-  for(const name of ["Projecte","Entorn","SHA desplegat","Estat QA","Accions"]){const th=document.createElement("th");th.textContent=name;header.appendChild(th);}
+  for(const name of ["Projecte","Entorn","Git/qa disponible","SHA desplegat","Estat QA","Accions"]){const th=document.createElement("th");th.textContent=name;header.appendChild(th);}
   head.appendChild(header);table.appendChild(head);
   const body=document.createElement("tbody");
   for(const {binding:b,status:s,error} of statuses){
    const row=document.createElement("tr");
    cell(row,b.project_id);cell(row,b.target_id);
+   const version=versions.find(v=>v.project_id===b.project_id&&v.target_id===b.target_id);
+   cell(row,version?.available?version.commit.slice(0,12):"No disponible");
    cell(row,s?.commit?s.commit.slice(0,12):"—");
    cell(row,error?"No disponible: "+error:s?.requires_manual_recovery?"Recuperació pendent":s?.validated?"Validat":s?.ready_for_manual_validation?"Pendent de validar":s?.state||"Sense desplegament");
    const actions=document.createElement("td");row.appendChild(actions);
@@ -45,9 +49,9 @@ async function render(){
    const deploy=document.createElement("button");deploy.type="button";deploy.textContent="Desplegar prova";
    deploy.disabled=!!error||!!s?.requires_manual_recovery||!b.project_id.startsWith("test-")||!b.target_id.startsWith("test-");
    deploy.onclick=async()=>{
-    const commit=window.prompt("SHA exacte (40 caràcters) del commit QA a Git:");
+    const commit=version?.available?version.commit:window.prompt("SHA exacte (40 caràcters) del commit QA a Git:");
     if(!/^[0-9a-f]{40}$/.test(commit||""))return;
-    if(!window.confirm("Desplegar al sandbox descartable "+b.project_id+"/"+b.target_id+"?"))return;
+    if(!window.confirm("Desplegar SHA "+commit.slice(0,12)+" al sandbox descartable "+b.project_id+"/"+b.target_id+"?"))return;
     const token=window.prompt("Token de desplegament QA:");if(!token)return;
     deploy.disabled=true;
     try{await get(endpoint(b.project_id,b.target_id)+"/deploy-test",{method:"POST",headers:{"Content-Type":"application/json","X-PCC-QA-Approval-Token":token},body:JSON.stringify({operation_id:"op-"+Date.now(),commit,confirmed:true})});await render();}

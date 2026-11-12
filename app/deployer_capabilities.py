@@ -3,6 +3,8 @@
 The API never accepts arbitrary filesystem paths and never executes Docker.
 """
 import os
+import subprocess
+import re
 from pathlib import Path
 
 from fastapi import APIRouter
@@ -67,3 +69,42 @@ def inventory():
         "ok": True, "configured": True, "bindings": bindings,
         "target_count": len(targets), "read_only": True,
     })
+
+
+@router.get("/git-qa")
+def git_qa_versions():
+    """Read current QA branch tips for configured projects; no checkout or deploy."""
+    headers = {"Cache-Control": "no-store"}
+    config = os.environ.get(_CONFIG_ENV)
+    if not config:
+        return JSONResponse(headers=headers, content={"ok": True, "configured": False, "versions": []})
+    try:
+        _, projects = load_config(config)
+    except (ConfigError, OSError, ValueError, TypeError, KeyError):
+        return JSONResponse(status_code=503, headers=headers,
+                            content={"ok": False, "status": "unavailable"})
+    versions = []
+    for project in sorted(projects.values(), key=lambda p: (p.id, p.target_id)):
+        row = {"project_id": project.id, "target_id": project.target_id,
+               "branch": project.branch, "commit": None, "available": False}
+        if project.branch != "qa":
+            row["status"] = "not_qa"
+        else:
+            try:
+                result = subprocess.run(
+                    ["git", "-c", "credential.helper=", "ls-remote", "--exit-code",
+                     project.repository, "refs/heads/qa"],
+                    capture_output=True, text=True, timeout=8, check=False,
+                    env={**os.environ, "GIT_TERMINAL_PROMPT": "0",
+                         "GIT_CONFIG_NOSYSTEM": "1"})
+                match = re.fullmatch(r"([0-9a-f]{40})\s+refs/heads/qa\s*", result.stdout)
+                if result.returncode == 0 and match:
+                    row["commit"] = match.group(1)
+                    row["available"] = True
+                    row["status"] = "available"
+                else:
+                    row["status"] = "unavailable"
+            except (OSError, subprocess.TimeoutExpired):
+                row["status"] = "unavailable"
+        versions.append(row)
+    return JSONResponse(headers=headers, content={"ok": True, "configured": True, "versions": versions})

@@ -281,6 +281,7 @@
     if(last) paint(last);
     if(!last) document.getElementById("content").innerHTML='<div class="pj-card" role="status">Carregant projectes…</div>';
     await refreshProjects();
+    if(currentPage==="projects" && typeof window.renderDefaultQAPanel==="function") window.renderDefaultQAPanel();
     if(currentPage==="projects" && !last) document.getElementById("content").innerHTML='<div class="pj-card" role="status">Inventari no disponible. Reintentant automàticament…</div>';
     if(currentPage!=="projects") return;
     schedulePoll();

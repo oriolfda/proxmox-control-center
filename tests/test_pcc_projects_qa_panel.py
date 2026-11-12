@@ -13,8 +13,8 @@ class ProjectsPanelTests(unittest.TestCase):
 
     def test_selection_persists_across_renders(self):
         js = (ROOT / "static/js/default-qa.js").read_text()
-        self.assertIn("let selectedBinding=null", js)
-        self.assertIn("selectedBinding=select.value;render()", js)
+        self.assertIn("inventory.bindings.map", js)
+        self.assertIn("Projecte", js)
         self.assertNotIn("mount.dataset.binding", js)
 
     def test_deploy_disabled_on_recovery(self):

@@ -1,0 +1,24 @@
+"""Regression checks for the Default Deployer projects table."""
+import unittest
+from pathlib import Path
+JS=(Path(__file__).resolve().parents[1]/"static/js/default-qa.js").read_text()
+
+class ProjectsTableTests(unittest.TestCase):
+    def test_table_has_required_columns(self):
+        for label in ("Projecte","Entorn","SHA desplegat","Estat QA","Accions"):
+            self.assertIn('"'+label+'"',JS)
+    def test_each_binding_gets_status_independently(self):
+        self.assertIn("Promise.all(inventory.bindings.map",JS)
+        self.assertIn("catch(error){return {binding:b,error:error.message}",JS)
+    def test_actions_and_disposable_limit(self):
+        self.assertIn("Validar QA",JS)
+        self.assertIn("Desplegar prova",JS)
+        self.assertIn('b.project_id.startsWith("test-")',JS)
+        self.assertIn('b.target_id.startsWith("test-")',JS)
+        self.assertIn("requires_manual_recovery",JS)
+    def test_no_production_promotion(self):
+        self.assertNotIn('"/promote"',JS)
+        self.assertNotIn("localStorage",JS)
+
+if __name__=="__main__":
+    unittest.main()

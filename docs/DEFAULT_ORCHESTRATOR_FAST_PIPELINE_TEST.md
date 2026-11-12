@@ -1,0 +1,3 @@
+# Fast local Git -> QA -> approval test
+
+The CI fixture creates a real local Git repository on the qa branch, maps only the fixture HTTPS URL to the local repository, and executes the real Default Deployer prepare() with exact SHA verification. It exports the checkout without .git, deploys with a simulated runner, verifies persistent data preservation, and confirms durable manual QA approval after QABridge restart. The negative test rejects a mismatched SHA before touching the destination. No Docker daemon, network or URIester host is used. The slow Docker integration job remains workflow_dispatch-only. This test does not exercise the HTTP endpoint or actual Docker Compose; these remain separate verification tasks.

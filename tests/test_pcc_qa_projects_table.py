@@ -8,7 +8,7 @@ class ProjectsTableTests(unittest.TestCase):
         for label in ("Projecte","Entorn","SHA desplegat","Estat QA","Accions"):
             self.assertIn('"'+label+'"',JS)
     def test_each_binding_gets_status_independently(self):
-        self.assertIn("Promise.all(inventory.bindings.map",JS)
+        self.assertIn("Promise.all((inventory.bindings||[]).map",JS)
         self.assertIn("catch(error){return {binding:b,error:error.message}",JS)
     def test_actions_and_disposable_limit(self):
         self.assertIn("Validar QA",JS)
@@ -16,6 +16,12 @@ class ProjectsTableTests(unittest.TestCase):
         self.assertIn('b.project_id.startsWith("test-")',JS)
         self.assertIn('b.target_id.startsWith("test-")',JS)
         self.assertIn("requires_manual_recovery",JS)
+    def test_read_only_discovery_from_existing_pcc_projects(self):
+        self.assertIn('get("/api/projects")',JS)
+        self.assertIn('discoveredOnly=discovered.filter',JS)
+        self.assertIn('O01 · només lectura',JS)
+        self.assertIn('if(!statuses.length)return',JS)
+
     def test_no_production_promotion(self):
         self.assertNotIn('"/promote"',JS)
         self.assertNotIn("localStorage",JS)

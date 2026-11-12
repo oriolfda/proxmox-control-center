@@ -15,13 +15,44 @@ async function render(){
   mount.replaceChildren();
   const title=document.createElement("h3");title.textContent="Default Deployer · Projectes QA";mount.appendChild(title);
   const refresh=document.createElement("button");refresh.type="button";refresh.textContent="Actualitzar estats";refresh.onclick=render;mount.appendChild(refresh);
-  if(!inventory.configured||!inventory.bindings.length){const empty=document.createElement("p");empty.className="pj-muted";empty.textContent=!inventory.configured?"Default Deployer encara no configurat: cal definir PCC_DEPLOYER_CONFIG_FILE i PCC_DEPLOYER_STATE_ROOT al servei PCC. Els projectes del circuit O01 es consulten a la pestanya Projectes.":"La configuració del Default Deployer no conté cap projecte.";mount.appendChild(empty);return;}
+  if(!inventory.configured||!inventory.bindings.length){
+   const empty=document.createElement("p");empty.className="pj-muted";
+   empty.textContent=!inventory.configured?"Default Deployer no configurat. Els projectes descoberts es mostren en mode consulta; per habilitar accions de prova cal configurar el motor.":"La configuració del Default Deployer no conté cap projecte.";
+   mount.appendChild(empty);
+  }
   let versions=[];
   try{versions=(await get("/api/deployer/git-qa")).versions||[];}catch(_){/* Git may be temporarily unavailable */}
-  const statuses=await Promise.all(inventory.bindings.map(async b=>{
+  const statuses=await Promise.all((inventory.bindings||[]).map(async b=>{
    try{return {binding:b,status:await get(endpoint(b.project_id,b.target_id))};}
    catch(error){return {binding:b,error:error.message};}
   }));
+  // O01 inventory is a discovery source only: no O01 actions are exposed here.
+  let discovered=[], discoveryError=null;
+  try{const data=await get("/api/projects");discovered=Array.isArray(data.projects)?data.projects:[];}
+  catch(error){discoveryError=error.message;}
+  const registered=new Set((inventory.bindings||[]).map(b=>b.project_id));
+  const discoveredOnly=discovered.filter(p=>p&&typeof p.id==="string"&&!registered.has(p.id));
+  const section=document.createElement("h3");section.textContent="Projectes descoberts · consulta";mount.appendChild(section);
+  if(discoveryError){const msg=document.createElement("p");msg.className="pj-muted";msg.textContent="Inventari O01 no disponible: "+discoveryError;mount.appendChild(msg);}
+  else if(!discoveredOnly.length){const msg=document.createElement("p");msg.className="pj-muted";msg.textContent="No hi ha projectes addicionals descoberts.";mount.appendChild(msg);}
+  else{
+   const discoveredWrap=document.createElement("div");discoveredWrap.style.cssText="width:100%;overflow-x:auto";
+   const discoveredTable=document.createElement("table");discoveredTable.className="pj-table";discoveredTable.style.width="100%";
+   const discoveredHead=document.createElement("tr");
+   for(const label of ["Projecte","Git/qa observat","T01 desplegat","Estat T01","Origen"]){const th=document.createElement("th");th.textContent=label;discoveredHead.appendChild(th);}
+   const discoveredThead=document.createElement("thead");discoveredThead.appendChild(discoveredHead);discoveredTable.appendChild(discoveredThead);
+   const discoveredBody=document.createElement("tbody");
+   for(const p of discoveredOnly){
+    const tr=document.createElement("tr");
+    cell(tr,p.id);cell(tr,p.qa_commit?p.qa_commit.slice(0,12):"—");
+    cell(tr,p.deployed_commit?p.deployed_commit.slice(0,12):"—");
+    cell(tr,p.deployed_commit?(p.validated_commit===p.deployed_commit?"Validat":"Pendent de validar"):"Sense desplegament verificat");
+    cell(tr,"O01 · només lectura");discoveredBody.appendChild(tr);
+   }
+   discoveredTable.appendChild(discoveredBody);discoveredWrap.appendChild(discoveredTable);mount.appendChild(discoveredWrap);
+  }
+  if(!statuses.length)return;
+  const configuredHeading=document.createElement("h3");configuredHeading.textContent="Projectes configurats · Default Deployer";mount.appendChild(configuredHeading);
   const wrapper=document.createElement("div");wrapper.style.cssText="width:100%;overflow-x:auto";
   const table=document.createElement("table");table.className="pj-table";table.style.width="100%";
   const head=document.createElement("thead");const header=document.createElement("tr");

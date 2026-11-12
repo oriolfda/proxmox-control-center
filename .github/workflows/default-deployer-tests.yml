@@ -5,8 +5,11 @@ on:
     paths:
       - 'default_deployer/**'
       - 'app/orchestration/qa_deployer_bridge.py'
+      - 'app/orchestration/qa_api.py'
+      - 'app/orchestration/qa_approval_store.py'
       - 'tests/test_default_deployer*.py'
       - 'tests/test_qa_deployer_bridge.py'
+      - 'tests/test_qa_orchestrator_api.py'
       - 'tests/test_pcc_deployer_capabilities.py'
       - 'app/deployer_capabilities.py'
       - 'requirements.txt'
@@ -45,6 +48,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_default_deployer*.py' -v
           python -m unittest discover -s tests -p 'test_pcc_deployer_capabilities.py' -v
           python -m unittest discover -s tests -p 'test_qa_deployer_bridge.py' -v
+          python -m unittest discover -s tests -p 'test_qa_orchestrator_api.py' -v
 
   docker-integration:
     if: github.event_name == 'workflow_dispatch' && inputs.run_docker_integration == true

@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse
 from app.projects_api import router as projects_router
 from app.deployer_capabilities import router as deployer_capabilities_router
 from app.orchestration.check_api import router as orchestrator_check_router
+from app.orchestration.qa_api import router as orchestrator_qa_router
 from dotenv import load_dotenv
 import app.site_config as site_config_store
 import app.feature_config as feature_config_store
@@ -1442,6 +1443,7 @@ app = FastAPI(
 app.include_router(projects_router)
 app.include_router(deployer_capabilities_router)
 app.include_router(orchestrator_check_router)
+app.include_router(orchestrator_qa_router)
 
 
 @app.get("/api/orchestrators/check")

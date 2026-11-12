@@ -1,0 +1,3 @@
+# PCC QA approval API
+
+GET /api/orchestrators/default/qa/{project_id}/{target_id} returns the latest configured Deployer journal operation and QA approval status. POST to the same path with /approve requires an exact operation_id, commit and approved=true, plus PCC_QA_APPROVAL_API_ENABLED=1 and X-PCC-QA-Approval-Token matching a separately configured secret (minimum 32 characters). Disabled by default. No deployment or promotion endpoint is exposed. The API uses the configured binding, not caller-supplied paths. This is an initial controlled interface; operator identity, role authorization, and audit integration are still required before enabling on a shared PCC instance.

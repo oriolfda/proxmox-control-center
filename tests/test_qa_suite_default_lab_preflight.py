@@ -68,4 +68,23 @@ class LabPreflightTests(unittest.TestCase):
             with self.assertRaises(ConfigError):
                 check_example(p)
 
+    def test_rejects_wrong_project_identity(self):
+        raw = json.loads(EXAMPLE.read_text())
+        raw["projects"][0]["id"] = "test-other-lab"
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "config.json"
+            p.write_text(json.dumps(raw))
+            with self.assertRaises(ConfigError):
+                check_example(p)
+
+    def test_rejects_wrong_target_identity(self):
+        raw = json.loads(EXAMPLE.read_text())
+        raw["targets"][0]["id"] = "test-other-target"
+        raw["projects"][0]["target_id"] = "test-other-target"
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "config.json"
+            p.write_text(json.dumps(raw))
+            with self.assertRaises(ConfigError):
+                check_example(p)
+
 if __name__ == "__main__":unittest.main()

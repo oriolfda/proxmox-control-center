@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "targets": [
+    {
+      "id": "test-qa",
+      "environment": "test",
+      "deployment_root": "/srv/pcc-disposable-lab/deployments",
+      "runtime_root": "/srv/pcc-disposable-lab/runtime"
+    }
+  ],
+  "projects": [
+    {
+      "id": "test-qa-suite-default-lab",
+      "target_id": "test-qa",
+      "repository": "https://forgejo.example.invalid/Uriester/qa-suite-default-lab.git",
+      "branch": "qa",
+      "deployment_path": "/srv/pcc-disposable-lab/deployments/test-qa-suite-default-lab",
+      "compose_file": "compose.yaml",
+      "runtime_path": "/srv/pcc-disposable-lab/runtime/test-qa-suite-default-lab",
+      "env_file": ".env",
+      "persistence": []
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+services:
+  web:
+    build:
+      context: .
+    restart: "no"
+    networks:
+      - lab-internal
+networks:
+  lab-internal:
+    internal: true

@@ -22,9 +22,9 @@ class ProjectsPanelTests(unittest.TestCase):
         self.assertIn("window.renderDevProjectsPage",js)
     def test_empty_state_explains_configuration(self):
         js=(ROOT/"static/js/default-qa.js").read_text()
-        self.assertIn("Default Deployer no configurat",js)
+        self.assertIn("Gestió del cicle de desplegament",js)
         self.assertIn("get(\"/api/projects\")",js)
-        self.assertIn("if(!statuses.length)return",js)
+        self.assertIn("if(!projects.length)",js)
 
 if __name__=="__main__":
     unittest.main()

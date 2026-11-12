@@ -1,0 +1,21 @@
+"""Project-first Dev-Projects UI regression tests."""
+import unittest
+from pathlib import Path
+JS=(Path(__file__).resolve().parents[1]/"static/js/default-qa.js").read_text()
+class ProjectFirstTests(unittest.TestCase):
+    def test_unified_inventory(self):
+        self.assertIn('get("/api/projects")',JS)
+        self.assertIn('configuredById=new Map',JS)
+        self.assertIn('discovered.some(project=>project.id===entry.binding.project_id)',JS)
+        for label in ("Projecte","Orquestrador","Git/qa","T01 desplegat","Estat","Accions"):
+            self.assertIn('"'+label+'"',JS)
+    def test_o01_actions_reuse_existing_api(self):
+        self.assertIn('p.available_actions',JS)
+        self.assertIn('"/api/projects/"+encodeURIComponent(p.id)+"/"+action',JS)
+        self.assertIn('expected_sha:expectedSha',JS)
+        self.assertIn('response.status!==202',JS)
+    def test_default_remains_disposable(self):
+        self.assertIn('b.project_id.startsWith("test-")',JS)
+        self.assertIn('b.target_id.startsWith("test-")',JS)
+        self.assertNotIn('"/promote"',JS)
+if __name__=="__main__":unittest.main()

@@ -37,6 +37,13 @@ class ProjectFirstTests(unittest.TestCase):
         self.assertIn('track.setAttribute("role","progressbar")',JS)
         self.assertIn('state==="queued"?15:state==="running"?60',JS)
         self.assertIn('lastOperationError=status.status!=="succeeded"',JS)
+    def test_default_inflight_is_indeterminate_not_fake_percentage(self):
+        self.assertIn('const defaultInFlight=new Map()',JS)
+        self.assertIn('defaultOperationBanner(mount)',JS)
+        self.assertIn('progress.removeAttribute("value")',JS)
+        self.assertIn('beginDefaultOperation(mount,operationKey,"Desplegament")',JS)
+        self.assertIn('beginDefaultOperation(mount,operationKey,"Validació")',JS)
+        self.assertIn('finishDefaultOperation(mount,operationKey,true',JS)
     def test_default_remains_disposable(self):
         self.assertIn('b.project_id.startsWith("test-")',JS)
         self.assertIn('b.target_id.startsWith("test-")',JS)

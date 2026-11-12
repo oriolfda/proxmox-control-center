@@ -11,6 +11,20 @@ const readPending=()=>{try{return JSON.parse(sessionStorage.getItem(pendingKey)|
 const writePending=value=>sessionStorage.setItem(pendingKey,JSON.stringify(value));
 let lastOperationMessage="";
 let lastOperationError=false;
+const defaultInFlight=new Map();
+function defaultOperationBanner(mount){
+ if(!defaultInFlight.size)return;
+ const banner=document.createElement("div");banner.className="pj-notice";banner.setAttribute("role","status");banner.setAttribute("aria-live","polite");
+ const heading=document.createElement("strong");heading.textContent="Default Deployer · operacions QA";banner.appendChild(heading);
+ for(const [key,operation] of defaultInFlight){
+  const line=document.createElement("div");line.textContent=key+" · "+operation.action+" · "+operation.state;banner.appendChild(line);
+  const progress=document.createElement("progress");progress.removeAttribute("value");progress.setAttribute("aria-label","Operació Default en curs "+key);progress.style.cssText="display:block;width:100%;margin:6px 0";banner.appendChild(progress);
+ }
+ mount.appendChild(banner);
+}
+function beginDefaultOperation(mount,key,action){defaultInFlight.set(key,{action,state:"executant"});defaultOperationBanner(mount);}
+function finishDefaultOperation(mount,key,success,message){defaultInFlight.delete(key);lastOperationMessage=message;lastOperationError=!success;notice(mount,message,!success);setTimeout(()=>{if(document.getElementById("pcc-default-qa"))render();},0);}
+
 function progressBanner(mount,pending,states){
  const ids=Object.keys(pending);if(!ids.length)return;
  const banner=document.createElement("div");banner.className="pj-notice";banner.setAttribute("role","status");banner.setAttribute("aria-live","polite");
@@ -84,6 +98,7 @@ async function render(){
    }catch(_){operationStates[id]={status:"unavailable"};}
   }));
   progressBanner(mount,pending,operationStates);
+  defaultOperationBanner(mount);
   if(lastOperationMessage)notice(mount,lastOperationMessage,lastOperationError);
   const projects=[...discovered.map(project=>({project,engine:"O01",configured:configuredById.get(project.id)}))];
   for(const entry of statuses){
@@ -140,8 +155,9 @@ async function render(){
      const values=await dialog("Validar QA", "Validar "+p.id+" amb Default Deployer?",{confirmLabel:"Validar",fields:[{name:"token",label:"Token QA",secret:true}]});
      if(!values?.token)return;
      approve.disabled=true;
-     try{await get(endpoint(b.project_id,b.target_id)+"/approve",{method:"POST",headers:{"Content-Type":"application/json","X-PCC-QA-Approval-Token":values.token},body:JSON.stringify({operation_id:s.operation_id,commit:s.commit,approved:true})});notice(mount,"QA validada");await render();}
-     catch(error){notice(mount,"Validació no confirmada: "+error.message,true);approve.disabled=false;}
+     const operationKey=b.project_id+" / "+b.target_id;beginDefaultOperation(mount,operationKey,"Validació");
+     try{await get(endpoint(b.project_id,b.target_id)+"/approve",{method:"POST",headers:{"Content-Type":"application/json","X-PCC-QA-Approval-Token":values.token},body:JSON.stringify({operation_id:s.operation_id,commit:s.commit,approved:true})});finishDefaultOperation(mount,operationKey,true,"QA validada · "+b.project_id);}
+     catch(error){finishDefaultOperation(mount,operationKey,false,"Validació no confirmada: "+error.message);approve.disabled=false;}
     };
     actions.appendChild(approve);
     const deploy=document.createElement("button");deploy.type="button";deploy.textContent="Desplegar prova";
@@ -151,8 +167,9 @@ async function render(){
      const values=await dialog("Desplegar prova QA","Desplegament a sandbox descartable "+b.target_id+". Producció no es modificarà.",{confirmLabel:"Desplegar",fields:[{name:"commit",label:"SHA QA exacte (40 caràcters)",value:available},{name:"token",label:"Token QA",secret:true}]});
      if(!values||!/^[0-9a-f]{40}$/.test(values.commit||"")||!values.token)return;
      deploy.disabled=true;
-     try{await get(endpoint(b.project_id,b.target_id)+"/deploy-test",{method:"POST",headers:{"Content-Type":"application/json","X-PCC-QA-Approval-Token":values.token},body:JSON.stringify({operation_id:"op-"+Date.now(),commit:values.commit,confirmed:true})});notice(mount,"Desplegament QA completat");await render();}
-     catch(error){notice(mount,"Desplegament no confirmat: "+error.message,true);deploy.disabled=false;}
+     const operationKey=b.project_id+" / "+b.target_id;beginDefaultOperation(mount,operationKey,"Desplegament");
+     try{await get(endpoint(b.project_id,b.target_id)+"/deploy-test",{method:"POST",headers:{"Content-Type":"application/json","X-PCC-QA-Approval-Token":values.token},body:JSON.stringify({operation_id:"op-"+Date.now(),commit:values.commit,confirmed:true})});finishDefaultOperation(mount,operationKey,true,"Desplegament QA completat · "+b.project_id);}
+     catch(error){finishDefaultOperation(mount,operationKey,false,"Desplegament no confirmat: "+error.message);deploy.disabled=false;}
     };
     actions.appendChild(deploy);
    }

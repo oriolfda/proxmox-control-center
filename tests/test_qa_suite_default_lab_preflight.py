@@ -28,4 +28,44 @@ class LabPreflightTests(unittest.TestCase):
             p = Path(d)/"config.json";p.write_text(json.dumps(raw))
             with self.assertRaises(ConfigError):check_example(p)
 
+    def test_rejects_persistent_data(self):
+        raw = json.loads(EXAMPLE.read_text())
+        raw["projects"][0]["persistence"] = ["data"]
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "config.json"
+            p.write_text(json.dumps(raw))
+            with self.assertRaises(ConfigError):
+                check_example(p)
+
+    def test_rejects_non_qa_branch(self):
+        raw = json.loads(EXAMPLE.read_text())
+        raw["projects"][0]["branch"] = "main"
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "config.json"
+            p.write_text(json.dumps(raw))
+            with self.assertRaises(ConfigError):
+                check_example(p)
+
+    def test_rejects_wrong_runtime_root(self):
+        raw = json.loads(EXAMPLE.read_text())
+        raw["projects"][0]["runtime_path"] = "/srv/other/runtime/test-qa-suite-default-lab"
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "config.json"
+            p.write_text(json.dumps(raw))
+            with self.assertRaises(ConfigError):
+                check_example(p)
+
+    def test_rejects_extra_binding(self):
+        raw = json.loads(EXAMPLE.read_text())
+        extra = dict(raw["projects"][0])
+        extra["id"] = "test-other-project"
+        extra["deployment_path"] += "-other"
+        extra["runtime_path"] += "-other"
+        raw["projects"].append(extra)
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "config.json"
+            p.write_text(json.dumps(raw))
+            with self.assertRaises(ConfigError):
+                check_example(p)
+
 if __name__ == "__main__":unittest.main()

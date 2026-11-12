@@ -1,0 +1,31 @@
+"""Strict offline preflight; example never registers a real binding."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from default_deployer.core import ConfigError
+from examples.qa_suite_default_lab_preflight import check_example
+
+ROOT = Path(__file__).resolve().parents[1]
+EXAMPLE = ROOT / "examples/qa-suite-default-lab/default-deployer.config.example.json"
+
+class LabPreflightTests(unittest.TestCase):
+    def test_inert_example(self):
+        self.assertEqual(check_example(EXAMPLE), {"project_id":"test-qa-suite-default-lab",
+            "target_id":"test-qa","valid":True,"configured":False,"deployable":False})
+
+    def test_rejects_non_test_environment(self):
+        raw = json.loads(EXAMPLE.read_text())
+        raw["targets"][0]["environment"] = "production"
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d)/"config.json";p.write_text(json.dumps(raw))
+            with self.assertRaises(ConfigError):check_example(p)
+
+    def test_rejects_real_repository(self):
+        raw = json.loads(EXAMPLE.read_text())
+        raw["projects"][0]["repository"] = "https://git.uriester.cat/Uriester/qa-suite-default-lab.git"
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d)/"config.json";p.write_text(json.dumps(raw))
+            with self.assertRaises(ConfigError):check_example(p)
+
+if __name__ == "__main__":unittest.main()

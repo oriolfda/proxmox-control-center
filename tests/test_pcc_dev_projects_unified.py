@@ -44,6 +44,12 @@ class ProjectFirstTests(unittest.TestCase):
         self.assertIn('beginDefaultOperation(mount,operationKey,"Desplegament")',JS)
         self.assertIn('beginDefaultOperation(mount,operationKey,"Validació")',JS)
         self.assertIn('finishDefaultOperation(mount,operationKey,true',JS)
+    def test_discovery_only_from_real_configured_inventory(self):
+        self.assertIn('const defaultConfigured=inventory.configured===true',JS)
+        self.assertIn('if(!defaultConfigured)',JS)
+        self.assertIn('registrar un binding en un sandbox aprovat',JS)
+        self.assertIn('for(const entry of statuses)',JS)
+        self.assertNotIn('default-deployer.config.example.json',JS)
     def test_default_remains_disposable(self):
         self.assertIn('b.project_id.startsWith("test-")',JS)
         self.assertIn('b.target_id.startsWith("test-")',JS)

@@ -74,6 +74,7 @@ async function render(){
  rendering=true;
  try{
   const inventory=await get("/api/deployer/inventory");
+  const defaultConfigured=inventory.configured===true;
   mount.replaceChildren();
   if(lastOperationMessage)notice(mount,lastOperationMessage,lastOperationError);
   const title=document.createElement("h3");title.textContent="Projectes · Cicle de desplegament";mount.appendChild(title);
@@ -106,6 +107,7 @@ async function render(){
     projects.push({project:{id:entry.binding.project_id},engine:"Default",configured:entry});
    }
   }
+  if(!defaultConfigured){const msg=document.createElement("p");msg.className="pj-muted";msg.setAttribute("role","status");msg.textContent="Default Deployer no configurat: els laboratoris només apareixeran després de registrar un binding en un sandbox aprovat. No es creen projectes de prova automàticament.";mount.appendChild(msg);}
   if(discoveryError){const msg=document.createElement("p");msg.className="pj-muted";msg.textContent="Inventari O01 no disponible: "+discoveryError;mount.appendChild(msg);}
   if(!projects.length){const msg=document.createElement("p");msg.className="pj-muted";msg.textContent="Encara no hi ha projectes descoberts ni configurats.";mount.appendChild(msg);return;}
   const wrapper=document.createElement("div");wrapper.style.cssText="width:100%;overflow-x:auto";

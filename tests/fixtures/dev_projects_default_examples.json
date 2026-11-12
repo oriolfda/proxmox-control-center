@@ -1,0 +1,7 @@
+{
+  "purpose": "Local UI fixture only; never loaded by the live PCC API",
+  "projects": [
+    {"id": "test-default-alpha", "orchestrator": "Default", "target": "test-qa", "git_qa": null, "deployed": null, "status": "Sense desplegament", "actions": ["deploy-test"]},
+    {"id": "test-default-beta", "orchestrator": "Default", "target": "test-qa", "git_qa": null, "deployed": null, "status": "Pendent de validar (simulat)", "actions": ["approve"]}
+  ]
+}

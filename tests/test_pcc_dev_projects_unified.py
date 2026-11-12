@@ -14,6 +14,11 @@ class ProjectFirstTests(unittest.TestCase):
         self.assertIn('"/api/projects/"+encodeURIComponent(p.id)+"/"+action',JS)
         self.assertIn('expected_sha:expectedSha',JS)
         self.assertIn('response.status!==202',JS)
+    def test_operation_follow_up_in_same_screen(self):
+        self.assertIn('"/api/projects/operations/"+encodeURIComponent(id)',JS)
+        self.assertIn('sessionStorage.getItem(pendingKey)',JS)
+        self.assertIn('writePending(next)',JS)
+        self.assertIn('"Operació: "+operation.status',JS)
     def test_default_remains_disposable(self):
         self.assertIn('b.project_id.startsWith("test-")',JS)
         self.assertIn('b.target_id.startsWith("test-")',JS)

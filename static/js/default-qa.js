@@ -6,6 +6,10 @@ async function get(url,opts){const r=await fetch(url,{cache:"no-store",...opts})
 const cell=(row,value)=>{const td=document.createElement("td");td.textContent=value;row.appendChild(td);return td;};
 const button=(row,label,disabled,action)=>{const td=document.createElement("td");const b=document.createElement("button");b.type="button";b.textContent=label;b.disabled=disabled;b.onclick=action;td.appendChild(b);row.appendChild(td);return b;};
 let rendering=false;
+const pendingKey="pcc-dev-projects-operations-v1";
+const readPending=()=>{try{return JSON.parse(sessionStorage.getItem(pendingKey)||"{}");}catch(_){return {};}};
+const writePending=value=>sessionStorage.setItem(pendingKey,JSON.stringify(value));
+async function operationState(id){return get("/api/projects/operations/"+encodeURIComponent(id));}
 async function render(){
  const mount=document.getElementById("pcc-default-qa");
  if(!mount||rendering)return;
@@ -26,6 +30,14 @@ async function render(){
   try{const data=await get("/api/projects");discovered=Array.isArray(data.projects)?data.projects:[];}
   catch(error){discoveryError=error.message;}
   const configuredById=new Map(statuses.map(entry=>[entry.binding.project_id,entry]));
+  const pending=readPending();
+  const operationStates={};
+  await Promise.all(Object.entries(pending).map(async ([id,operation])=>{
+   if(!/^[0-9a-f]{32}$/.test(operation.operation_id))return;
+   try{const status=await operationState(operation.operation_id);operationStates[id]=status;
+    if(["succeeded","failed","unknown"].includes(status.status)){delete pending[id];writePending(pending);}
+   }catch(_){operationStates[id]={status:"unavailable"};}
+  }));
   const projects=[...discovered.map(project=>({project,engine:"O01",configured:configuredById.get(project.id)}))];
   for(const entry of statuses){
    if(!discovered.some(project=>project.id===entry.binding.project_id)){
@@ -50,6 +62,9 @@ async function render(){
    const newerQA=/^[0-9a-f]{40}$/.test(p.qa_commit||"")&&p.qa_commit!==p.deployed_commit;
    cell(row,engine==="O01"?(newerQA?"Nova QA pendent":validated?"Validat":p.deployed_commit?"Pendent de validar":"Sense desplegament verificat"):entry?.error?"Estat no disponible":s?.requires_manual_recovery?"Recuperació pendent":s?.validated?"Validat":s?.ready_for_manual_validation?"Pendent de validar":s?.state||"Sense desplegament");
    const actions=document.createElement("td");row.appendChild(actions);
+   const operation=operationStates[p.id];
+   if(operation){const state=document.createElement("span");state.textContent="Operació: "+operation.status+" · ";actions.appendChild(state);}
+   if(pending[p.id]&&["queued","running","unavailable"].includes(operation?.status||"queued")){const waiting=document.createElement("span");waiting.textContent="Seguiment en curs";actions.appendChild(waiting);body.appendChild(row);continue;}
    if(engine==="O01"){
     const allowed=Array.isArray(p.available_actions)?p.available_actions:[];
     const permitted=newerQA?(allowed.includes("deploy")?["deploy"]:[]):allowed.filter(a=>a==="deploy"||a==="approve");
@@ -97,6 +112,7 @@ async function render(){
    body.appendChild(row);
   }
   table.appendChild(body);wrapper.appendChild(table);mount.appendChild(wrapper);
+  if(Object.keys(pending).length){const refreshPending=document.createElement("button");refreshPending.type="button";refreshPending.textContent="Actualitzar operacions";refreshPending.onclick=render;mount.appendChild(refreshPending);}
   const note=document.createElement("p");note.className="pj-muted";note.textContent="Accions segons l'orquestrador assignat i els permisos retornats pel backend. Sense promoció automàtica.";mount.appendChild(note);
  }catch(e){mount.textContent="Default QA no disponible: "+e.message;}
  finally{rendering=false;}

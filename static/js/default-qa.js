@@ -10,6 +10,30 @@ const pendingKey="pcc-dev-projects-operations-v1";
 const readPending=()=>{try{return JSON.parse(sessionStorage.getItem(pendingKey)||"{}");}catch(_){return {};}};
 const writePending=value=>sessionStorage.setItem(pendingKey,JSON.stringify(value));
 async function operationState(id){return get("/api/projects/operations/"+encodeURIComponent(id));}
+function dialog(title,message,{confirmLabel="Continuar",fields=[]}={}){
+ return new Promise(resolve=>{
+  const d=document.createElement("dialog");d.className="pj-dialog";d.style.cssText="background:#101827;color:#e5e7eb;border:1px solid #475569;border-radius:14px;padding:24px;max-width:520px;width:min(90vw,520px)";
+  const heading=document.createElement("h3");heading.textContent=title;d.appendChild(heading);
+  const body=document.createElement("p");body.textContent=message;d.appendChild(body);
+  const inputs={};
+  for(const field of fields){
+   const label=document.createElement("label");label.textContent=field.label;label.style.cssText="display:block;margin:12px 0";
+   const input=document.createElement("input");input.type=field.secret?"password":"text";input.value=field.value||"";input.placeholder=field.label;input.style.cssText="display:block;width:100%;padding:9px;margin-top:5px;color:inherit;background:#17273c;border:1px solid #475569;border-radius:7px";
+   label.appendChild(input);d.appendChild(label);inputs[field.name]=input;
+  }
+  const controls=document.createElement("div");controls.style.cssText="display:flex;justify-content:flex-end;gap:10px;margin-top:20px";
+  const cancel=document.createElement("button");cancel.textContent="Cancel·lar";cancel.type="button";
+  const confirm=document.createElement("button");confirm.textContent=confirmLabel;confirm.type="button";
+  controls.append(cancel,confirm);d.appendChild(controls);document.body.appendChild(d);
+  const close=value=>{d.close();d.remove();resolve(value);};
+  cancel.onclick=()=>close(null);confirm.onclick=()=>close(Object.fromEntries(Object.entries(inputs).map(([name,input])=>[name,input.value])));
+  d.oncancel=e=>{e.preventDefault();close(null);};d.showModal();
+ });
+}
+function notice(mount,message,error=false){
+ let banner=mount.querySelector(".pj-notice");if(!banner){banner=document.createElement("div");banner.className="pj-notice";mount.prepend(banner);}
+ banner.className="pj-notice"+(error?" error":" success");banner.textContent=message;
+}
 async function render(){
  const mount=document.getElementById("pcc-default-qa");
  if(!mount||rendering)return;
@@ -73,38 +97,39 @@ async function render(){
      btn.onclick=async()=>{
       const expectedSha=action==="approve"?p.deployed_commit:null;
       if(action==="approve"&&!/^[0-9a-f]{40}$/.test(expectedSha||""))return;
-      if(!window.confirm((action==="deploy"?"Desplegar":"Validar")+" "+p.id+" a T01 via O01? Producció no es modificarà."))return;
+      const accepted=await dialog("Confirmar operació", (action==="deploy"?"Desplegar":"Validar")+" "+p.id+" a T01 amb O01. Producció no es modificarà.",{confirmLabel:"Confirmar"});
+      if(!accepted)return;
       btn.disabled=true;
       try{
        const response=await fetch("/api/projects/"+encodeURIComponent(p.id)+"/"+action,{method:"POST",headers:{"Accept":"application/json","Content-Type":"application/json"},body:JSON.stringify(action==="approve"?{expected_sha:expectedSha}:{}),cache:"no-store"});
        const data=await response.json();
        if(response.status!==202||!data.accepted||!/^[0-9a-f]{32}$/.test(data.operation_id))throw Error(data.error||data.detail||"HTTP "+response.status);
-       window.alert("Operació acceptada per O01 ("+data.operation_id+"). Consulta'n el seguiment a Projectes.");
+       const next=readPending();next[p.id]={operation_id:data.operation_id,action};writePending(next);
+       notice(mount,"Operació "+data.operation_id+" acceptada. Seguiment disponible en aquesta pantalla.");
        await render();
-      }catch(error){window.alert("Operació no confirmada: "+error.message+". Comprova l'estat a Projectes abans de reintentar.");btn.disabled=false;}
+      }catch(error){notice(mount,"Operació no confirmada: "+error.message,true);btn.disabled=false;}
      };
      actions.appendChild(btn);
     }
    }else if(b){
     const approve=document.createElement("button");approve.type="button";approve.textContent="Validar QA";approve.disabled=!s?.ready_for_manual_validation;
     approve.onclick=async()=>{
-     if(!window.confirm("Validar "+p.id+" al Default Deployer?"))return;
-     const token=window.prompt("Token QA:");if(!token)return;
+     const values=await dialog("Validar QA", "Validar "+p.id+" amb Default Deployer?",{confirmLabel:"Validar",fields:[{name:"token",label:"Token QA",secret:true}]});
+     if(!values?.token)return;
      approve.disabled=true;
-     try{await get(endpoint(b.project_id,b.target_id)+"/approve",{method:"POST",headers:{"Content-Type":"application/json","X-PCC-QA-Approval-Token":token},body:JSON.stringify({operation_id:s.operation_id,commit:s.commit,approved:true})});await render();}
-     catch(error){window.alert("Validació no confirmada: "+error.message);approve.disabled=false;}
+     try{await get(endpoint(b.project_id,b.target_id)+"/approve",{method:"POST",headers:{"Content-Type":"application/json","X-PCC-QA-Approval-Token":values.token},body:JSON.stringify({operation_id:s.operation_id,commit:s.commit,approved:true})});notice(mount,"QA validada");await render();}
+     catch(error){notice(mount,"Validació no confirmada: "+error.message,true);approve.disabled=false;}
     };
     actions.appendChild(approve);
     const deploy=document.createElement("button");deploy.type="button";deploy.textContent="Desplegar prova";
     deploy.disabled=!!entry.error||!!s?.requires_manual_recovery||!b.project_id.startsWith("test-")||!b.target_id.startsWith("test-");
     deploy.onclick=async()=>{
-     const commit=gitVersion?.available?gitVersion.commit:window.prompt("SHA QA exacte (40 caràcters):");
-     if(!/^[0-9a-f]{40}$/.test(commit||""))return;
-     if(!window.confirm("Desplegar "+commit.slice(0,12)+" al sandbox "+b.target_id+"?"))return;
-     const token=window.prompt("Token QA:");if(!token)return;
+     const available=gitVersion?.available?gitVersion.commit:"";
+     const values=await dialog("Desplegar prova QA","Desplegament a sandbox descartable "+b.target_id+". Producció no es modificarà.",{confirmLabel:"Desplegar",fields:[{name:"commit",label:"SHA QA exacte (40 caràcters)",value:available},{name:"token",label:"Token QA",secret:true}]});
+     if(!values||!/^[0-9a-f]{40}$/.test(values.commit||"")||!values.token)return;
      deploy.disabled=true;
-     try{await get(endpoint(b.project_id,b.target_id)+"/deploy-test",{method:"POST",headers:{"Content-Type":"application/json","X-PCC-QA-Approval-Token":token},body:JSON.stringify({operation_id:"op-"+Date.now(),commit,confirmed:true})});await render();}
-     catch(error){window.alert("Desplegament no confirmat: "+error.message);deploy.disabled=false;}
+     try{await get(endpoint(b.project_id,b.target_id)+"/deploy-test",{method:"POST",headers:{"Content-Type":"application/json","X-PCC-QA-Approval-Token":values.token},body:JSON.stringify({operation_id:"op-"+Date.now(),commit:values.commit,confirmed:true})});notice(mount,"Desplegament QA completat");await render();}
+     catch(error){notice(mount,"Desplegament no confirmat: "+error.message,true);deploy.disabled=false;}
     };
     actions.appendChild(deploy);
    }

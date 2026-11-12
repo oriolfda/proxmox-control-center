@@ -19,6 +19,12 @@ class ProjectFirstTests(unittest.TestCase):
         self.assertIn('sessionStorage.getItem(pendingKey)',JS)
         self.assertIn('writePending(next)',JS)
         self.assertIn('"Operació: "+operation.status',JS)
+    def test_no_browser_alerts_and_dialog_is_used(self):
+        self.assertNotIn("window.alert(",JS)
+        self.assertNotIn("window.prompt(",JS)
+        self.assertNotIn("window.confirm(",JS)
+        self.assertIn('d.showModal()',JS)
+        self.assertIn('function notice(',JS)
     def test_default_remains_disposable(self):
         self.assertIn('b.project_id.startsWith("test-")',JS)
         self.assertIn('b.target_id.startsWith("test-")',JS)

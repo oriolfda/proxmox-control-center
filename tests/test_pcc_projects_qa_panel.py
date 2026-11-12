@@ -19,8 +19,8 @@ class ProjectsPanelTests(unittest.TestCase):
 
     def test_deploy_disabled_on_recovery(self):
         js = (ROOT / "static/js/default-qa.js").read_text()
-        self.assertIn("status.requires_manual_recovery", js)
-        self.assertIn("Desplegar prova QA", js)
+        self.assertIn("!!s?.requires_manual_recovery", js)
+        self.assertIn("Desplegar prova", js)
 
 if __name__ == "__main__":
     unittest.main()

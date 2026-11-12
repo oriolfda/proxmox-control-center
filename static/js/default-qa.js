@@ -28,6 +28,16 @@ async function render(){
    catch(e){window.alert("Validació no registrada: "+e.message);approve.disabled=false;}
   };
   mount.append(approve);
+  const deploy=document.createElement("button");deploy.textContent="Desplegar prova QA";deploy.disabled=!p.startsWith("test-")||!t.startsWith("test-");
+  deploy.onclick=async()=>{
+    const commit=window.prompt("SHA exacte (40 caràcters) de la versió preparada al sandbox:");
+    if(!/^[0-9a-f]{40}$/.test(commit||""))return;
+    if(!window.confirm("Desplegar al sandbox descartable "+p+"/"+t+"?"))return;
+    const token=window.prompt("Token per al desplegament de proves:");if(!token)return;
+    deploy.disabled=true;
+    try{await get(endpoint(p,t)+"/deploy-test",{method:"POST",headers:{"Content-Type":"application/json","X-PCC-QA-Approval-Token":token},body:JSON.stringify({operation_id:"op-"+Date.now(),commit,confirmed:true})});await render();}
+    catch(e){window.alert("Desplegament no confirmat: "+e.message);deploy.disabled=false;}
+  };mount.append(deploy);
   const note=document.createElement("p");note.className="pj-muted";note.textContent="Sense promoció automàtica. API d'aprovació desactivada per defecte.";mount.append(note);
   select.onchange=()=>{mount.dataset.binding=select.value;render();};
  }catch(e){mount.textContent="Default QA no disponible: "+e.message;}

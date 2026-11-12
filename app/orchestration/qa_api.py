@@ -90,3 +90,48 @@ def qa_approve(project_id: str, target_id: str, payload: dict,
         return JSONResponse(headers=HEADERS, content=_snapshot(root, project_id, target_id))
     except (ConfigError, RecoveryError, OSError, ValueError, TypeError, KeyError):
         return _unavailable()
+
+
+@router.post("/{project_id}/{target_id}/deploy-test")
+def qa_deploy_test(project_id: str, target_id: str, payload: dict,
+                   x_pcc_qa_approval_token: str | None = Header(default=None)):
+    """Deploy a pre-staged snapshot only within a dedicated disposable sandbox.
+
+    No git fetch, SSH, production binding or remote Docker endpoint.
+    """
+    from pathlib import Path
+    from default_deployer.docker_test_runner import DockerTestRunner
+    from default_deployer.test_coordinator import run_disposable_operation
+    from default_deployer.transaction import TransactionError
+
+    expected = os.environ.get("PCC_QA_APPROVAL_TOKEN", "")
+    if (os.environ.get("PCC_QA_TEST_DEPLOY_API_ENABLED") != "1"
+            or len(expected) < 32 or not x_pcc_qa_approval_token
+            or not hmac.compare_digest(x_pcc_qa_approval_token, expected)):
+        return JSONResponse(status_code=403, headers=HEADERS,
+                            content={"ok": False, "status": "forbidden"})
+    if set(payload) != {"operation_id", "commit", "confirmed"} or payload["confirmed"] is not True:
+        return JSONResponse(status_code=400, headers=HEADERS,
+                            content={"ok": False, "status": "invalid_request"})
+    try:
+        root = _binding(project_id, target_id)
+        _, projects = load_config(os.environ["PCC_DEPLOYER_CONFIG_FILE"])
+        project = projects[project_id, target_id]
+        sandbox = Path(os.environ["PCC_QA_TEST_SANDBOX_ROOT"]).resolve(strict=True)
+        destination = project.deployment_path
+        if (destination.resolve(strict=True).parent != sandbox
+                or not project_id.startswith("test-")
+                or not target_id.startswith("test-")):
+            raise ConfigError("Only explicitly configured disposable test bindings supported")
+        source = sandbox / ("source-" + project_id)
+        runner = DockerTestRunner(sandbox, "pcc-test-" + project_id, execute=True)
+        result = run_disposable_operation(
+            root, project_id, target_id, payload["operation_id"], payload["commit"],
+            source, destination, project.persistence, runner, execute=True)
+        return JSONResponse(headers=HEADERS, content={
+            "ok": True, "operation_id": payload["operation_id"],
+            "commit": payload["commit"], "state": result.state,
+            "validated": False, "production_promotion_enabled": False})
+    except (ConfigError, RecoveryError, TransactionError, OSError, ValueError,
+            TypeError, KeyError):
+        return _unavailable()

@@ -15,7 +15,7 @@ async function render(){
   mount.replaceChildren();
   const title=document.createElement("h3");title.textContent="Default Deployer · Projectes QA";mount.appendChild(title);
   const refresh=document.createElement("button");refresh.type="button";refresh.textContent="Actualitzar estats";refresh.onclick=render;mount.appendChild(refresh);
-  if(!inventory.configured||!inventory.bindings.length){const empty=document.createElement("p");empty.textContent="No hi ha projectes configurats al Default Deployer.";mount.appendChild(empty);return;}
+  if(!inventory.configured||!inventory.bindings.length){const empty=document.createElement("p");empty.className="pj-muted";empty.textContent=!inventory.configured?"Default Deployer encara no configurat: cal definir PCC_DEPLOYER_CONFIG_FILE i PCC_DEPLOYER_STATE_ROOT al servei PCC. Els projectes del circuit O01 es consulten a la pestanya Projectes.":"La configuració del Default Deployer no conté cap projecte.";mount.appendChild(empty);return;}
   let versions=[];
   try{versions=(await get("/api/deployer/git-qa")).versions||[];}catch(_){/* Git may be temporarily unavailable */}
   const statuses=await Promise.all(inventory.bindings.map(async b=>{
@@ -65,9 +65,12 @@ async function render(){
  }catch(e){mount.textContent="Default QA no disponible: "+e.message;}
  finally{rendering=false;}
 }
-window.renderDefaultQAPanel=function(){
+window.renderDevProjectsPage=function(){
+ document.getElementById("title").textContent="Dev-Projects";
+ document.getElementById("subtitle").textContent="Default Deployer · Desenvolupament i QA";
+ document.getElementById("summary").textContent="Inventari Git i desplegaments de prova";
  const content=document.getElementById("content");
- if(!content||document.getElementById("pcc-default-qa"))return;
- const panel=document.createElement("section");panel.id="pcc-default-qa";panel.className="pj-card";panel.style.cssText="margin-top:16px;padding:18px;border:1px solid var(--border,#334155);border-radius:12px";content.appendChild(panel);render();
+ content.replaceChildren();
+ const panel=document.createElement("section");panel.id="pcc-default-qa";panel.className="pj-card";panel.style.cssText="padding:18px;border:1px solid var(--border,#334155);border-radius:12px";content.appendChild(panel);render();
 };
 })();

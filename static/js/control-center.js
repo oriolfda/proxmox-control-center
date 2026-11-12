@@ -7953,7 +7953,8 @@ function applyFeatureNavigation(features){
     network:"network",
     proxy:"proxy",
     disks:"disks",
-    projects:"projects"
+    projects:"projects",
+    "dev-projects":"projects"
   };
 
   document.querySelectorAll("nav button[data-page]").forEach(button=>{
@@ -12723,6 +12724,8 @@ async function render(){
       await loadDisks();
     }else if(currentPage==="projects"){
       renderProjectsTemplate();
+    }else if(currentPage==="dev-projects"){
+      window.renderDevProjectsPage?.();
     }else if(currentPage==="settings"){
       await renderSettings();
     }

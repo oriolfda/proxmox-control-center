@@ -89,7 +89,6 @@ async function render(){
   let discovered=[], discoveryError=null;
   try{const data=await get("/api/projects");discovered=Array.isArray(data.projects)?data.projects:[];}
   catch(error){discoveryError=error.message;}
-  const configuredById=new Map(statuses.map(entry=>[entry.binding.project_id,entry]));
   const pending=readPending();
   const operationStates={};
   await Promise.all(Object.entries(pending).map(async ([id,operation])=>{
@@ -101,9 +100,9 @@ async function render(){
   progressBanner(mount,pending,operationStates);
   defaultOperationBanner(mount);
   if(lastOperationMessage)notice(mount,lastOperationMessage,lastOperationError);
-  const projects=[...discovered.map(project=>({project,engine:"O01",configured:configuredById.get(project.id)}))];
+  const projects=[...discovered.map(project=>({project,engine:"O01",configured:null}))];
   for(const entry of statuses){
-   if(!discovered.some(project=>project.id===entry.binding.project_id)){
+   if(!projects.some(item=>item.engine==="Default"&&item.project.id===entry.binding.project_id&&item.configured?.binding.target_id===entry.binding.target_id)){
     projects.push({project:{id:entry.binding.project_id},engine:"Default",configured:entry});
    }
   }
@@ -119,7 +118,7 @@ async function render(){
   for(const {project:p,engine,configured:entry} of projects){
    const row=document.createElement("tr"),b=entry?.binding,s=entry?.status;
    const gitVersion=versions.find(v=>v.project_id===p.id&&v.target_id===b?.target_id);
-   cell(row,p.id);cell(row,engine+(b&&engine==="O01"?" · Default configurat":""));
+   cell(row,p.id);cell(row,engine+(b&&engine==="Default"?" · "+b.target_id:""));
    cell(row,p.qa_commit?.slice(0,12)||gitVersion?.commit?.slice(0,12)||"—");
    cell(row,p.deployed_commit?.slice(0,12)||s?.commit?.slice(0,12)||"—");
    const validated=!!p.deployed_commit&&p.validated_commit===p.deployed_commit;

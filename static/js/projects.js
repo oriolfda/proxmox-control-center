@@ -180,6 +180,7 @@
       '<div class="pj-workspace"><div class="pj-table-wrap"><table class="pj-board"><thead><tr><th>PROJECTE</th><th>T01 · PROVES</th><th>P01 · PRODUCCIÓ</th><th>ACCIÓ DISPONIBLE</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
       '<aside class="pj-side" aria-label="Detall del projecte">'+(current?projectCard(current):'<p>Selecciona un projecte</p>')+'</aside></div>'+
       '<div class="pj-muted">Accions limitades a T01. REPO i P01 requereixen estat verificat.</div></div>';
+    if(currentPage==="projects" && typeof window.renderDefaultQAPanel==="function") window.renderDefaultQAPanel();
     root.querySelector("[data-pj-dismiss]")?.addEventListener("click",()=>{result=null;successSeenAt=null;paint(last);});
     root.querySelectorAll("[data-pj-filter]").forEach(b=>b.addEventListener("click",()=>{filter=b.dataset.pjFilter;paint(last);}));
     root.querySelectorAll("[data-pj-action]").forEach(b=>b.addEventListener("click",e=>{e.stopPropagation();runAction(b.dataset.pjAction,b.dataset.pjProject);}));
@@ -282,7 +283,10 @@
     if(!last) document.getElementById("content").innerHTML='<div class="pj-card" role="status">Carregant projectes…</div>';
     await refreshProjects();
     if(currentPage==="projects" && typeof window.renderDefaultQAPanel==="function") window.renderDefaultQAPanel();
-    if(currentPage==="projects" && !last) document.getElementById("content").innerHTML='<div class="pj-card" role="status">Inventari no disponible. Reintentant automàticament…</div>';
+    if(currentPage==="projects" && !last) {
+      document.getElementById("content").innerHTML='<div class="pj-card" role="status">Inventari O01 no disponible. Pots consultar els projectes del Default Deployer a continuació.</div>';
+      if(typeof window.renderDefaultQAPanel==="function") window.renderDefaultQAPanel();
+    }
     if(currentPage!=="projects") return;
     schedulePoll();
   }

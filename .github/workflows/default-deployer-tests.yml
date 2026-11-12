@@ -13,6 +13,7 @@ on:
       - 'tests/test_qa_git_preparation.py'
       - 'tests/test_qa_verified_pipeline.py'
       - 'tests/test_qa_http_pipeline.py'
+      - 'tests/test_pcc_projects_qa_panel.py'
       - 'app/orchestration/qa_approval_store.py'
       - 'tests/test_default_deployer*.py'
       - 'tests/test_qa_deployer_bridge.py'
@@ -60,6 +61,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_qa_git_preparation.py' -v
           python -m unittest discover -s tests -p 'test_qa_verified_pipeline.py' -v
           python -m unittest discover -s tests -p 'test_qa_http_pipeline.py' -v
+          python -m unittest discover -s tests -p 'test_pcc_projects_qa_panel.py' -v
           node --check static/js/default-qa.js
           node --check static/js/projects.js
 

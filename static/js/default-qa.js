@@ -10,6 +10,23 @@ const pendingKey="pcc-dev-projects-operations-v1";
 const readPending=()=>{try{return JSON.parse(sessionStorage.getItem(pendingKey)||"{}");}catch(_){return {};}};
 const writePending=value=>sessionStorage.setItem(pendingKey,JSON.stringify(value));
 let lastOperationMessage="";
+let lastOperationError=false;
+function progressBanner(mount,pending,states){
+ const ids=Object.keys(pending);if(!ids.length)return;
+ const banner=document.createElement("div");banner.className="pj-notice";banner.setAttribute("role","status");banner.setAttribute("aria-live","polite");
+ const title=document.createElement("strong");title.textContent="Operacions QA en seguiment · "+ids.length;banner.appendChild(title);
+ const list=document.createElement("div");list.style.cssText="display:grid;gap:8px;margin-top:8px";
+ for(const id of ids){
+  const state=states[id]?.status||"queued";const item=document.createElement("div");
+  const label=document.createElement("span");label.textContent=id+" · "+(pending[id].action==="approve"?"Validació":"Desplegament")+" · "+state;item.appendChild(label);
+  const track=document.createElement("div");track.setAttribute("role","progressbar");track.setAttribute("aria-label","Estat operació "+id);track.setAttribute("aria-valuemin","0");track.setAttribute("aria-valuemax","100");
+  const progress=state==="queued"?15:state==="running"?60:state==="succeeded"?100:0;track.setAttribute("aria-valuenow",String(progress));
+  track.style.cssText="height:6px;border-radius:6px;background:var(--border,#334155);overflow:hidden;margin-top:5px";
+  const fill=document.createElement("div");fill.style.cssText="height:100%;width:"+progress+"%;background:var(--accent,#38bdf8);transition:width .25s";track.appendChild(fill);item.appendChild(track);list.appendChild(item);
+ }
+ banner.appendChild(list);mount.appendChild(banner);
+}
+
 let operationRefresh=null;
 function scheduleOperationRefresh(){if(operationRefresh)clearTimeout(operationRefresh);if(Object.keys(readPending()).length)operationRefresh=setTimeout(()=>{operationRefresh=null;if(document.getElementById("pcc-default-qa"))render();},3000);}
 async function operationState(id){return get("/api/projects/operations/"+encodeURIComponent(id));}
@@ -44,7 +61,7 @@ async function render(){
  try{
   const inventory=await get("/api/deployer/inventory");
   mount.replaceChildren();
-  if(lastOperationMessage)notice(mount,lastOperationMessage);
+  if(lastOperationMessage)notice(mount,lastOperationMessage,lastOperationError);
   const title=document.createElement("h3");title.textContent="Projectes · Cicle de desplegament";mount.appendChild(title);
   const refresh=document.createElement("button");refresh.type="button";refresh.textContent="Actualitzar estats";refresh.onclick=render;mount.appendChild(refresh);
 
@@ -63,9 +80,11 @@ async function render(){
   await Promise.all(Object.entries(pending).map(async ([id,operation])=>{
    if(!/^[0-9a-f]{32}$/.test(operation.operation_id))return;
    try{const status=await operationState(operation.operation_id);operationStates[id]=status;
-    if(["succeeded","failed","unknown"].includes(status.status)){delete pending[id];writePending(pending);lastOperationMessage=(status.status==="succeeded"?"Desplegament/validació completat: ":"Operació "+status.status+": ")+id;}
+    if(["succeeded","failed","unknown"].includes(status.status)){delete pending[id];writePending(pending);lastOperationError=status.status!=="succeeded";lastOperationMessage=(status.status==="succeeded"?"Desplegament/validació completat: ":"Operació "+status.status+": ")+id;}
    }catch(_){operationStates[id]={status:"unavailable"};}
   }));
+  progressBanner(mount,pending,operationStates);
+  if(lastOperationMessage)notice(mount,lastOperationMessage,lastOperationError);
   const projects=[...discovered.map(project=>({project,engine:"O01",configured:configuredById.get(project.id)}))];
   for(const entry of statuses){
    if(!discovered.some(project=>project.id===entry.binding.project_id)){
@@ -109,7 +128,7 @@ async function render(){
        const data=await response.json();
        if(response.status!==202||!data.accepted||!/^[0-9a-f]{32}$/.test(data.operation_id))throw Error(data.error||data.detail||"HTTP "+response.status);
        const next=readPending();next[p.id]={operation_id:data.operation_id,action};writePending(next);
-       lastOperationMessage="Operació acceptada per O01 · "+p.id+" · "+data.operation_id;
+       lastOperationError=false;lastOperationMessage="Operació acceptada per O01 · "+p.id+" · "+data.operation_id;
        await render();
       }catch(error){notice(mount,"Operació no confirmada: "+error.message,true);btn.disabled=false;}
      };

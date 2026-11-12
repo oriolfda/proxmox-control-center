@@ -31,6 +31,12 @@ class ProjectFirstTests(unittest.TestCase):
         self.assertIn('setTimeout(',JS)
         self.assertIn('lastOperationMessage',JS)
         self.assertIn('setAttribute("aria-live","polite")',JS)
+    def test_progress_banner_shows_active_operations(self):
+        self.assertIn('function progressBanner(mount,pending,states)',JS)
+        self.assertIn('progressBanner(mount,pending,operationStates)',JS)
+        self.assertIn('track.setAttribute("role","progressbar")',JS)
+        self.assertIn('state==="queued"?15:state==="running"?60',JS)
+        self.assertIn('lastOperationError=status.status!=="succeeded"',JS)
     def test_default_remains_disposable(self):
         self.assertIn('b.project_id.startsWith("test-")',JS)
         self.assertIn('b.target_id.startsWith("test-")',JS)

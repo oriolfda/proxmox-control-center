@@ -25,6 +25,11 @@ class ProjectFirstTests(unittest.TestCase):
         self.assertNotIn("window.confirm(",JS)
         self.assertIn('d.showModal()',JS)
         self.assertIn('function notice(',JS)
+    def test_live_operation_progress_banner(self):
+        self.assertIn('scheduleOperationRefresh()',JS)
+        self.assertIn('setTimeout(',JS)
+        self.assertIn('lastOperationMessage',JS)
+        self.assertIn('setAttribute("aria-live","polite")',JS)
     def test_default_remains_disposable(self):
         self.assertIn('b.project_id.startsWith("test-")',JS)
         self.assertIn('b.target_id.startsWith("test-")',JS)

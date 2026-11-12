@@ -9,6 +9,9 @@ let rendering=false;
 const pendingKey="pcc-dev-projects-operations-v1";
 const readPending=()=>{try{return JSON.parse(sessionStorage.getItem(pendingKey)||"{}");}catch(_){return {};}};
 const writePending=value=>sessionStorage.setItem(pendingKey,JSON.stringify(value));
+let lastOperationMessage="";
+let operationRefresh=null;
+function scheduleOperationRefresh(){if(operationRefresh)clearTimeout(operationRefresh);if(Object.keys(readPending()).length)operationRefresh=setTimeout(()=>{operationRefresh=null;if(document.getElementById("pcc-default-qa"))render();},3000);}
 async function operationState(id){return get("/api/projects/operations/"+encodeURIComponent(id));}
 function dialog(title,message,{confirmLabel="Continuar",fields=[]}={}){
  return new Promise(resolve=>{
@@ -41,6 +44,7 @@ async function render(){
  try{
   const inventory=await get("/api/deployer/inventory");
   mount.replaceChildren();
+  if(lastOperationMessage)notice(mount,lastOperationMessage);
   const title=document.createElement("h3");title.textContent="Projectes · Cicle de desplegament";mount.appendChild(title);
   const refresh=document.createElement("button");refresh.type="button";refresh.textContent="Actualitzar estats";refresh.onclick=render;mount.appendChild(refresh);
 
@@ -59,7 +63,7 @@ async function render(){
   await Promise.all(Object.entries(pending).map(async ([id,operation])=>{
    if(!/^[0-9a-f]{32}$/.test(operation.operation_id))return;
    try{const status=await operationState(operation.operation_id);operationStates[id]=status;
-    if(["succeeded","failed","unknown"].includes(status.status)){delete pending[id];writePending(pending);}
+    if(["succeeded","failed","unknown"].includes(status.status)){delete pending[id];writePending(pending);lastOperationMessage=(status.status==="succeeded"?"Desplegament/validació completat: ":"Operació "+status.status+": ")+id;}
    }catch(_){operationStates[id]={status:"unavailable"};}
   }));
   const projects=[...discovered.map(project=>({project,engine:"O01",configured:configuredById.get(project.id)}))];
@@ -87,7 +91,7 @@ async function render(){
    cell(row,engine==="O01"?(newerQA?"Nova QA pendent":validated?"Validat":p.deployed_commit?"Pendent de validar":"Sense desplegament verificat"):entry?.error?"Estat no disponible":s?.requires_manual_recovery?"Recuperació pendent":s?.validated?"Validat":s?.ready_for_manual_validation?"Pendent de validar":s?.state||"Sense desplegament");
    const actions=document.createElement("td");row.appendChild(actions);
    const operation=operationStates[p.id];
-   if(operation){const state=document.createElement("span");state.textContent="Operació: "+operation.status+" · ";actions.appendChild(state);}
+   if(operation){const state=document.createElement("span");state.className="pj-notice"+(operation.status==="failed"?" error":"");state.setAttribute("role","status");state.setAttribute("aria-live","polite");state.textContent="Operació "+operation.status+" · "+p.id;actions.appendChild(state);}
    if(pending[p.id]&&["queued","running","unavailable"].includes(operation?.status||"queued")){const waiting=document.createElement("span");waiting.textContent="Seguiment en curs";actions.appendChild(waiting);body.appendChild(row);continue;}
    if(engine==="O01"){
     const allowed=Array.isArray(p.available_actions)?p.available_actions:[];
@@ -105,7 +109,7 @@ async function render(){
        const data=await response.json();
        if(response.status!==202||!data.accepted||!/^[0-9a-f]{32}$/.test(data.operation_id))throw Error(data.error||data.detail||"HTTP "+response.status);
        const next=readPending();next[p.id]={operation_id:data.operation_id,action};writePending(next);
-       notice(mount,"Operació "+data.operation_id+" acceptada. Seguiment disponible en aquesta pantalla.");
+       lastOperationMessage="Operació acceptada per O01 · "+p.id+" · "+data.operation_id;
        await render();
       }catch(error){notice(mount,"Operació no confirmada: "+error.message,true);btn.disabled=false;}
      };
@@ -138,6 +142,7 @@ async function render(){
   }
   table.appendChild(body);wrapper.appendChild(table);mount.appendChild(wrapper);
   if(Object.keys(pending).length){const refreshPending=document.createElement("button");refreshPending.type="button";refreshPending.textContent="Actualitzar operacions";refreshPending.onclick=render;mount.appendChild(refreshPending);}
+  scheduleOperationRefresh();
   const note=document.createElement("p");note.className="pj-muted";note.textContent="Accions segons l'orquestrador assignat i els permisos retornats pel backend. Sense promoció automàtica.";mount.appendChild(note);
  }catch(e){mount.textContent="Default QA no disponible: "+e.message;}
  finally{rendering=false;}

@@ -12,7 +12,7 @@ def check_example(path):
         raise ConfigError("Lab example must contain exactly one binding")
     (project_id, target_id), project = next(iter(projects.items()))
     target = targets[target_id]
-    if (not project_id.startswith("test-") or not target_id.startswith("test-")
+    if (project_id != "test-qa-suite-default-lab" or target_id != "test-qa"
             or target.environment != "test" or project.branch != "qa"
             or project.persistence or not project.repository.endswith(".invalid/Uriester/qa-suite-default-lab.git")
             or project.deployment_path.parent != target.deployment_root

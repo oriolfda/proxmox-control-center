@@ -106,7 +106,10 @@ async function render(){
     projects.push({project:{id:entry.binding.project_id},engine:"Default",configured:entry});
    }
   }
-  if(!defaultConfigured){const msg=document.createElement("p");msg.className="pj-muted";msg.setAttribute("role","status");msg.textContent="Default Deployer no configurat: els laboratoris només apareixeran després de registrar un binding en un sandbox aprovat. No es creen projectes de prova automàticament.";mount.appendChild(msg);}
+  if(!statuses.some(entry=>entry.binding.project_id==="test-qa-suite-default-lab"&&entry.binding.target_id==="test-qa")){
+   const candidate=document.createElement("p");candidate.className="pj-muted";candidate.setAttribute("role","status");candidate.textContent="Laboratori candidat: qa-suite-default-lab · No registrat · Sense accions de desplegament. Plantilla pendent de validació de la configuració activa.";mount.appendChild(candidate);
+  }
+  if(!defaultConfigured){const msg=document.createElement("p");msg.className="pj-muted";msg.setAttribute("role","status");msg.textContent="Default Deployer no configurat: els laboratoris només apareixeran a la taula de projectes actius després de registrar un binding en un sandbox aprovat. No es creen projectes de prova automàticament.";mount.appendChild(msg);}
   if(discoveryError){const msg=document.createElement("p");msg.className="pj-muted";msg.textContent="Inventari O01 no disponible: "+discoveryError;mount.appendChild(msg);}
   if(!projects.length){const msg=document.createElement("p");msg.className="pj-muted";msg.textContent="Encara no hi ha projectes descoberts ni configurats.";mount.appendChild(msg);return;}
   const wrapper=document.createElement("div");wrapper.style.cssText="width:100%;overflow-x:auto";

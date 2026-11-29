@@ -82,3 +82,35 @@ class PhysicalIsolationTests(unittest.TestCase):
         self.active["targets"][0]["deployment_root"] = str(self.root)
         with self.assertRaises(ConfigError):
             prepare_registration_preview(self.active)
+
+    def test_mount_at_or_inside_sandbox(self):
+        for point in (self.root, self.root / "runtime", self.root / "runtime" / "nested"):
+            with self.subTest(point=point), patch(
+                "default_deployer.lab_registration._mount_points", return_value=[Path("/"), point]
+            ), self.assertRaises(ConfigError):
+                verify_physical_isolation(self.active)
+
+    def test_mount_information_unavailable(self):
+        with patch("default_deployer.lab_registration._mount_points",
+                   side_effect=OSError("unavailable")), self.assertRaises(ConfigError):
+            verify_physical_isolation(self.active)
+
+    def test_group_or_world_writable_sandbox(self):
+        path = self.root / "runtime"
+        for mode in (0o770, 0o707):
+            path.chmod(mode)
+            with self.subTest(mode=mode), self.assertRaises(ConfigError):
+                verify_physical_isolation(self.active)
+        path.chmod(0o700)
+
+    def test_wrong_owner(self):
+        import os
+        with patch("default_deployer.lab_registration.os.geteuid",
+                   return_value=os.geteuid() + 1), self.assertRaises(ConfigError):
+            verify_physical_isolation(self.active)
+
+    def test_mountinfo_decodes_escaped_paths(self):
+        from default_deployer.lab_registration import _mount_points
+        line = r"42 21 0:32 /source /tmp/lab\040space rw - ext4 /dev/test rw"
+        with patch("default_deployer.lab_registration.Path.read_text", return_value=line):
+            self.assertEqual(_mount_points(), [Path("/tmp/lab space")])

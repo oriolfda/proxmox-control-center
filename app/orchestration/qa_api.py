@@ -72,13 +72,13 @@ def qa_status(project_id: str, target_id: str):
 
 
 @router.post("/{project_id}/{target_id}/approve")
-def qa_approve(project_id: str, target_id: str, payload: dict, request: Request,
-               x_pcc_qa_approval_token: str | None = Header(default=None)):
+def qa_approve(project_id: str, target_id: str, payload: dict,
+               x_pcc_qa_approval_token: str | None = Header(default=None), request: Request = None):
     # No approval API without an explicit enablement and a dedicated secret.
     expected = os.environ.get("PCC_QA_APPROVAL_TOKEN", "")
-    if not (_remote_enabled(target_id) and request.headers.get("origin") == str(request.base_url).rstrip("/")) and (os.environ.get("PCC_QA_APPROVAL_API_ENABLED") != "1"
+    if not (_remote_enabled(target_id) and request is not None and request.headers.get("origin") == str(request.base_url).rstrip("/")) and (os.environ.get("PCC_QA_APPROVAL_API_ENABLED") != "1"
             or len(expected) < 32
-            or not x_pcc_qa_approval_token
+            or not isinstance(x_pcc_qa_approval_token, str)
             or not hmac.compare_digest(x_pcc_qa_approval_token, expected)):
         return JSONResponse(status_code=403, headers=HEADERS,
                             content={"ok": False, "status": "forbidden"})
@@ -101,8 +101,8 @@ def qa_approve(project_id: str, target_id: str, payload: dict, request: Request,
 
 
 @router.post("/{project_id}/{target_id}/deploy-test")
-def qa_deploy_test(project_id: str, target_id: str, payload: dict, request: Request,
-                   x_pcc_qa_approval_token: str | None = Header(default=None)):
+def qa_deploy_test(project_id: str, target_id: str, payload: dict,
+                   x_pcc_qa_approval_token: str | None = Header(default=None), request: Request = None):
     """Deploy a pre-staged snapshot only within a dedicated disposable sandbox.
 
     No git fetch, SSH, production binding or remote Docker endpoint.
@@ -113,8 +113,8 @@ def qa_deploy_test(project_id: str, target_id: str, payload: dict, request: Requ
     from default_deployer.transaction import TransactionError
 
     expected = os.environ.get("PCC_QA_APPROVAL_TOKEN", "")
-    if not (_remote_enabled(target_id) and request.headers.get("origin") == str(request.base_url).rstrip("/")) and (os.environ.get("PCC_QA_TEST_DEPLOY_API_ENABLED") != "1"
-            or len(expected) < 32 or not x_pcc_qa_approval_token
+    if not (_remote_enabled(target_id) and request is not None and request.headers.get("origin") == str(request.base_url).rstrip("/")) and (os.environ.get("PCC_QA_TEST_DEPLOY_API_ENABLED") != "1"
+            or len(expected) < 32 or not isinstance(x_pcc_qa_approval_token, str)
             or not hmac.compare_digest(x_pcc_qa_approval_token, expected)):
         return JSONResponse(status_code=403, headers=HEADERS,
                             content={"ok": False, "status": "forbidden"})

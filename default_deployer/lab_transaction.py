@@ -47,7 +47,7 @@ def _atomic_write(path, data, *, exclusive=False):
         Path(name).unlink(missing_ok=True)
 
 
-def exercise_registration(directory, expected_digest):
+def _transaction(directory, expected_digest, *, restore_digest=None):
     """Exercise transaction only in a caller-owned private temporary workspace."""
     root = Path(directory)
     info = root.lstat()
@@ -68,6 +68,15 @@ def exercise_registration(directory, expected_digest):
         original = _read(config)
         if digest(original) != expected_digest:
             raise ConfigError("Stale configuration")
+        if restore_digest is not None:
+            previous = _read(backup)
+            if digest(previous) != restore_digest:
+                raise ConfigError("Backup digest mismatch")
+            parse_config(json.loads(previous))
+            if _read(config) != original:
+                raise ConfigError("Configuration changed during recovery")
+            _atomic_write(config, previous)
+            return {"fixture_restored": True, "registered": False, "deployable": False}
         preview = prepare_registration_preview(json.loads(original))
         candidate = preview["candidate"]
         parse_config(candidate)
@@ -80,3 +89,11 @@ def exercise_registration(directory, expected_digest):
                 "backup_digest": digest(original), "candidate_digest": digest(payload)}
     finally:
         os.close(fd)
+
+
+def exercise_registration(directory, expected_digest):
+    return _transaction(directory, expected_digest)
+
+
+def exercise_recovery(directory, expected_digest, backup_digest):
+    return _transaction(directory, expected_digest, restore_digest=backup_digest)

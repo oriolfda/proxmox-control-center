@@ -11,6 +11,7 @@ from pathlib import Path
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
+from default_deployer.git_credentials import git_env
 from default_deployer.core import ConfigError, load_config, parse_config
 from default_deployer.lab_registration import prepare_candidate, verify_physical_isolation, LAB_ID, TARGET_ID
 from default_deployer.recovery import RecoveryError, assess_recovery
@@ -97,8 +98,7 @@ def git_qa_versions():
                     ["git", "-c", "credential.helper=", "ls-remote", "--exit-code",
                      project.repository, "refs/heads/qa"],
                     capture_output=True, text=True, timeout=8, check=False,
-                    env={**os.environ, "GIT_TERMINAL_PROMPT": "0",
-                         "GIT_CONFIG_NOSYSTEM": "1"})
+                    env=git_env(project.repository))
                 match = re.fullmatch(r"([0-9a-f]{40})\s+refs/heads/qa\s*", result.stdout)
                 if result.returncode == 0 and match:
                     row["commit"] = match.group(1)
@@ -106,7 +106,7 @@ def git_qa_versions():
                     row["status"] = "available"
                 else:
                     row["status"] = "unavailable"
-            except (OSError, subprocess.TimeoutExpired):
+            except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired):
                 row["status"] = "unavailable"
         versions.append(row)
     return JSONResponse(headers=headers, content={"ok": True, "configured": True, "versions": versions})
@@ -160,3 +160,52 @@ def lab_simulation():
                             content={"status": "failed", "registered": False,
                                      "deployable": False, "registration_enabled": False})
     return JSONResponse(headers={"Cache-Control": "no-store"}, content=result)
+
+@router.post("/register")
+def register_project(payload: dict):
+    """Register a new local QA project, without deploying or modifying existing projects."""
+    from default_deployer.core import identifier
+    from default_deployer.safety import safe_state_root
+    from default_deployer.git_credentials import git_env, repository_ref
+    from app.credential_store import set_credential, _atomic_json
+    import fcntl
+    try:
+        if set(payload) != {"id", "repository", "username", "token"}:
+            raise ValueError("Invalid fields")
+        pid = "test-" + identifier(payload["id"], "project id")
+        if len(pid) > 40:
+            raise ValueError("Project name too long")
+        repo = payload["repository"]
+        ref = repository_ref(repo)
+        username, token = payload["username"], payload["token"]
+        if not isinstance(username, str) or not isinstance(token, str) or not username or not token:
+            raise ValueError("Git credentials required")
+        credentials = {"username": username, "token": token}
+        result = subprocess.run(["git", "-c", "credential.helper=", "ls-remote", "--exit-code", repo, "refs/heads/qa"],
+                                env=git_env(repo, credentials), capture_output=True, text=True, timeout=15)
+        if result.returncode or not re.fullmatch(r"[0-9a-f]{40}\s+refs/heads/qa\s*", result.stdout):
+            return JSONResponse(status_code=400, content={"status": "Git QA inaccessible"})
+        config = Path(os.environ[_CONFIG_ENV])
+        sandbox = safe_state_root(os.environ["PCC_QA_TEST_SANDBOX_ROOT"])
+        runtime = safe_state_root(config.parent / "runtime", create=True)
+        with open(config.parent / "registration.lock", "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            raw = json.loads(config.read_text())
+            target = {"id": "test-local", "environment": "test", "deployment_root": str(sandbox), "runtime_root": str(runtime)}
+            existing = next((t for t in raw["targets"] if t["id"] == target["id"]), None)
+            if existing is None:
+                raw["targets"].append(target)
+            elif existing != target:
+                raise ValueError("Target conflict")
+            destination = sandbox / pid
+            if destination.exists() or destination.is_symlink():
+                raise ValueError("Project already exists")
+            raw["projects"].append({"id": pid, "target_id": target["id"], "repository": repo, "branch": "qa",
+                                    "deployment_path": str(destination), "runtime_path": str(runtime / pid),
+                                    "compose_file": "compose.yaml", "env_file": ".env", "persistence": []})
+            parse_config(raw)
+            set_credential(ref, credentials, kind="git-https", label=repo)
+            _atomic_json(str(config), raw)
+        return {"ok": True, "project_id": pid, "target_id": target["id"]}
+    except (ValueError, TypeError, KeyError, OSError, subprocess.TimeoutExpired):
+        return JSONResponse(status_code=400, content={"status": "Registration failed"})

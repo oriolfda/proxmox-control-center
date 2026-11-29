@@ -92,6 +92,8 @@ async function render(){
   if(lastOperationMessage)notice(mount,lastOperationMessage,lastOperationError);
   const title=document.createElement("h3");title.textContent="Projectes · Cicle de desplegament";const toolbar=document.createElement("div");toolbar.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap";toolbar.appendChild(title);mount.appendChild(toolbar);
   const refresh=document.createElement("button");refresh.type="button";refresh.textContent="Actualitzar estats";refresh.onclick=render;toolbar.appendChild(styledButton(refresh));
+  const add=document.createElement("button");add.textContent="Afegir projecte Default";add.type="button";add.disabled=!defaultConfigured;toolbar.appendChild(styledButton(add));
+  add.onclick=async()=>{const values=await dialog("Afegir projecte Default","Destinació: host local PCC · QA. Utilitza un token Git de només lectura.",{confirmLabel:"Registrar",fields:[{name:"id",label:"Identificador del projecte"},{name:"repository",label:"URL HTTPS del repositori"},{name:"username",label:"Usuari Git"},{name:"token",label:"Token Git",secret:true}]});if(!values)return;try{await get("/api/deployer/register",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(values)});lastOperationMessage="Projecte registrat";lastOperationError=false;await render();}catch(error){notice(mount,error.message,true);}};
 
   let versions=[];
   try{versions=(await get("/api/deployer/git-qa")).versions||[];}catch(_){/* Git may be temporarily unavailable */}
@@ -174,7 +176,7 @@ async function render(){
     };
     actions.appendChild(approve);
     const deploy=document.createElement("button");deploy.type="button";deploy.textContent="Desplegar prova";
-    deploy.disabled=!!entry.error||!!s?.requires_manual_recovery||!b.project_id.startsWith("test-")||!b.target_id.startsWith("test-");
+    deploy.disabled=!s?.deployment_execution_enabled||!!entry.error||!!s?.requires_manual_recovery||!b.project_id.startsWith("test-")||!b.target_id.startsWith("test-");
     deploy.onclick=async()=>{
      const available=gitVersion?.available?gitVersion.commit:"";
      const values=await dialog("Desplegar prova QA","Desplegament a sandbox descartable "+b.target_id+". Producció no es modificarà.",{confirmLabel:"Desplegar",fields:[{name:"commit",label:"SHA QA exacte (40 caràcters)",value:available},{name:"token",label:"Token QA",secret:true}]});

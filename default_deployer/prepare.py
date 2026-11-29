@@ -25,10 +25,11 @@ def _safe_root(root):
         raise ConfigError("State root must not be a symlink")
     return root
 
-def _run_git(*args, cwd=None):
+def _run_git(*args, cwd=None, repository=None):
     # No shell, no embedded credentials, no arbitrary command strings.
     # Credentials must be provisioned outside this process.
-    env = dict(os.environ)
+    from .git_credentials import git_env
+    env = git_env(repository) if repository else dict(os.environ)
     env["GIT_TERMINAL_PROMPT"] = "0"
     env["GIT_CONFIG_NOSYSTEM"] = "1"
     env["GIT_OPTIONAL_LOCKS"] = "0"
@@ -69,7 +70,7 @@ def prepare(config_path, state_root, project_id, target_id, expected_commit,
         previous = None
         try:
             _run_git("clone", "--quiet", "--no-checkout", "--single-branch",
-                     "--branch", project.branch, "--", project.repository, str(staging))
+                     "--branch", project.branch, "--", project.repository, str(staging), repository=project.repository)
             actual = _run_git("-C", str(staging), "rev-parse", "refs/remotes/origin/" + project.branch)
             if actual != expected_commit:
                 raise PreparationError("Expected SHA differs from repository branch tip")

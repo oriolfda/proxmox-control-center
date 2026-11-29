@@ -35,6 +35,17 @@ class ProjectsTableTests(unittest.TestCase):
         self.assertIn("Aïllament físic no verificat", JS)
         self.assertIn("Registre desactivat", JS)
 
+    def test_simulation_requires_verified_backend_phases(self):
+        for fragment in ('get("/api/deployer/lab-simulation",{method:"POST"})',
+                         'result.mode!=="synthetic_transaction"',
+                         'result.filesystem_transaction_checked!==true',
+                         'result.temporary_isolation_checked!==true',
+                         'result.restored_exactly!==true',
+                         'result.steps.join(",")!==Object.keys(phases).join(",")',
+                         'result.steps.map(step=>phases[step])',
+                         'Simulació no confirmada'):
+            self.assertIn(fragment, JS)
+
     def test_no_production_promotion(self):
         self.assertNotIn('"/promote"',JS)
         self.assertNotIn("localStorage",JS)

@@ -55,6 +55,11 @@ def _transaction(directory, expected_digest, *, restore_digest=None):
         raise ConfigError("Unsafe workspace")
     if info.st_uid != os.geteuid() or info.st_mode & 0o077:
         raise ConfigError("Workspace must be private")
+    identity = (info.st_dev, info.st_ino)
+    def check_workspace():
+        current = root.lstat()
+        if (current.st_dev, current.st_ino) != identity or root.resolve() != root:
+            raise ConfigError("Workspace replaced")
     # Deliberately fixed fixture filenames; no active configuration path accepted.
     config = root / "fixture.json"
     backup = root / "fixture.backup.json"
@@ -65,6 +70,7 @@ def _transaction(directory, expected_digest, *, restore_digest=None):
         if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
             raise ConfigError("Unsafe transaction lock")
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        check_workspace()
         original = _read(config)
         if digest(original) != expected_digest:
             raise ConfigError("Stale configuration")
@@ -75,15 +81,18 @@ def _transaction(directory, expected_digest, *, restore_digest=None):
             parse_config(json.loads(previous))
             if _read(config) != original:
                 raise ConfigError("Configuration changed during recovery")
+            check_workspace()
             _atomic_write(config, previous)
             return {"fixture_restored": True, "registered": False, "deployable": False}
         preview = prepare_registration_preview(json.loads(original))
         candidate = preview["candidate"]
         parse_config(candidate)
         payload = (json.dumps(candidate, indent=2) + "\n").encode()
+        check_workspace()
         _atomic_write(backup, original, exclusive=True)
         if _read(config) != original:
             raise ConfigError("Configuration changed during preparation")
+        check_workspace()
         _atomic_write(config, payload)
         return {"fixture_updated": True, "registered": False, "deployable": False,
                 "backup_digest": digest(original), "candidate_digest": digest(payload)}

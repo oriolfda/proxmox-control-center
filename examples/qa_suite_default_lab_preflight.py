@@ -23,5 +23,5 @@ def check_example(path):
 
 
 if __name__ == "__main__":
-    example = Path(__file__).resolve().parent / "default-deployer.config.example.json"
+    example = Path(__file__).resolve().parent / "qa-suite-default-lab" / "default-deployer.config.example.json"
     print(json.dumps(check_example(example), sort_keys=True))

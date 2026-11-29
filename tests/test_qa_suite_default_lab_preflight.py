@@ -1,6 +1,8 @@
 """Strict offline preflight; example never registers a real binding."""
 import json
 import tempfile
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 from default_deployer.core import ConfigError
@@ -13,6 +15,13 @@ class LabPreflightTests(unittest.TestCase):
     def test_inert_example(self):
         self.assertEqual(check_example(EXAMPLE), {"project_id":"test-qa-suite-default-lab",
             "target_id":"test-qa","valid":True,"configured":False,"deployable":False})
+
+    def test_module_entrypoint(self):
+        result = subprocess.run(
+            [sys.executable, "-m", "examples.qa_suite_default_lab_preflight"],
+            cwd=ROOT, capture_output=True, text=True, check=True,
+        )
+        self.assertEqual(json.loads(result.stdout), check_example(EXAMPLE))
 
     def test_rejects_non_test_environment(self):
         raw = json.loads(EXAMPLE.read_text())

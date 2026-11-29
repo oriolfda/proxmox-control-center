@@ -6,7 +6,11 @@ services:
         PCC_SOURCE_COMMIT: ${PCC_SOURCE_COMMIT:-unknown}
     restart: unless-stopped
     environment:
+      PCC_DEPLOYER_CONFIG_FILE: /app/data/deployer/config.json
+      PCC_DEPLOYER_STATE_ROOT: /app/data/deployer/state
+      PCC_QA_TEST_SANDBOX_ROOT: /app/data/deployer/deployments
       PCC_ORCHESTRATOR_CA_FILE: /app/data/orchestration/tls/ca.crt
+    command: ["python", "-m", "app.deployer_bootstrap"]
     ports:
       - "${PCC_PORT:-8080}:8080"
     volumes:

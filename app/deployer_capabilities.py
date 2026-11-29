@@ -118,7 +118,10 @@ def lab_candidate():
     config = os.environ.get(_CONFIG_ENV)
     result = {"project_id": LAB_ID, "target_id": TARGET_ID,
               "registered": None, "deployable": False, "read_only": True,
-              "physical_isolation": "not_checked", "registration_enabled": False}
+              "physical_isolation": "not_checked", "registration_enabled": False,
+              "authorization": {"required": True, "state": "disabled",
+                                "scope": "lab-registration", "schema_version": 1},
+              "recovery_enabled": False}
     status = "not_configured"
     if config:
         try:

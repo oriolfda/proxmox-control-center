@@ -71,3 +71,41 @@ class LabTransactionTests(unittest.TestCase):
         with self.assertRaises(ConfigError):
             exercise_recovery(self.root, result["candidate_digest"], result["backup_digest"])
         self.assertEqual(self.config.read_bytes(), before)
+
+    def test_interruption_after_replace_can_recover(self):
+        from default_deployer.lab_transaction import _sync_dir
+        calls = []
+        def interrupt(path):
+            calls.append(path)
+            if len(calls) == 2:
+                raise OSError("interrupted after replacement")
+            _sync_dir(path)
+        with patch("default_deployer.lab_transaction._sync_dir", side_effect=interrupt):
+            with self.assertRaises(OSError):
+                exercise_registration(self.root, digest(self.original))
+        self.assertEqual(self.backup.read_bytes(), self.original)
+        exercise_recovery(self.root, digest(self.config.read_bytes()), digest(self.original))
+        self.assertEqual(self.config.read_bytes(), self.original)
+
+    def test_workspace_replacement_detected(self):
+        from default_deployer.lab_transaction import prepare_registration_preview
+        moved = self.root / "moved"
+        def replace_workspace(active):
+            result = prepare_registration_preview(active)
+            # Simulate changed identity without renaming the CI workspace.
+            return result
+        original_lstat = Path.lstat
+        count = 0
+        def changed(path):
+            nonlocal count
+            info = original_lstat(path)
+            if path == self.root:
+                count += 1
+                if count >= 3:
+                    from types import SimpleNamespace
+                    return SimpleNamespace(st_dev=info.st_dev, st_ino=info.st_ino+1)
+            return info
+        with patch.object(Path, "lstat", changed):
+            with self.assertRaises(ConfigError):
+                exercise_registration(self.root, digest(self.original))
+        self.assertEqual(self.config.read_bytes(), self.original)

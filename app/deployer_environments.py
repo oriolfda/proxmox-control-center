@@ -67,3 +67,47 @@ def confirm_environment(name):
         raise ValueError("Invalid ID")
     payload=load_credential_secret("credential:deployer-pending/"+name)
     return save_environment(payload)
+
+def existing_ssh_credentials():
+    from app.credential_store import credential_root, load_credential_metadata
+    rows=[]
+    for item in Path(credential_root()).glob("*/*/metadata.json"):
+        ref="credential:"+item.parent.parent.name+"/"+item.parent.name
+        try:
+            meta=load_credential_metadata(ref)
+            if meta.get("kind")=="ssh-private-key" and not ref.startswith("credential:deployer-pending/"):
+                rows.append({"id":ref,"name":meta.get("label") or ref})
+        except (ValueError,RuntimeError,OSError):
+            continue
+    return sorted(rows,key=lambda row:row["id"])
+
+def reuse_environment(payload, *, save=False):
+    from app.remote import run
+    if set(payload)!={"id","address","user","known_hosts","credential_ref"}:
+        raise ValueError("Invalid fields")
+    name=payload["id"]
+    if not re.fullmatch(r"[a-z][a-z0-9-]{1,24}",name) or name in environments():
+        raise ValueError("Invalid or existing environment")
+    ipaddress.ip_address(payload["address"])
+    if not re.fullmatch(r"[a-z_][a-z0-9_-]*",payload["user"]) or not payload["known_hosts"].strip():
+        raise ValueError("SSH user and verified host key required")
+    if payload["credential_ref"] not in {x["id"] for x in existing_ssh_credentials()}:
+        raise ValueError("Select an existing SSH credential")
+    host={"id":name,"name":name,"ip":payload["address"],"credential_refs":{"ssh":payload["credential_ref"]},"endpoints":{"ssh":{"user":payload["user"],"port":22,"host_key_records":payload["known_hosts"]}}}
+    checks={}
+    for key,command in (("ssh","printf PCC_SSH_OK"),("docker","docker info --format '{{.ServerVersion}}'"),("compose","docker compose version")):
+        try:
+            output=run(host,command,timeout=15)
+            checks[key]=bool(output) if key!="ssh" else output=="PCC_SSH_OK"
+        except (RuntimeError,OSError,__import__("subprocess").SubprocessError):
+            checks[key]=False
+        if not checks[key]:
+            break
+    ready=all(checks.get(k,False) for k in ("ssh","docker","compose"))
+    if save and ready:
+        rows=environments()
+        if name in rows:
+            raise ValueError("Environment already exists")
+        rows[name]=host
+        _atomic_json(str(path()),rows)
+    return {"ok":ready,"checks":checks,"saved":save and ready}

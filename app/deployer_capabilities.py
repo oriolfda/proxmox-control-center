@@ -279,3 +279,19 @@ def save_git_binding(payload: dict):
         return bind_identity(payload)
     except (ValueError,KeyError,RuntimeError,OSError):
         return JSONResponse(status_code=400,content={"status":"Git environment binding failed"})
+
+@router.get("/environment-credentials")
+def environment_credentials():
+    from app.deployer_environments import existing_ssh_credentials
+    return {"credentials":existing_ssh_credentials()}
+
+@router.post("/environments/reuse")
+def reuse_environment_endpoint(payload: dict):
+    from app.deployer_environments import reuse_environment
+    try:
+        save=payload.get("save",False)
+        if type(save) is not bool:
+            raise ValueError("Invalid save flag")
+        return reuse_environment({k:v for k,v in payload.items() if k!="save"},save=save)
+    except (ValueError,RuntimeError,OSError,KeyError,TypeError):
+        return JSONResponse(status_code=400,content={"status":"Invalid environment or credential"})

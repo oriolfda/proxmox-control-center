@@ -263,7 +263,21 @@ window.renderDeploymentInfrastructure=async function(){
 
  section("Entorns de desplegament",environments.map(x=>x.id+" · "+x.address+" · "+x.user));
  for(const s of services){const ids=Object.keys(s.identities||{});if(ids.length&&environments.length)action("Assignar identitat a entorn · "+s.id,async()=>{const v=await dialog("Assignar identitat Git","Selecciona una identitat existent.",{fields:[{name:"environment",label:"Entorn",options:environments.map(x=>({id:x.id,name:x.id}))},{name:"identity",label:"Identitat",options:ids.map(id=>({id,name:id}))}]});if(v)await post("git-bindings",{id:s.id,...v});});}
- const env=document.createElement("button");env.textContent="Afegir entorn";mount.appendChild(styledButton(env));env.onclick=async()=>{const values=await dialog("Configurar entorn QA","Entorn independent d’Apps. PCC genera la clau SSH automàticament.",{fields:[{name:"id",label:"Entorn (ex. lab)"},{name:"address",label:"IP"},{name:"user",label:"Usuari SSH"},{name:"known_hosts",label:"Entrada known_hosts"}]});if(!values)return;try{const prepared=await get("/api/deployer/environments/prepare",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(values)});const accepted=await dialog("Autoritzar clau SSH","Executa aquesta comanda com a root al host de destinació. Després prem Verificar.",{confirmLabel:"Verificar",fields:[{name:"command",label:"Comanda per copiar",value:prepared.command}]});if(!accepted)return;await get("/api/deployer/environments/confirm",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:values.id})});await window.renderDeploymentInfrastructure();}catch(e){notice(mount,e.message,true);}};
+ action("Reutilitzar connexió SSH",async()=>{
+ const credentials=(await get("/api/deployer/environment-credentials")).credentials;
+ if(!credentials.length){notice(mount,"No hi ha credencials SSH reutilitzables al magatzem PCC. No s’ha modificat cap host.",true);return;}
+ const v=await dialog("Afegir entorn existent","Comprovacions de només lectura. No es creen usuaris ni s’instal·len components.",{confirmLabel:"Comprovar",fields:[{name:"id",label:"Identificador de l’entorn"},{name:"address",label:"IP"},{name:"user",label:"Usuari SSH existent"},{name:"known_hosts",label:"Entrada known_hosts verificada"},{name:"credential_ref",label:"Credencial SSH existent",options:credentials}]});
+ if(!v)return;
+ const probe=async save=>get("/api/deployer/environments/reuse",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...v,save})});
+ const result=await probe(false);
+ const report=["ssh","docker","compose"].map(k=>k+": "+(result.checks[k]===true?"OK":result.checks[k]===false?"No disponible":"No comprovat")).join(" · ");
+ if(!result.ok){notice(mount,report+" · Revisa la connexió o els permisos existents. No s’ha modificat cap host.",true);return;}
+ if(!await dialog("Entorn compatible",report+" · Només es desarà la configuració a PCC.",{confirmLabel:"Desar"}))return;
+ const saved=await probe(true);
+ if(!saved.saved)throw Error("La verificació ha canviat; entorn no desat");
+ await window.renderDeploymentInfrastructure();
+ });
+ const env=document.createElement("button");env.textContent="Afegir entorn amb clau nova";mount.appendChild(styledButton(env));env.onclick=async()=>{const values=await dialog("Configurar entorn QA","Entorn independent d’Apps. PCC genera la clau SSH automàticament.",{fields:[{name:"id",label:"Entorn (ex. lab)"},{name:"address",label:"IP"},{name:"user",label:"Usuari SSH"},{name:"known_hosts",label:"Entrada known_hosts"}]});if(!values)return;try{const prepared=await get("/api/deployer/environments/prepare",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(values)});const accepted=await dialog("Autoritzar clau SSH","Executa aquesta comanda com a root al host de destinació. Després prem Verificar.",{confirmLabel:"Verificar",fields:[{name:"command",label:"Comanda per copiar",value:prepared.command}]});if(!accepted)return;await get("/api/deployer/environments/confirm",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:values.id})});await window.renderDeploymentInfrastructure();}catch(e){notice(mount,e.message,true);}};
  }catch(e){notice(mount,e.message,true);}
 };
 })();

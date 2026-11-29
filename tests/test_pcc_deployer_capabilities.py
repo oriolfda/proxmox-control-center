@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from app.deployer_capabilities import capabilities, inventory
+from app.deployer_capabilities import capabilities, inventory, lab_candidate
 from default_deployer.recovery import append_operation_event
 
 
@@ -62,6 +62,30 @@ class PCCDeployerCapabilitiesTests(unittest.TestCase):
             code, result = self.payload()
         self.assertEqual(code, 200)
         self.assertFalse(result["configured"])
+
+    def test_lab_candidate_compatible_without_writes(self):
+        before = self.config.read_bytes()
+        result = json.loads(lab_candidate().body)
+        self.assertEqual(result["status"], "compatible")
+        self.assertFalse(result["registered"])
+        self.assertFalse(result["deployable"])
+        self.assertNotIn("/srv/", str(result))
+        self.assertNotIn("repository", str(result))
+        self.assertEqual(self.config.read_bytes(), before)
+
+    def test_lab_candidate_conflict(self):
+        raw = json.loads(self.config.read_text())
+        raw["targets"][0]["deployment_root"] = "/srv"
+        self.config.write_text(json.dumps(raw))
+        self.assertEqual(json.loads(lab_candidate().body)["status"], "conflict")
+
+    def test_lab_candidate_missing_config(self):
+        with patch.dict(os.environ, {"PCC_DEPLOYER_CONFIG_FILE": ""}):
+            self.assertEqual(json.loads(lab_candidate().body)["status"], "not_configured")
+
+    def test_lab_candidate_invalid_config(self):
+        self.config.write_text("invalid")
+        self.assertEqual(json.loads(lab_candidate().body)["status"], "unavailable")
 
     def test_corruption_fails_closed(self):
         (self.state / "example--qa.operations.jsonl").write_text("invalid")

@@ -82,6 +82,32 @@ function notice(mount,message,error=false){
  let banner=mount.querySelector(".pj-notice");if(!banner){banner=document.createElement("div");banner.className="pj-notice";mount.prepend(banner);}
  banner.className="pj-notice"+(error?" error":" success");banner.textContent=message;
 }
+function reconcileProjectView(mount,draft){
+ const oldTable=mount.querySelector("table"),newTable=draft.querySelector("table");
+ if(!oldTable||!newTable){mount.replaceChildren(...draft.childNodes);return;}
+ const oldBody=oldTable.tBodies[0],newBody=newTable.tBodies[0];
+ const oldRows=new Map(Array.from(oldBody.rows,r=>[r.dataset.key,r]));
+ let cursor=oldBody.firstElementChild;
+ for(const next of Array.from(newBody.rows)){
+  const old=oldRows.get(next.dataset.key);
+  let row=next;
+  if(old){oldRows.delete(next.dataset.key);if(old.dataset.revision===next.dataset.revision&&old.outerHTML===next.outerHTML)row=old;else {old.replaceWith(next);if(cursor===old)cursor=next;}}
+  if(row!==cursor)oldBody.insertBefore(row,cursor);
+  cursor=row.nextElementSibling;
+ }
+ for(const row of oldRows.values())row.remove();
+ const oldWrapper=oldTable.parentElement,newWrapper=newTable.parentElement;
+ // Preserve the table, its horizontal scroll, and unchanged controls.
+ const before=Array.from(draft.children).slice(0,Array.from(draft.children).indexOf(newWrapper));
+ const after=Array.from(draft.children).slice(Array.from(draft.children).indexOf(newWrapper)+1);
+ function sync(nodes,existing,anchor){
+  for(let i=0;i<nodes.length;i++){const next=nodes[i],old=existing[i];if(old){if(old.outerHTML!==next.outerHTML)old.replaceWith(next);}else mount.insertBefore(next,anchor);}
+  for(const old of existing.slice(nodes.length))old.remove();
+ }
+ const current=Array.from(mount.children),index=current.indexOf(oldWrapper);
+ sync(before,current.slice(0,index),oldWrapper);
+ sync(after,current.slice(index+1),null);
+}
 async function render(){
  const mount=document.getElementById("pcc-default-qa");
  if(!mount||rendering)return;
@@ -89,9 +115,9 @@ async function render(){
  try{
   const inventory=await get("/api/deployer/inventory");
   const defaultConfigured=inventory.configured===true;
-  mount.replaceChildren();
-  if(lastOperationMessage)notice(mount,lastOperationMessage,lastOperationError);
-  const title=document.createElement("h3");title.textContent="Projectes · Cicle de desplegament";const toolbar=document.createElement("div");toolbar.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap";toolbar.appendChild(title);mount.appendChild(toolbar);
+  const draft=document.createElement("section");
+  if(lastOperationMessage)notice(draft,lastOperationMessage,lastOperationError);
+  const title=document.createElement("h3");title.textContent="Projectes · Cicle de desplegament";const toolbar=document.createElement("div");toolbar.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap";toolbar.appendChild(title);draft.appendChild(toolbar);
   const refresh=document.createElement("button");refresh.type="button";refresh.textContent="Actualitzar estats";refresh.onclick=render;toolbar.appendChild(styledButton(refresh));
 
   const add=document.createElement("button");add.textContent="Afegir projecte Default";add.type="button";add.disabled=!defaultConfigured;toolbar.appendChild(styledButton(add));
@@ -114,17 +140,17 @@ async function render(){
     if(["succeeded","failed","unknown"].includes(status.status)){delete pending[id];writePending(pending);lastOperationError=status.status!=="succeeded";lastOperationMessage=(status.status==="succeeded"?"Desplegament/validació completat: ":"Operació "+status.status+": ")+id;}
    }catch(_){operationStates[id]={status:"unavailable"};}
   }));
-  progressBanner(mount,pending,operationStates);
-  defaultOperationBanner(mount);
-  if(lastOperationMessage)notice(mount,lastOperationMessage,lastOperationError);
+  progressBanner(draft,pending,operationStates);
+  defaultOperationBanner(draft);
+  if(lastOperationMessage)notice(draft,lastOperationMessage,lastOperationError);
   const projects=[...discovered.map(project=>({project,engine:"O01",configured:null}))];
   for(const entry of statuses){
    if(!projects.some(item=>item.engine==="Default"&&item.project.id===entry.binding.project_id&&item.configured?.binding.target_id===entry.binding.target_id)){
     projects.push({project:{id:entry.binding.project_id},engine:"Default",configured:entry});
    }
   }
-  if(discoveryError){const msg=document.createElement("p");msg.className="pj-muted";msg.textContent="Inventari O01 no disponible: "+discoveryError;mount.appendChild(msg);}
-  if(!projects.length){const msg=document.createElement("p");msg.className="pj-muted";msg.textContent="Encara no hi ha projectes descoberts ni configurats.";mount.appendChild(msg);}
+  if(discoveryError){const msg=document.createElement("p");msg.className="pj-muted";msg.textContent="Inventari O01 no disponible: "+discoveryError;draft.appendChild(msg);}
+  if(!projects.length){const msg=document.createElement("p");msg.className="pj-muted";msg.textContent="Encara no hi ha projectes descoberts ni configurats.";draft.appendChild(msg);}
   const wrapper=document.createElement("div");wrapper.style.cssText="width:100%;overflow-x:auto";
   const table=document.createElement("table");table.className="pj-table";table.style.width="100%";
   const head=document.createElement("thead");const header=document.createElement("tr");
@@ -134,6 +160,8 @@ async function render(){
   const grouped=new Map();
   for(const {project:p,engine,configured:entry} of projects){
    const row=document.createElement("tr"),b=entry?.binding,s=entry?.status;
+   row.dataset.key=engine+":"+p.id+":"+(b?.target_id||"");
+   row.dataset.revision=JSON.stringify([p,entry,versions.filter(v=>v.project_id===p.id),pending[p.id],operationStates[p.id],statuses.filter(x=>x.binding.project_id===p.id)]);
    const gitVersion=versions.find(v=>v.project_id===p.id&&v.target_id===b?.target_id);
    cell(row,p.id);cell(row,engine+(b&&engine==="Default"?" · "+b.target_id:""));
    cell(row,(b?(gitVersion?.branch||(b.target_id.startsWith("prod-")?"main":"qa"))+" · ":"qa · ")+(p.qa_commit?.slice(0,12)||gitVersion?.commit?.slice(0,12)||"—"));
@@ -215,13 +243,13 @@ async function render(){
   }
   for(const group of grouped.values()){
    group.sort((a,b)=>Number(a.b.target_id.startsWith("prod-"))-Number(b.b.target_id.startsWith("prod-")));
-   const row=document.createElement("tr");cell(row,group[0].row.cells[0].textContent);cell(row,"Default");
+   const row=document.createElement("tr");row.dataset.key="Default:"+group[0].b.project_id;row.dataset.revision=JSON.stringify(group.map(x=>x.row.dataset.revision));cell(row,group[0].row.cells[0].textContent);cell(row,"Default");
    for(let i=2;i<6;i++){const td=document.createElement("td");for(const item of group){const line=document.createElement("div");line.style.cssText="padding:5px 0;min-height:28px";const label=document.createElement("strong");label.textContent=item.b.target_id.replace(/^test-/,"QA · ").replace(/^prod-/,"PROD · ")+" ";line.appendChild(label);while(item.row.cells[i].firstChild)line.appendChild(item.row.cells[i].firstChild);td.appendChild(line);}row.appendChild(td);}body.appendChild(row);
   }
-  table.appendChild(body);wrapper.appendChild(table);mount.appendChild(wrapper);
-  if(Object.keys(pending).length){const refreshPending=document.createElement("button");refreshPending.type="button";refreshPending.textContent="Actualitzar operacions";refreshPending.onclick=render;mount.appendChild(refreshPending);}
+  table.appendChild(body);wrapper.appendChild(table);draft.appendChild(wrapper);
+  if(Object.keys(pending).length){const refreshPending=document.createElement("button");refreshPending.type="button";refreshPending.textContent="Actualitzar operacions";refreshPending.onclick=render;draft.appendChild(refreshPending);}
   scheduleOperationRefresh();
-  const note=document.createElement("p");note.className="pj-muted";note.textContent="Accions segons l'orquestrador assignat i els permisos retornats pel backend. Sense promoció automàtica.";mount.appendChild(note);
+  const note=document.createElement("p");note.className="pj-muted";note.textContent="Accions segons l'orquestrador assignat i els permisos retornats pel backend. Sense promoció automàtica.";draft.appendChild(note);
   const labPanel=document.createElement("section");labPanel.style.cssText="margin-top:18px;padding:16px;border:1px solid var(--border,#334155);border-radius:10px;display:grid;gap:10px";
   const labTitle=document.createElement("h3");labTitle.textContent="Default Deployer · Laboratori QA";labTitle.style.margin="0";labPanel.appendChild(labTitle);
   if(!statuses.some(entry=>entry.binding.project_id==="test-qa-suite-default-lab"&&entry.binding.target_id==="test-qa")){
@@ -256,9 +284,10 @@ async function render(){
   }
   if(!defaultConfigured){const msg=document.createElement("p");msg.className="pj-muted";msg.setAttribute("role","status");msg.textContent="Default Deployer no configurat: els laboratoris només apareixeran a la taula de projectes actius després de registrar un binding en un sandbox aprovat. No es creen projectes de prova automàticament.";labPanel.appendChild(msg);}
 
-  // Legacy simulation panel retained internally for compatibility; no longer shown.
+  // Commit only changed rows and chrome after all asynchronous reads finish.
+  if(mount.isConnected)reconcileProjectView(mount,draft);
 
- }catch(e){mount.textContent="Default QA no disponible: "+e.message;}
+ }catch(e){notice(mount,"Actualització no disponible: "+e.message,true);}
  finally{rendering=false;}
 }
 window.renderDevProjectsPage=function(){
@@ -266,6 +295,7 @@ window.renderDevProjectsPage=function(){
  document.getElementById("subtitle").textContent="Projectes · Git → QA → Validació → Producció";
  document.getElementById("summary").textContent="Gestió del cicle de desplegament";
  const content=document.getElementById("content");
+ if(content.querySelector("#pcc-default-qa")){render();return;}
  content.replaceChildren();
  const panel=document.createElement("section");panel.id="pcc-default-qa";panel.className="pj-card";panel.style.cssText="padding:18px;border:1px solid var(--border,#334155);border-radius:12px";content.appendChild(panel);render();
 };

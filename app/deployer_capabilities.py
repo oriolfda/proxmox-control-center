@@ -151,23 +151,12 @@ def lab_candidate():
 
 @router.post("/lab-simulation")
 def lab_simulation():
-    """Exercise the logical lifecycle with synthetic data only, in memory."""
-    from default_deployer.lab_transaction import digest
-    original = b'{"schema_version":1,"targets":[],"projects":[]}'
-    candidate = prepare_candidate(json.loads(original))["candidate"]
-    payload = json.dumps(candidate, sort_keys=True).encode()
-    _, projects = parse_config(json.loads(payload))
-    if (LAB_ID, TARGET_ID) not in projects:
-        raise ConfigError("Synthetic binding missing")
-    backup = bytes(original)
-    restored = bytes(backup)
-    parse_config(json.loads(restored))
-    return JSONResponse(headers={"Cache-Control": "no-store"}, content={
-        "status": "succeeded", "mode": "synthetic_memory",
-        "steps": ["candidate_validated", "authorization_simulated",
-                  "backup_simulated", "registration_simulated", "recovery_simulated"],
-        "restored_exactly": digest(restored) == digest(original),
-        "registered": False, "deployable": False,
-        "registration_enabled": False, "physical_isolation_checked": False,
-        "filesystem_transaction_checked": False,
-    })
+    """Run synthetic transaction only; no caller-supplied paths or data."""
+    from default_deployer.lab_transaction import simulate_transaction
+    try:
+        result = simulate_transaction()
+    except (ConfigError, OSError, ValueError, RuntimeError):
+        return JSONResponse(status_code=503, headers={"Cache-Control": "no-store"},
+                            content={"status": "failed", "registered": False,
+                                     "deployable": False, "registration_enabled": False})
+    return JSONResponse(headers={"Cache-Control": "no-store"}, content=result)

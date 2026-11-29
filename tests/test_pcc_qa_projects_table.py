@@ -29,6 +29,12 @@ class ProjectsTableTests(unittest.TestCase):
         self.assertIn("No registrat · Sense accions de desplegament", JS)
         self.assertNotIn('projects.push({project:{id:"test-qa-suite-default-lab"', JS)
 
+    def test_candidate_physical_status_is_separate_and_disabled(self):
+        self.assertIn("physicalStatus=preview.physical_isolation", JS)
+        self.assertIn("physicalLabels[physicalStatus]||physicalLabels.not_checked", JS)
+        self.assertIn("Aïllament físic no verificat", JS)
+        self.assertIn("Registre desactivat", JS)
+
     def test_no_production_promotion(self):
         self.assertNotIn('"/promote"',JS)
         self.assertNotIn("localStorage",JS)

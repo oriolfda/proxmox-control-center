@@ -80,3 +80,11 @@ def verify_physical_isolation(active):
         return {"verified": True, "registered": False, "deployable": False}
     except (OSError, RuntimeError) as exc:
         raise ConfigError("Physical isolation cannot be verified") from exc
+
+
+def prepare_registration_preview(active):
+    """Prepare an inert preview only after both checks; never write configuration."""
+    candidate = prepare_candidate(active)
+    verify_physical_isolation(active)
+    return {**candidate, "physical_isolation": "verified",
+            "registration_enabled": False, "requires_explicit_authorization": True}

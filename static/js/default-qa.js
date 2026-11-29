@@ -165,7 +165,7 @@ async function render(){
    const gitVersion=versions.find(v=>v.project_id===p.id&&v.target_id===b?.target_id);
    cell(row,p.id);cell(row,engine+(b&&engine==="Default"?" · "+b.target_id:""));
    cell(row,(b?(gitVersion?.branch||(b.target_id.startsWith("prod-")?"main":"qa"))+" · ":"qa · ")+(p.qa_commit?.slice(0,12)||gitVersion?.commit?.slice(0,12)||"—"));
-   cell(row,p.deployed_commit?.slice(0,12)||s?.commit?.slice(0,12)||"—");
+   cell(row,p.deployed_commit?.slice(0,12)||b?.adoption?.commit?.slice(0,12)||s?.commit?.slice(0,12)||"—");
    const validated=!!p.deployed_commit&&p.validated_commit===p.deployed_commit;
    const newerQA=/^[0-9a-f]{40}$/.test(p.qa_commit||"")&&p.qa_commit!==p.deployed_commit;
    cell(row,engine==="O01"?(newerQA?"Nova QA pendent":validated?"Validat":p.deployed_commit?"Pendent de validar":"Sense desplegament verificat"):entry?.error?"Estat no disponible":s?.requires_manual_recovery?"Recuperació pendent":b?.target_id.startsWith("prod-")&&s?.commit?"Desplegat a producció":s?.validated?"Validat":s?.ready_for_manual_validation?"Pendent de validar":s?.state||"Sense desplegament");
@@ -195,6 +195,8 @@ async function render(){
      };
      actions.appendChild(btn);
     }
+   }else if(b?.adoption){
+    actions.textContent="Adoptat · desplegament pendent d’habilitar";
    }else if(b?.target_id.startsWith("prod-")){
     const qa=statuses.find(x=>x.binding.project_id===b.project_id&&x.binding.target_id.startsWith("test-"));
     if(qa?.status?.validated&&!qa.status.requires_manual_recovery&&s?.commit!==qa.status.commit){
@@ -235,6 +237,9 @@ async function render(){
      catch(error){finishDefaultOperation(mount,operationKey,false,"Desplegament no confirmat: "+error.message);deploy.disabled=false;}
     };
     actions.appendChild(deploy);
+   }
+   if(engine==="Default"&&b){
+    const edit=document.createElement("button");edit.textContent=b.adoption?"Editar adopció":"Adoptar instal·lació";edit.onclick=async()=>{try{const a=b.adoption||{};const v=await dialog("Adoptar instal·lació existent",b.target_id+" · Només lectura del servidor; no desplega.",{confirmLabel:"Verificar i desar",fields:[{name:"path",label:"Directori",value:a.path||""},{name:"compose",label:"Fitxer Compose",value:a.compose||"compose.yml"},{name:"name",label:"Projecte Docker",value:a.name||""},{name:"lock",label:"Bloqueig compartit",value:a.lock||""},{name:"persistence",label:"Directoris persistents (separats per comes)",value:(a.persistence||[]).join(",")}]});if(!v)return;await get("/api/deployer/adoption",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...v,project_id:b.project_id,target_id:b.target_id})});lastOperationMessage="Adopció registrada · "+b.target_id;lastOperationError=false;await render();}catch(e){notice(mount,e.message,true);}};actions.appendChild(edit);
    }
    if(!actions.children.length)actions.textContent="Sense accions disponibles";
    if(engine==="Default"&&b){

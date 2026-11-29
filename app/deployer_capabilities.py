@@ -55,7 +55,19 @@ def inventory():
         bindings = []
         for project in projects.values():
             status = assess_recovery(state_root, project.id, project.target_id)
+            adoption_file = Path(config).parent / "adoptions" / (project.id+"--"+project.target_id+".json")
+            adoption = json.loads(adoption_file.read_text()) if adoption_file.is_file() else None
+            if adoption:
+                try:
+                    import shlex
+                    from app.remote import run
+                    from app.deployer_environments import host_for
+                    commit = run(host_for(project.target_id), "git -C "+shlex.quote(adoption["path"])+" rev-parse HEAD", timeout=5)
+                    adoption["commit"] = commit if re.fullmatch(r"[0-9a-f]{40}",commit) else None
+                except (OSError,RuntimeError,ValueError):
+                    adoption["commit"] = None
             bindings.append({
+                "adoption": adoption,
                 "project_id": project.id,
                 "target_id": project.target_id,
                 "requires_manual_recovery": status["requires_manual_recovery"],
@@ -324,3 +336,39 @@ def discover_environment_key(payload: dict):
         return discover_host_key(payload["address"])
     except (ValueError,KeyError,OSError,subprocess.SubprocessError):
         return JSONResponse(status_code=400,content={"status":"SSH host key unavailable"})
+
+@router.post("/adoption")
+def save_adoption(payload: dict):
+    """Record an existing installation without changing the remote host."""
+    import shlex
+    from app.remote import run
+    from app.deployer_environments import host_for
+    from app.credential_store import _atomic_json
+    try:
+        pid, target = payload["project_id"], payload["target_id"]
+        _, projects = load_config(os.environ[_CONFIG_ENV])
+        project = projects[pid, target]
+        path, compose, name, lock = (payload[k] for k in ("path", "compose", "name", "lock"))
+        if not re.fullmatch(r"/[a-zA-Z0-9_./-]+", path) or ".." in Path(path).parts:
+            raise ValueError("Invalid path")
+        if not re.fullmatch(r"[a-zA-Z0-9_-]+\.ya?ml", compose) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", name):
+            raise ValueError("Invalid Compose configuration")
+        if not re.fullmatch(r"/run/lock/[a-zA-Z0-9_.-]+", lock):
+            raise ValueError("Invalid lock path")
+        persistence = payload["persistence"].split(",")
+        persistence = [x.strip() for x in persistence if x.strip()]
+        if any(not re.fullmatch(r"[a-zA-Z0-9_-]+", x) for x in persistence):
+            raise ValueError("Invalid persistence")
+        q = shlex.quote
+        command = "cd " + q(path) + " && test -f " + q(compose) + " && test -f .env && git rev-parse HEAD && git branch --show-current"
+        result = run(host_for(target), command, timeout=15).splitlines()
+        if len(result)!=2 or not re.fullmatch(r"[0-9a-f]{40}",result[0]) or result[1]!=project.branch:
+            raise ValueError("Existing checkout does not match branch")
+        record = {"path":path,"compose":compose,"name":name,"lock":lock,"persistence":persistence,"commit":result[0],"branch":result[1]}
+        directory=Path(os.environ[_CONFIG_ENV]).parent / "adoptions"
+        directory.mkdir(mode=0o700,exist_ok=True)
+        _atomic_json(str(directory / (pid+"--"+target+".json")),record)
+        return {"ok":True,"adoption":record}
+    except (KeyError,ValueError,OSError,RuntimeError,TypeError):
+        return JSONResponse(status_code=400,content={"status":"Adoption verification failed"})
+

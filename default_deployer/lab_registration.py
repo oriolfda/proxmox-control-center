@@ -101,7 +101,7 @@ def verify_physical_isolation(active, *, sandbox_root=None):
     prepare_candidate(active, sandbox_root=sandbox_root)
     targets, projects = parse_config(active)
     try:
-        root = _physical_directory(root)
+        root = _physical_directory(ROOT if sandbox_root is None else Path(sandbox_root))
         lab_paths = [root, _physical_directory(root / "deployments"),
                      _physical_directory(root / "runtime")]
         _check_sandbox_security(root, lab_paths)

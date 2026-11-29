@@ -3,6 +3,7 @@
 The API never accepts arbitrary filesystem paths and never executes Docker.
 """
 import os
+import json
 import subprocess
 import re
 from pathlib import Path
@@ -10,7 +11,8 @@ from pathlib import Path
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
-from default_deployer.core import ConfigError, load_config
+from default_deployer.core import ConfigError, load_config, parse_config
+from default_deployer.lab_registration import prepare_candidate, LAB_ID, TARGET_ID
 from default_deployer.recovery import RecoveryError, assess_recovery
 
 router = APIRouter(prefix="/api/deployer", tags=["deployer"])
@@ -108,3 +110,31 @@ def git_qa_versions():
                 row["status"] = "unavailable"
         versions.append(row)
     return JSONResponse(headers=headers, content={"ok": True, "configured": True, "versions": versions})
+
+
+@router.get("/lab-candidate")
+def lab_candidate():
+    """Redacted offline compatibility check; never persists a candidate."""
+    config = os.environ.get(_CONFIG_ENV)
+    result = {"project_id": LAB_ID, "target_id": TARGET_ID,
+              "registered": None, "deployable": False, "read_only": True}
+    status = "not_configured"
+    if config:
+        try:
+            if not Path(config).is_absolute():
+                raise ConfigError("Configuration path must be absolute")
+            raw = json.loads(Path(config).read_text(encoding="utf-8"))
+            _, projects = parse_config(raw)
+            result["registered"] = (LAB_ID, TARGET_ID) in projects
+            if result["registered"]:
+                status = "registered"
+            else:
+                try:
+                    prepare_candidate(raw)
+                    status = "compatible"
+                except ConfigError:
+                    status = "conflict"
+        except (OSError, ValueError, TypeError, KeyError):
+            status = "unavailable"
+    return JSONResponse(headers={"Cache-Control": "no-store"},
+                        content={**result, "status": status})

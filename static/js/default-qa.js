@@ -124,8 +124,10 @@ async function render(){
     simulation.disabled=true;output.textContent="Simulació en curs…";
     try{
      const result=await get("/api/deployer/lab-simulation",{method:"POST"});
-     if(result.status!=="succeeded"||result.mode!=="synthetic_memory"||result.restored_exactly!==true||result.registered!==false||result.deployable!==false)throw Error("Resultat no confirmat");
-     output.textContent="Simulació lògica OK: candidat, autorització simulada, backup, registre i recuperació en memòria. Sense verificació física ni escriptura real.";
+     if(result.status!=="succeeded"||result.mode!=="synthetic_transaction"||result.filesystem_transaction_checked!==true||result.temporary_isolation_checked!==true||result.restored_exactly!==true||result.registered!==false||result.deployable!==false)throw Error("Resultat no confirmat");
+     const phases={candidate_validated:"Candidat validat",temporary_isolation_verified:"Aïllament temporal verificat",backup_verified:"Backup verificat",atomic_registration_verified:"Escriptura atòmica verificada",recovery_verified:"Recuperació exacta",cleanup_completed:"Directori temporal eliminat"};
+     if(!Array.isArray(result.steps)||result.steps.join(",")!==Object.keys(phases).join(","))throw Error("Fases incompletes");
+     output.textContent="Simulació transaccional OK (només dades temporals): "+result.steps.map(step=>phases[step]).join(" · ");
     }catch(_){output.textContent="Simulació no confirmada";}
     finally{simulation.disabled=false;}
    };

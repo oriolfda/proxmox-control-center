@@ -73,6 +73,24 @@ class PCCDeployerCapabilitiesTests(unittest.TestCase):
         self.assertNotIn("repository", str(result))
         self.assertEqual(self.config.read_bytes(), before)
 
+    def test_lab_physical_verification_never_enables_registration(self):
+        before = self.config.read_bytes()
+        for verified in (True, False):
+            with self.subTest(verified=verified), patch(
+                "app.deployer_capabilities.verify_physical_isolation"
+            ) as verify:
+                if not verified:
+                    from default_deployer.core import ConfigError
+                    verify.side_effect = ConfigError("unsafe")
+                result = json.loads(lab_candidate().body)
+                self.assertEqual(result["status"], "compatible")
+                self.assertEqual(result["physical_isolation"],
+                                 "verified" if verified else "not_verified")
+                self.assertFalse(result["registration_enabled"])
+                self.assertFalse(result["deployable"])
+                verify.assert_called_once()
+        self.assertEqual(self.config.read_bytes(), before)
+
     def test_lab_candidate_conflict(self):
         raw = json.loads(self.config.read_text())
         raw["targets"][0]["deployment_root"] = "/srv"

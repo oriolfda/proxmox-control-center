@@ -47,7 +47,7 @@ def _atomic_write(path, data, *, exclusive=False):
         Path(name).unlink(missing_ok=True)
 
 
-def _transaction(directory, expected_digest, *, restore_digest=None):
+def _transaction(directory, expected_digest, *, restore_digest=None, sandbox_root=None):
     """Exercise transaction only in a caller-owned private temporary workspace."""
     root = Path(directory)
     info = root.lstat()
@@ -84,7 +84,8 @@ def _transaction(directory, expected_digest, *, restore_digest=None):
             check_workspace()
             _atomic_write(config, previous)
             return {"fixture_restored": True, "registered": False, "deployable": False}
-        preview = prepare_registration_preview(json.loads(original))
+        preview = (prepare_registration_preview(json.loads(original)) if sandbox_root is None
+                   else prepare_registration_preview(json.loads(original), sandbox_root=sandbox_root))
         candidate = preview["candidate"]
         parse_config(candidate)
         payload = (json.dumps(candidate, indent=2) + "\n").encode()
@@ -100,9 +101,36 @@ def _transaction(directory, expected_digest, *, restore_digest=None):
         os.close(fd)
 
 
-def exercise_registration(directory, expected_digest):
-    return _transaction(directory, expected_digest)
+def exercise_registration(directory, expected_digest, *, sandbox_root=None):
+    return _transaction(directory, expected_digest, sandbox_root=sandbox_root)
 
 
 def exercise_recovery(directory, expected_digest, backup_digest):
     return _transaction(directory, expected_digest, restore_digest=backup_digest)
+
+
+def simulate_transaction():
+    """Use only internally allocated synthetic fixtures; no active configuration."""
+    with tempfile.TemporaryDirectory(prefix="pcc-lab-") as directory:
+        root = Path(directory).resolve()
+        sandbox = root / "sandbox"
+        for name in ("deployments", "runtime"):
+            (sandbox / name).mkdir(parents=True, mode=0o700)
+        config = root / "fixture.json"
+        original = b'{"schema_version":1,"targets":[],"projects":[]}'
+        _atomic_write(config, original, exclusive=True)
+        result = exercise_registration(root, digest(original), sandbox_root=sandbox)
+        if _read(root / "fixture.backup.json") != original:
+            raise ConfigError("Fixture backup mismatch")
+        if digest(_read(config)) != result["candidate_digest"]:
+            raise ConfigError("Fixture candidate mismatch")
+        exercise_recovery(root, result["candidate_digest"], result["backup_digest"])
+        if _read(config) != original:
+            raise ConfigError("Fixture recovery mismatch")
+    return {"status": "succeeded", "mode": "synthetic_transaction",
+            "steps": ["candidate_validated", "temporary_isolation_verified",
+                      "backup_verified", "atomic_registration_verified",
+                      "recovery_verified", "cleanup_completed"],
+            "restored_exactly": True, "registered": False, "deployable": False,
+            "registration_enabled": False, "physical_isolation_checked": False,
+            "temporary_isolation_checked": True, "filesystem_transaction_checked": True}

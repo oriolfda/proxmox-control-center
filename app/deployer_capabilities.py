@@ -263,3 +263,19 @@ def save_git_service(payload: dict):
 def list_environments():
     from app.deployer_environments import environments
     return {"environments":[{"id":k,"address":v["ip"],"user":v["endpoints"]["ssh"]["user"]} for k,v in environments().items()]}
+
+@router.post("/git-identities")
+def save_git_identity(payload: dict):
+    from app.deployer_git_services import save_identity
+    try:
+        return save_identity(payload)
+    except (ValueError,KeyError,RuntimeError,OSError):
+        return JSONResponse(status_code=400,content={"status":"Git identity configuration failed"})
+
+@router.post("/git-bindings")
+def save_git_binding(payload: dict):
+    from app.deployer_git_services import bind_identity
+    try:
+        return bind_identity(payload)
+    except (ValueError,KeyError,RuntimeError,OSError):
+        return JSONResponse(status_code=400,content={"status":"Git environment binding failed"})

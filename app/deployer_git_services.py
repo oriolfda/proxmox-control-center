@@ -31,6 +31,11 @@ def save(payload):
         raise ValueError("Existing service origin cannot be changed")
     if any(k!=name and v["url"]==url for k,v in rows.items()):
         raise ValueError("Duplicate Git origin")
+    if set(payload)=={"id","url"}:
+        if not old:
+            rows[name]={"id":name,"url":url,"identities":{},"bindings":{}}
+            _atomic_json(str(path()),rows)
+        return {"ok":True}
     identity=payload.get("identity") or name
     if not re.fullmatch(r"[a-z0-9][a-z0-9_.-]{0,62}",identity):
         raise ValueError("Invalid identity")
@@ -83,3 +88,26 @@ def credentials_for(url,target_id=None):
                 return load_credential_secret(next(iter(identities.values())))
             raise ValueError("No Git identity assigned to environment")
     return None
+
+def save_identity(payload):
+    service=services()[payload["id"]]
+    if not payload.get("identity") or payload.get("environment"):
+        raise ValueError("Identity must be configured independently")
+    return save({**payload,"url":service["url"]})
+
+def bind_identity(payload):
+    if set(payload)!={"id","identity","environment"}:
+        raise ValueError("Invalid binding")
+    rows=services()
+    service=rows[payload["id"]]
+    identities=dict(service.get("identities",{}))
+    if service.get("credential_ref"):
+        identities.setdefault(service["id"],service["credential_ref"])
+    load_credential_secret(identities[payload["identity"]])
+    from app.deployer_environments import environments
+    if payload["environment"] not in environments():
+        raise ValueError("Unknown environment")
+    service.setdefault("bindings",{})[payload["environment"]]=payload["identity"]
+    service["identities"]=identities
+    _atomic_json(str(path()),rows)
+    return {"ok":True}

@@ -109,3 +109,17 @@ class LabTransactionTests(unittest.TestCase):
             with self.assertRaises(ConfigError):
                 exercise_registration(self.root, digest(self.original))
         self.assertEqual(self.config.read_bytes(), self.original)
+
+
+class LabSimulationIntegrationTests(unittest.TestCase):
+    def test_actual_simulation_endpoint_without_mocking(self):
+        from app.deployer_capabilities import lab_simulation
+        response = lab_simulation()
+        self.assertEqual(response.status_code, 200)
+        result = json.loads(response.body)
+        self.assertEqual(result["status"], "succeeded")
+        self.assertEqual(result["mode"], "synthetic_transaction")
+        self.assertTrue(result["restored_exactly"])
+        self.assertTrue(result["filesystem_transaction_checked"])
+        self.assertFalse(result["registered"])
+        self.assertEqual(len(result["steps"]), 6)

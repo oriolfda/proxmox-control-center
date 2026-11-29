@@ -172,8 +172,8 @@ async function render(){
      const promote=document.createElement("button");promote.textContent="Promocionar i desplegar";promote.onclick=async()=>{
       try{
        const services=(await get("/api/deployer/git-services")).services;
-       const ids=[...new Set(services.flatMap(x=>Object.keys(x.identities||{}).filter(i=>!Object.values(x.bindings||{}).includes(i))))];
-       if(!ids.length)throw Error("Configura una identitat Git de promoció independent a Settings");
+       const ids=[...new Set(services.flatMap(x=>Object.keys(x.identities||{})))];
+       if(!ids.length)throw Error("Configura una identitat Git amb permisos de promoció a Settings");
        const v=await dialog("Promocionar a producció",b.project_id+" · "+qa.status.commit+" → "+b.target_id,{confirmLabel:"Promocionar i desplegar",fields:[{name:"identity",label:"Identitat de promoció",options:ids.map(id=>({id,name:id}))}]});
        if(!v)return;
        promote.disabled=true;const key=b.project_id+" / "+b.target_id;beginDefaultOperation(mount,key,"Promoció i desplegament");

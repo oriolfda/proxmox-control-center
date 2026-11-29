@@ -222,8 +222,6 @@ def promote_deploy(project_id: str, target_id: str, payload: dict, request: Requ
             raise ValueError("Distinct hosts required")
         service = next(s for s in services().values() if s["url"] == origin(prod.repository))
         identity = payload["identity"]
-        if identity in service.get("bindings", {}).values():
-            raise ValueError("Select a separate promotion identity")
         credentials = load_credential_secret(service["identities"][identity])
         with tempfile.TemporaryDirectory() as tmp, git_session(prod.repository, credentials) as env:
             def git(*args):

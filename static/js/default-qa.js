@@ -167,7 +167,21 @@ async function render(){
      actions.appendChild(btn);
     }
    }else if(b?.target_id.startsWith("prod-")){
-    actions.textContent="Producció configurada · execució encara no habilitada";
+    const qa=statuses.find(x=>x.binding.project_id===b.project_id&&x.binding.target_id.startsWith("test-"));
+    if(qa?.status?.validated&&!qa.status.requires_manual_recovery&&s?.commit!==qa.status.commit){
+     const promote=document.createElement("button");promote.textContent="Promocionar i desplegar";promote.onclick=async()=>{
+      try{
+       const services=(await get("/api/deployer/git-services")).services;
+       const ids=[...new Set(services.flatMap(x=>Object.keys(x.identities||{}).filter(i=>!Object.values(x.bindings||{}).includes(i))))];
+       if(!ids.length)throw Error("Configura una identitat Git de promoció independent a Settings");
+       const v=await dialog("Promocionar a producció",b.project_id+" · "+qa.status.commit+" → "+b.target_id,{confirmLabel:"Promocionar i desplegar",fields:[{name:"identity",label:"Identitat de promoció",options:ids.map(id=>({id,name:id}))}]});
+       if(!v)return;
+       promote.disabled=true;const key=b.project_id+" / "+b.target_id;beginDefaultOperation(mount,key,"Promoció i desplegament");
+       try{await get(endpoint(b.project_id,b.target_id)+"/promote-deploy",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({commit:qa.status.commit,confirmed:true,identity:v.identity})});finishDefaultOperation(mount,key,true,"Producció desplegada · "+b.project_id);}
+       catch(e){finishDefaultOperation(mount,key,false,e.message);}
+      }catch(e){notice(mount,e.message,true);}
+     };actions.appendChild(promote);
+    }else actions.textContent=s?.state==="healthy"?"Producció desplegada":"Pendent de QA validada";
    }else if(b){
     const approve=document.createElement("button");approve.type="button";approve.textContent="Validar QA";approve.disabled=!s?.ready_for_manual_validation;
     approve.onclick=async()=>{

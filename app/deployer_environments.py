@@ -34,8 +34,8 @@ def save_environment(payload):
     return {"ok":True}
 
 def host_for(target_id):
-    if not target_id.startswith("test-"):
-        raise ValueError("QA only")
+    if not target_id.startswith(("test-", "prod-")):
+        raise ValueError("Unknown target type")
     return environments()[target_id[5:]]
 
 def prepare_environment(payload):

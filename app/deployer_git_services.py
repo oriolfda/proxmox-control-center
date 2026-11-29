@@ -78,7 +78,7 @@ def credentials_for(url,target_id=None):
     for service in services().values():
         if service["url"]==origin(url):
             identities=service.get("identities",{})
-            env=(target_id or "").removeprefix("test-")
+            env=(target_id or "").removeprefix("test-").removeprefix("prod-")
             identity=service.get("bindings",{}).get(env)
             if identity:
                 return load_credential_secret(identities[identity])

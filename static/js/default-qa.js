@@ -265,6 +265,8 @@ window.renderDeploymentInfrastructure=async function(){
  for(const s of services){const ids=Object.keys(s.identities||{});if(ids.length&&environments.length)action("Assignar identitat a entorn · "+s.id,async()=>{const v=await dialog("Assignar identitat Git","Selecciona una identitat existent.",{fields:[{name:"environment",label:"Entorn",options:environments.map(x=>({id:x.id,name:x.id}))},{name:"identity",label:"Identitat",options:ids.map(id=>({id,name:id}))}]});if(v)await post("git-bindings",{id:s.id,...v});});}
  action("Afegir entorn",async()=>{
  const v=await dialog("Afegir entorn","Indica la connexió existent. No es modificarà el servidor.",{fields:[{name:"id",label:"Identificador"},{name:"address",label:"IP"},{name:"user",label:"Usuari SSH existent"}]});if(!v)return;
+ v.id=v.id.trim().toLowerCase();v.address=v.address.trim();v.user=v.user.trim();
+ if(!/^[a-z][a-z0-9-]{1,24}$/.test(v.id))throw Error("Identificador invàlid");
  const send=(path,body)=>get("/api/deployer/"+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
  const key=await send("environments/discover-key",{address:v.address});
  if(!await dialog("Verificar identitat del servidor","Compara aquesta empremta amb la del servidor (ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub). "+key.fingerprint,{confirmLabel:"Empremta verificada"}))return;
@@ -286,11 +288,14 @@ window.renderDeploymentInfrastructure=async function(){
  const payload={...v,credential_ref:choice.mode};
  const result=await send("environments/reuse",payload);
  const report=["ssh","docker","compose"].map(k=>k+": "+(result.checks[k]===true?"OK":result.checks[k]===false?"No disponible":"No comprovat")).join(" · ");
- if(!result.ok){notice(mount,report+" · Cal una connexió SSH amb accés Docker existent. No s’ha modificat el servidor.",true);return;}
+ if(!result.ok){await dialog("Entorn no registrat",report+" · Cal una connexió SSH amb accés Docker existent. No s’ha modificat el servidor.",{confirmLabel:"Tancar"});notice(mount,report+" · Entorn no registrat",true);return;}
  if(!await dialog("Entorn compatible",report,{confirmLabel:"Desar"}))return;
  if(!(await send("environments/reuse",{...payload,save:true})).saved)throw Error("Entorn no desat");
  }
+ const registered=(await get("/api/deployer/environments")).environments.some(e=>e.id===v.id);
+ if(!registered)throw Error("Entorn no registrat: "+v.id);
  await window.renderDeploymentInfrastructure();
+ notice(mount,"Entorn registrat correctament: "+v.id);
  });
 
  }catch(e){notice(mount,e.message,true);}

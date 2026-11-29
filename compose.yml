@@ -30,15 +30,17 @@ services:
     network_mode: none
 
   default-orchestrator:
-    profiles: ["default-orchestrator"]
     build:
       context: .
       args:
         PCC_SOURCE_COMMIT: ${PCC_SOURCE_COMMIT:-unknown}
     command:
-      - python
-      - -m
-      - app.orchestration.runtime_config
+      - /bin/sh
+      - -c
+      - |
+        while [ ! -s /app/data/orchestration/default-config.json ] || [ ! -s /app/data/orchestration/default-token ] || [ ! -s /app/data/orchestration/tls/server.crt ] || [ ! -s /app/data/orchestration/tls/server.key ]; do sleep 10; done
+        exec python -m app.orchestration.runtime_config "$@"
+      - default-orchestrator
       - --config
       - /app/data/orchestration/default-config.json
       - --token-file

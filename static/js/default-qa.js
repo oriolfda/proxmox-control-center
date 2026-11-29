@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const endpoint=(p,t)=>"/api/orchestrators/default/qa/"+encodeURIComponent(p)+"/"+encodeURIComponent(t);
-async function get(url,opts){const r=await fetch(url,{cache:"no-store",...opts});let d;try{d=await r.json();}catch(_){throw Error("HTTP "+r.status+" · resposta no JSON");}if(!r.ok)throw Error("HTTP "+r.status+" "+(d.status||""));return d;}
+async function get(url,opts){const r=await fetch(url,{cache:"no-store",...opts});let d;try{d=await r.json();}catch(_){throw Error("HTTP "+r.status+" · resposta no JSON");}if(!r.ok)throw Error("HTTP "+r.status+" "+(d.status||d.detail||""));return d;}
 const cell=(row,value)=>{const td=document.createElement("td");td.textContent=value;row.appendChild(td);return td;};
 const button=(row,label,disabled,action)=>{const td=document.createElement("td");const b=document.createElement("button");b.type="button";b.textContent=label;b.disabled=disabled;b.onclick=action;td.appendChild(b);row.appendChild(td);return b;};
 let rendering=false;
@@ -65,7 +65,7 @@ function dialog(title,message,{confirmLabel="Continuar",fields=[]}={}){
   const inputs={};
   for(const field of fields){
    const label=document.createElement("label");label.textContent=field.label;label.style.cssText="display:block;margin:12px 0";
-   const input=document.createElement(field.options?"select":"input");if(field.options){for(const option of field.options){const o=document.createElement("option");o.value=option.id;o.textContent=option.name;input.appendChild(o);}}input.type=field.secret?"password":"text";if(!field.options)input.value=field.value||"";input.placeholder=field.label;input.style.cssText="display:block;width:100%;padding:9px;margin-top:5px;color:inherit;background:#17273c;border:1px solid #475569;border-radius:7px";
+   const input=document.createElement(field.options?"select":"input");if(field.options){for(const option of field.options){const o=document.createElement("option");o.value=option.id;o.textContent=option.name;input.appendChild(o);}}if(!field.options){input.type=field.secret?"password":"text";input.value=field.value||"";}input.placeholder=field.label;input.style.cssText="display:block;width:100%;padding:9px;margin-top:5px;color:inherit;background:#17273c;border:1px solid #475569;border-radius:7px";
    label.appendChild(input);d.appendChild(label);inputs[field.name]=input;
   }
   const controls=document.createElement("div");controls.style.cssText="display:flex;justify-content:flex-end;gap:10px;margin-top:20px";
@@ -78,6 +78,7 @@ function dialog(title,message,{confirmLabel="Continuar",fields=[]}={}){
  });
 }
 function notice(mount,message,error=false){
+ lastOperationMessage=message;lastOperationError=error;
  let banner=mount.querySelector(".pj-notice");if(!banner){banner=document.createElement("div");banner.className="pj-notice";mount.prepend(banner);}
  banner.className="pj-notice"+(error?" error":" success");banner.textContent=message;
 }
@@ -94,7 +95,7 @@ async function render(){
   const refresh=document.createElement("button");refresh.type="button";refresh.textContent="Actualitzar estats";refresh.onclick=render;toolbar.appendChild(styledButton(refresh));
   const envButton=document.createElement("button");envButton.textContent="Entorns Default";toolbar.appendChild(styledButton(envButton));envButton.onclick=async()=>{const values=await dialog("Configurar entorn QA","Entorn independent d’Apps. PCC genera la clau SSH automàticament.",{fields:[{name:"id",label:"Entorn (ex. lab)"},{name:"address",label:"IP"},{name:"user",label:"Usuari SSH"},{name:"known_hosts",label:"Entrada known_hosts"}]});if(!values)return;try{const prepared=await get("/api/deployer/environments/prepare",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(values)});const accepted=await dialog("Autoritzar clau SSH","Executa aquesta comanda com a root al host de destinació. Després prem Verificar.",{confirmLabel:"Verificar",fields:[{name:"command",label:"Comanda per copiar",value:prepared.command}]});if(!accepted)return;await get("/api/deployer/environments/confirm",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:values.id})});notice(mount,"Entorn registrat");}catch(e){notice(mount,e.message,true);}};
   const add=document.createElement("button");add.textContent="Afegir projecte Default";add.type="button";add.disabled=!defaultConfigured;toolbar.appendChild(styledButton(add));
-  add.onclick=async()=>{const hosts=(await get("/api/deployer/hosts")).hosts;if(!hosts.length){notice(mount,"Configura primer un entorn Default",true);return;}const values=await dialog("Afegir projecte Default","Selecciona el host QA. Utilitza un token Git de només lectura.",{confirmLabel:"Registrar",fields:[{name:"host_id",label:"Entorn QA",options:hosts},{name:"id",label:"Identificador del projecte"},{name:"repository",label:"URL HTTPS del repositori"},{name:"username",label:"Usuari Git"},{name:"token",label:"Token Git",secret:true}]});if(!values)return;try{await get("/api/deployer/register",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(values)});lastOperationMessage="Projecte registrat";lastOperationError=false;await render();}catch(error){notice(mount,error.message,true);}};
+  add.onclick=async()=>{try{const hosts=(await get("/api/deployer/hosts")).hosts;if(!hosts.length){notice(mount,"Configura primer un entorn Default",true);return;}const values=await dialog("Afegir projecte Default","Selecciona el host QA. Utilitza un token Git de només lectura.",{confirmLabel:"Registrar",fields:[{name:"host_id",label:"Entorn QA",options:hosts},{name:"id",label:"Identificador del projecte"},{name:"repository",label:"URL HTTPS del repositori"},{name:"username",label:"Usuari Git"},{name:"token",label:"Token Git",secret:true}]});if(!values)return;await get("/api/deployer/register",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(values)});lastOperationMessage="Projecte registrat";lastOperationError=false;await render();}catch(error){notice(mount,error.message,true);}};
 
   let versions=[];
   try{versions=(await get("/api/deployer/git-qa")).versions||[];}catch(_){/* Git may be temporarily unavailable */}

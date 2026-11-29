@@ -13,10 +13,10 @@ def environments():
 def save_environment(payload):
     if set(payload)!={"id","address","user","private_key","known_hosts"}:
         raise ValueError("Invalid environment fields")
-    name=payload["id"]
+    name=payload["id"].strip()
     if not re.fullmatch(r"[a-z][a-z0-9-]{1,24}",name):
         raise ValueError("Invalid environment ID")
-    ipaddress.ip_address(payload["address"])
+    ipaddress.ip_address(payload["address"].strip())
     if not re.fullmatch(r"[a-z_][a-z0-9_-]*",payload["user"]):
         raise ValueError("Invalid SSH user")
     if not payload["private_key"] or not payload["known_hosts"]:

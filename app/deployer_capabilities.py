@@ -230,8 +230,12 @@ def prepare_environment_endpoint(payload: dict):
     from app.deployer_environments import prepare_environment
     try:
         return prepare_environment(payload)
-    except (ValueError,RuntimeError,OSError,KeyError,subprocess.SubprocessError):
-        return JSONResponse(status_code=400,content={"status":"SSH preparation failed"})
+    except ValueError as exc:
+        return JSONResponse(status_code=400,content={"status":str(exc)})
+    except (RuntimeError,OSError,KeyError,subprocess.SubprocessError) as exc:
+        import logging
+        logging.getLogger(__name__).exception("SSH preparation failed")
+        return JSONResponse(status_code=400,content={"status":"SSH preparation failed: "+type(exc).__name__})
 
 @router.post("/environments/confirm")
 def confirm_environment_endpoint(payload: dict):

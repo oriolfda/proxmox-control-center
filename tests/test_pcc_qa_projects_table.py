@@ -23,6 +23,12 @@ class ProjectsTableTests(unittest.TestCase):
         self.assertIn('engine==="O01"',JS)
         self.assertIn('if(!projects.length)',JS)
 
+    def test_lab_candidate_is_not_an_active_binding(self):
+        self.assertIn('if(!statuses.some(entry=>entry.binding.project_id==="test-qa-suite-default-lab"&&entry.binding.target_id==="test-qa"))', JS)
+        self.assertIn("Laboratori candidat: qa-suite-default-lab", JS)
+        self.assertIn("No registrat · Sense accions de desplegament", JS)
+        self.assertNotIn('projects.push({project:{id:"test-qa-suite-default-lab"', JS)
+
     def test_no_production_promotion(self):
         self.assertNotIn('"/promote"',JS)
         self.assertNotIn("localStorage",JS)

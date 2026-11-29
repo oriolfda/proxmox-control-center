@@ -17,29 +17,30 @@ def _overlap(a, b):
     return a == b or a in b.parents or b in a.parents
 
 
-def prepare_candidate(active):
+def prepare_candidate(active, *, sandbox_root=None):
     """Return an inert candidate, refusing collisions with existing bindings."""
+    root = ROOT if sandbox_root is None else Path(sandbox_root)
     targets, projects = parse_config(active)
     if TARGET_ID in targets or any(p.id == LAB_ID for p in projects.values()):
         raise ConfigError("Lab identity already exists")
     for target in targets.values():
         for path in (target.deployment_root, target.runtime_root):
-            if _overlap(ROOT, path):
+            if _overlap(root, path):
                 raise ConfigError("Lab root overlaps an existing target")
     for project in projects.values():
         for path in (project.deployment_path, project.runtime_path):
-            if _overlap(ROOT, path):
+            if _overlap(root, path):
                 raise ConfigError("Lab root overlaps an existing project")
     candidate = deepcopy(active)
     candidate["targets"].append({
         "id": TARGET_ID, "environment": "test",
-        "deployment_root": str(ROOT / "deployments"),
-        "runtime_root": str(ROOT / "runtime"),
+        "deployment_root": str(root / "deployments"),
+        "runtime_root": str(root / "runtime"),
     })
     candidate["projects"].append({
         "id": LAB_ID, "target_id": TARGET_ID, "repository": REPOSITORY,
-        "branch": "qa", "deployment_path": str(ROOT / "deployments" / LAB_ID),
-        "runtime_path": str(ROOT / "runtime" / LAB_ID),
+        "branch": "qa", "deployment_path": str(root / "deployments" / LAB_ID),
+        "runtime_path": str(root / "runtime" / LAB_ID),
         "compose_file": "compose.yaml", "env_file": ".env", "persistence": [],
     })
     parse_config(candidate)
@@ -95,16 +96,16 @@ def _check_sandbox_security(root, lab_paths):
                 raise ConfigError("Writable sandbox ancestor")
 
 
-def verify_physical_isolation(active):
+def verify_physical_isolation(active, *, sandbox_root=None):
     """Read-only snapshot check; not authorization to register or deploy."""
-    prepare_candidate(active)
+    prepare_candidate(active, sandbox_root=sandbox_root)
     targets, projects = parse_config(active)
     try:
-        root = _physical_directory(ROOT)
-        lab_paths = [root, _physical_directory(ROOT / "deployments"),
-                     _physical_directory(ROOT / "runtime")]
+        root = _physical_directory(root)
+        lab_paths = [root, _physical_directory(root / "deployments"),
+                     _physical_directory(root / "runtime")]
         _check_sandbox_security(root, lab_paths)
-        for path in (ROOT / "deployments" / LAB_ID, ROOT / "runtime" / LAB_ID):
+        for path in (root / "deployments" / LAB_ID, root / "runtime" / LAB_ID):
             try:
                 path.lstat()
             except FileNotFoundError:
@@ -123,9 +124,9 @@ def verify_physical_isolation(active):
         raise ConfigError("Physical isolation cannot be verified") from exc
 
 
-def prepare_registration_preview(active):
+def prepare_registration_preview(active, *, sandbox_root=None):
     """Prepare an inert preview only after both checks; never write configuration."""
-    candidate = prepare_candidate(active)
-    verify_physical_isolation(active)
+    candidate = prepare_candidate(active, sandbox_root=sandbox_root)
+    verify_physical_isolation(active, sandbox_root=sandbox_root)
     return {**candidate, "physical_isolation": "verified",
             "registration_enabled": False, "requires_explicit_authorization": True}

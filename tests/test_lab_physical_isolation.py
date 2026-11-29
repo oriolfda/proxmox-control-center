@@ -1,10 +1,11 @@
+from copy import deepcopy
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from default_deployer.core import ConfigError
-from default_deployer.lab_registration import LAB_ID, verify_physical_isolation
+from default_deployer.lab_registration import LAB_ID, verify_physical_isolation, prepare_registration_preview
 
 
 class PhysicalIsolationTests(unittest.TestCase):
@@ -60,3 +61,24 @@ class PhysicalIsolationTests(unittest.TestCase):
         (self.root / "runtime" / LAB_ID).symlink_to(self.other / "missing")
         with self.assertRaises(ConfigError):
             verify_physical_isolation(self.active)
+
+    def test_preview_requires_both_checks_and_never_registers(self):
+        before = deepcopy(self.active)
+        paths = sorted(self.root.rglob("*"))
+        preview = prepare_registration_preview(self.active)
+        self.assertEqual(preview["physical_isolation"], "verified")
+        self.assertTrue(preview["requires_explicit_authorization"])
+        for flag in ("registered", "deployable", "registration_enabled"):
+            self.assertFalse(preview[flag])
+        self.assertEqual(self.active, before)
+        self.assertEqual(sorted(self.root.rglob("*")), paths)
+
+    def test_preview_rejects_missing_sandbox(self):
+        (self.root / "runtime").rmdir()
+        with self.assertRaises(ConfigError):
+            prepare_registration_preview(self.active)
+
+    def test_preview_rejects_conflicting_configuration(self):
+        self.active["targets"][0]["deployment_root"] = str(self.root)
+        with self.assertRaises(ConfigError):
+            prepare_registration_preview(self.active)

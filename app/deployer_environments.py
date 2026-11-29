@@ -111,3 +111,26 @@ def reuse_environment(payload, *, save=False):
         rows[name]=host
         _atomic_json(str(path()),rows)
     return {"ok":ready,"checks":checks,"saved":save and ready}
+
+def discover_host_key(address):
+    import subprocess
+    address=str(ipaddress.ip_address(address))
+    result=subprocess.run(["ssh-keyscan","-T","4","-t","ed25519",address],capture_output=True,text=True,timeout=8)
+    records=[line for line in result.stdout.splitlines() if line.startswith(address+" ssh-ed25519 ")]
+    if not records:
+        raise ValueError("No SSH host key found")
+    record=records[0]
+    fingerprint=subprocess.run(["ssh-keygen","-lf","-"],input=record+"\n",capture_output=True,text=True,check=True,timeout=5).stdout.strip()
+    return {"known_hosts":record,"fingerprint":fingerprint}
+
+def import_ssh_identity(name, private_key):
+    if not re.fullmatch(r"[a-z][a-z0-9-]{1,24}",name):
+        raise ValueError("Invalid identity")
+    from app.credential_store import credential_exists
+    ref="credential:deployer-ssh/"+name
+    if credential_exists(ref):
+        raise ValueError("Identity already exists")
+    if not private_key.startswith("-----BEGIN ") or "PRIVATE KEY-----" not in private_key:
+        raise ValueError("Invalid private key")
+    set_credential(ref,{"private_key":private_key},kind="ssh-private-key",label=name)
+    return ref

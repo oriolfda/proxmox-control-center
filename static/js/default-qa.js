@@ -263,21 +263,36 @@ window.renderDeploymentInfrastructure=async function(){
 
  section("Entorns de desplegament",environments.map(x=>x.id+" · "+x.address+" · "+x.user));
  for(const s of services){const ids=Object.keys(s.identities||{});if(ids.length&&environments.length)action("Assignar identitat a entorn · "+s.id,async()=>{const v=await dialog("Assignar identitat Git","Selecciona una identitat existent.",{fields:[{name:"environment",label:"Entorn",options:environments.map(x=>({id:x.id,name:x.id}))},{name:"identity",label:"Identitat",options:ids.map(id=>({id,name:id}))}]});if(v)await post("git-bindings",{id:s.id,...v});});}
- action("Reutilitzar connexió SSH",async()=>{
- const credentials=(await get("/api/deployer/environment-credentials")).credentials;
- if(!credentials.length){notice(mount,"No hi ha credencials SSH reutilitzables al magatzem PCC. No s’ha modificat cap host.",true);return;}
- const v=await dialog("Afegir entorn existent","Comprovacions de només lectura. No es creen usuaris ni s’instal·len components.",{confirmLabel:"Comprovar",fields:[{name:"id",label:"Identificador de l’entorn"},{name:"address",label:"IP"},{name:"user",label:"Usuari SSH existent"},{name:"known_hosts",label:"Entrada known_hosts verificada"},{name:"credential_ref",label:"Credencial SSH existent",options:credentials}]});
- if(!v)return;
- const probe=async save=>get("/api/deployer/environments/reuse",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...v,save})});
- const result=await probe(false);
+ action("Afegir entorn",async()=>{
+ const v=await dialog("Afegir entorn","Indica la connexió existent. No es modificarà el servidor.",{fields:[{name:"id",label:"Identificador"},{name:"address",label:"IP"},{name:"user",label:"Usuari SSH existent"}]});if(!v)return;
+ const send=(path,body)=>get("/api/deployer/"+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+ const key=await send("environments/discover-key",{address:v.address});
+ if(!await dialog("Verificar identitat del servidor","Compara aquesta empremta amb la del servidor (ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub). "+key.fingerprint,{confirmLabel:"Empremta verificada"}))return;
+ v.known_hosts=key.known_hosts;
+ let credentials=(await get("/api/deployer/environment-credentials")).credentials;
+ const choice=await dialog("Connexió SSH","Reutilitza una clau o importa-la localment. Genera una clau només si cal.",{fields:[{name:"mode",label:"Connexió",options:[...credentials,{id:"import",name:"Importar clau existent"},{id:"new",name:"Generar clau nova"}]}]});if(!choice)return;
+ if(choice.mode==="import"){
+ const name=await dialog("Importar identitat","Importació local: la clau privada no passa pel navegador.",{fields:[{name:"id",label:"Nom de la identitat"}]});if(!name)return;
+ if(!/^[a-z][a-z0-9-]{1,24}$/.test(name.id))throw Error("Identificador invàlid");
+ const command="docker compose exec -T control-center python -c 'import sys; from app.deployer_environments import import_ssh_identity; print(import_ssh_identity(sys.argv[1],sys.stdin.read()))' "+name.id+" < /PATH/TO/EXISTING_KEY";
+ if(!await dialog("Importar al PCC","Executa des del directori Compose de PCC, substituint el camí per la clau SSH existent. No utilitzis una clau Git.",{confirmLabel:"Importada",fields:[{name:"command",label:"Comanda",value:command}]}))return;
+ choice.mode="credential:deployer-ssh/"+name.id;
+ }
+ if(choice.mode==="new"){
+ const prepared=await send("environments/prepare",v);
+ if(!await dialog("Autoritzar clau nova","Només si no disposes d’una connexió existent. Aquesta comanda afegeix una clau a l’usuari indicat.",{confirmLabel:"Verificar",fields:[{name:"command",label:"Comanda al servidor",value:prepared.command}]}))return;
+ await send("environments/confirm",{id:v.id});
+ }else{
+ const payload={...v,credential_ref:choice.mode};
+ const result=await send("environments/reuse",payload);
  const report=["ssh","docker","compose"].map(k=>k+": "+(result.checks[k]===true?"OK":result.checks[k]===false?"No disponible":"No comprovat")).join(" · ");
- if(!result.ok){notice(mount,report+" · Revisa la connexió o els permisos existents. No s’ha modificat cap host.",true);return;}
- if(!await dialog("Entorn compatible",report+" · Només es desarà la configuració a PCC.",{confirmLabel:"Desar"}))return;
- const saved=await probe(true);
- if(!saved.saved)throw Error("La verificació ha canviat; entorn no desat");
+ if(!result.ok){notice(mount,report+" · Cal una connexió SSH amb accés Docker existent. No s’ha modificat el servidor.",true);return;}
+ if(!await dialog("Entorn compatible",report,{confirmLabel:"Desar"}))return;
+ if(!(await send("environments/reuse",{...payload,save:true})).saved)throw Error("Entorn no desat");
+ }
  await window.renderDeploymentInfrastructure();
  });
- const env=document.createElement("button");env.textContent="Afegir entorn amb clau nova";mount.appendChild(styledButton(env));env.onclick=async()=>{const values=await dialog("Configurar entorn QA","Entorn independent d’Apps. PCC genera la clau SSH automàticament.",{fields:[{name:"id",label:"Entorn (ex. lab)"},{name:"address",label:"IP"},{name:"user",label:"Usuari SSH"},{name:"known_hosts",label:"Entrada known_hosts"}]});if(!values)return;try{const prepared=await get("/api/deployer/environments/prepare",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(values)});const accepted=await dialog("Autoritzar clau SSH","Executa aquesta comanda com a root al host de destinació. Després prem Verificar.",{confirmLabel:"Verificar",fields:[{name:"command",label:"Comanda per copiar",value:prepared.command}]});if(!accepted)return;await get("/api/deployer/environments/confirm",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:values.id})});await window.renderDeploymentInfrastructure();}catch(e){notice(mount,e.message,true);}};
+
  }catch(e){notice(mount,e.message,true);}
 };
 })();

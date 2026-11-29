@@ -295,3 +295,11 @@ def reuse_environment_endpoint(payload: dict):
         return reuse_environment({k:v for k,v in payload.items() if k!="save"},save=save)
     except (ValueError,RuntimeError,OSError,KeyError,TypeError):
         return JSONResponse(status_code=400,content={"status":"Invalid environment or credential"})
+
+@router.post("/environments/discover-key")
+def discover_environment_key(payload: dict):
+    from app.deployer_environments import discover_host_key
+    try:
+        return discover_host_key(payload["address"])
+    except (ValueError,KeyError,OSError,subprocess.SubprocessError):
+        return JSONResponse(status_code=400,content={"status":"SSH host key unavailable"})

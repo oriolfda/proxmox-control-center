@@ -9357,12 +9357,15 @@ async function renderSettings(){
         </button>
         <button class="${overviewSettingsTab==="features"?"active":""}" data-settings-tab="features">Features</button>
         <button class="${overviewSettingsTab==="integrations"?"active":""}" data-settings-tab="integrations">Integrations</button>
+        <button class="${overviewSettingsTab==="infrastructure"?"active":""}" data-settings-tab="infrastructure">Infraestructura</button>
         <button class="${overviewSettingsTab==="orchestrators"?"active":""}" data-settings-tab="orchestrators">Orquestradors</button>
         <button class="${overviewSettingsTab==="overview"?"active":""}" data-settings-tab="overview">Overview</button>
       </aside>
       <div class="settings-panel">
         ${overviewSettingsTab==="system"
           ? `${settingsAttentionHtml(attention)}${systemSetupHtml(journey,{embedded:false,focus:systemSetupFocus})}`
+          : overviewSettingsTab==="infrastructure"
+          ? `<div id="deploymentInfrastructure"></div>`
           : overviewSettingsTab==="integrations"
           ? settingsIntegrationsHtml(providers)
           : overviewSettingsTab==="overview"
@@ -9373,6 +9376,7 @@ async function renderSettings(){
       </div>
     </section>`;
 
+  if(overviewSettingsTab==="infrastructure")window.renderDeploymentInfrastructure?.();
   document.querySelectorAll("[data-settings-tab]").forEach(button=>{
     button.onclick=()=>{
       overviewSettingsTab=button.dataset.settingsTab;

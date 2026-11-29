@@ -170,17 +170,18 @@ def register_project(payload: dict):
     from app.credential_store import set_credential, _atomic_json
     import fcntl
     try:
-        if set(payload) != {"id", "repository", "username", "token", "host_id"}:
+        if set(payload) != {"id", "repository", "git_service", "host_id"}:
             raise ValueError("Invalid fields")
         pid = "test-" + identifier(payload["id"], "project id")
         if len(pid) > 40:
             raise ValueError("Project name too long")
         repo = payload["repository"]
         ref = repository_ref(repo)
-        username, token = payload["username"], payload["token"]
-        if not isinstance(username, str) or not isinstance(token, str) or not username or not token:
-            raise ValueError("Git credentials required")
-        credentials = {"username": username, "token": token}
+        from app.deployer_git_services import services, origin, credentials_for
+        service = services()[payload["git_service"]]
+        if origin(repo) != service["url"]:
+            raise ValueError("Repository does not match Git service")
+        credentials = credentials_for(repo)
         result = subprocess.run(["git", "-c", "credential.helper=", "ls-remote", "--exit-code", repo, "refs/heads/qa"],
                                 env=git_env(repo, credentials), capture_output=True, text=True, timeout=15)
         if result.returncode or not re.fullmatch(r"[0-9a-f]{40}\s+refs/heads/qa\s*", result.stdout):
@@ -206,7 +207,6 @@ def register_project(payload: dict):
                                     "deployment_path": str(destination), "runtime_path": str(runtime / pid),
                                     "compose_file": "compose.yaml", "env_file": ".env", "persistence": []})
             parse_config(raw)
-            set_credential(ref, credentials, kind="git-https", label=repo)
             _atomic_json(str(config), raw)
         return {"ok": True, "project_id": pid, "target_id": target["id"]}
     except (ValueError, TypeError, KeyError, OSError, RuntimeError, subprocess.TimeoutExpired):
@@ -244,3 +244,21 @@ def confirm_environment_endpoint(payload: dict):
         return confirm_environment(payload["id"])
     except (ValueError,RuntimeError,OSError,KeyError,subprocess.SubprocessError):
         return JSONResponse(status_code=400,content={"status":"SSH verification failed; check authorized key and host fingerprint"})
+
+@router.get("/git-services")
+def git_services():
+    from app.deployer_git_services import services
+    return {"services":list(services().values())}
+
+@router.post("/git-services")
+def save_git_service(payload: dict):
+    from app.deployer_git_services import save
+    try:
+        return save(payload)
+    except (ValueError,KeyError,RuntimeError,OSError):
+        return JSONResponse(status_code=400,content={"status":"Git service configuration failed"})
+
+@router.get("/environments")
+def list_environments():
+    from app.deployer_environments import environments
+    return {"environments":[{"id":k,"address":v["ip"],"user":v["endpoints"]["ssh"]["user"]} for k,v in environments().items()]}

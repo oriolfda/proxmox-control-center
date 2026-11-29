@@ -13,6 +13,9 @@ def repository_ref(url):
 def git_env(url, credentials=None):
     ref = repository_ref(url)
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_CONFIG_NOSYSTEM": "1"}
+    if credentials is None and os.environ.get("PCC_DEPLOYER_CONFIG_FILE"):
+        from app.deployer_git_services import credentials_for
+        credentials = credentials_for(url)
     if credentials is None and credential_exists(ref):
         credentials = load_credential_secret(ref)
     if credentials:

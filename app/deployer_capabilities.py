@@ -171,7 +171,9 @@ def register_project(payload: dict):
     from app.credential_store import set_credential, _atomic_json
     import fcntl
     try:
-        if set(payload) != {"id", "repository", "git_service", "host_id"}:
+        legacy = {"id", "repository", "git_service", "host_id"}
+        paired = set(payload) == legacy | {"production_host_id", "production_branch"}
+        if set(payload) != legacy and not paired:
             raise ValueError("Invalid fields")
         pid = "test-" + identifier(payload["id"], "project id")
         if len(pid) > 40:
@@ -187,6 +189,14 @@ def register_project(payload: dict):
                                 env=env, capture_output=True, text=True, timeout=15)
         if result.returncode or not re.fullmatch(r"[0-9a-f]{40}\s+refs/heads/qa\s*", result.stdout):
             return JSONResponse(status_code=400, content={"status": "Git QA inaccessible"})
+        if paired:
+            from app.deployer_environments import environments
+            prod = identifier(payload["production_host_id"], "production host")
+            branch = payload["production_branch"]
+            if prod == payload["host_id"] or prod not in environments() or branch == "qa":
+                raise ValueError("Production must use a distinct environment and branch")
+            if not service.get("bindings", {}).get(prod):
+                raise ValueError("Production Git identity missing")
         config = Path(os.environ[_CONFIG_ENV])
         sandbox = safe_state_root(os.environ["PCC_QA_TEST_SANDBOX_ROOT"])
         runtime = safe_state_root(config.parent / "runtime", create=True)
@@ -207,6 +217,17 @@ def register_project(payload: dict):
             raw["projects"].append({"id": pid, "target_id": target["id"], "repository": repo, "branch": "qa",
                                     "deployment_path": str(destination), "runtime_path": str(runtime / pid),
                                     "compose_file": "compose.yaml", "env_file": ".env", "persistence": []})
+            if paired:
+                prod_target = {"id": "prod-" + prod, "environment": "production",
+                               "deployment_root": str(sandbox), "runtime_root": str(runtime)}
+                existing_prod = next((t for t in raw["targets"] if t["id"] == prod_target["id"]), None)
+                if existing_prod is None:
+                    raw["targets"].append(prod_target)
+                elif existing_prod != prod_target:
+                    raise ValueError("Production target conflict")
+                raw["projects"].append({**raw["projects"][-1], "target_id": prod_target["id"],
+                    "branch": branch, "deployment_path": str(sandbox / (pid + "--" + prod_target["id"])),
+                    "runtime_path": str(runtime / (pid + "--" + prod_target["id"]))})
             parse_config(raw)
             _atomic_json(str(config), raw)
         return {"ok": True, "project_id": pid, "target_id": target["id"]}

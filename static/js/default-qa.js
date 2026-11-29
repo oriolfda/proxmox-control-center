@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const endpoint=(p,t)=>"/api/orchestrators/default/qa/"+encodeURIComponent(p)+"/"+encodeURIComponent(t);
-async function get(url,opts){const r=await fetch(url,{cache:"no-store",...opts});const d=await r.json();if(!r.ok)throw Error("HTTP "+r.status+" "+(d.status||""));return d;}
+async function get(url,opts){const r=await fetch(url,{cache:"no-store",...opts});let d;try{d=await r.json();}catch(_){throw Error("HTTP "+r.status+" · resposta no JSON");}if(!r.ok)throw Error("HTTP "+r.status+" "+(d.status||""));return d;}
 const cell=(row,value)=>{const td=document.createElement("td");td.textContent=value;row.appendChild(td);return td;};
 const button=(row,label,disabled,action)=>{const td=document.createElement("td");const b=document.createElement("button");b.type="button";b.textContent=label;b.disabled=disabled;b.onclick=action;td.appendChild(b);row.appendChild(td);return b;};
 let rendering=false;
@@ -128,7 +128,7 @@ async function render(){
      const phases={candidate_validated:"Candidat validat",temporary_isolation_verified:"Aïllament temporal verificat",backup_verified:"Backup verificat",atomic_registration_verified:"Escriptura atòmica verificada",recovery_verified:"Recuperació exacta",cleanup_completed:"Directori temporal eliminat"};
      if(!Array.isArray(result.steps)||result.steps.join(",")!==Object.keys(phases).join(","))throw Error("Fases incompletes");
      output.textContent="Simulació transaccional OK (només dades temporals): "+result.steps.map(step=>phases[step]).join(" · ");
-    }catch(_){output.textContent="Simulació no confirmada";}
+    }catch(error){output.textContent="Simulació no confirmada: "+error.message;}
     finally{simulation.disabled=false;}
    };
    controls.append(simulation,output);

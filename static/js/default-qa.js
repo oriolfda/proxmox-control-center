@@ -112,6 +112,12 @@ async function render(){
    const labels={not_configured:"Default Deployer pendent de configuració",compatible:"Configuració compatible (validació de rutes lèxica)",conflict:"Conflicte amb la configuració existent",registered:"Binding registrat però absent de l’inventari",unavailable:"Validació no disponible"};
    candidate.textContent="Laboratori candidat: qa-suite-default-lab · "+(candidateStatus==="registered"?"Inventari inconsistent · Sense accions de desplegament":"No registrat · Sense accions de desplegament")+" · "+(labels[candidateStatus]||labels.unavailable);const physicalLabels={verified:"Directoris verificats (comprovació puntual)",not_verified:"Aïllament físic no verificat",not_checked:"Aïllament físic no comprovat"};
    candidate.textContent+=" · "+(physicalLabels[physicalStatus]||physicalLabels.not_checked)+" · Registre desactivat";mount.appendChild(candidate);
+   const controls=document.createElement("div");controls.className="pj-muted";
+   const explanation=document.createElement("p");explanation.textContent="Autorització explícita necessària · Registre i recuperació encara no habilitats";controls.appendChild(explanation);
+   for(const label of ["Autoritzar registre","Registrar laboratori","Recuperar configuració"]){
+    const button=document.createElement("button");button.type="button";button.disabled=true;button.textContent=label;controls.appendChild(button);
+   }
+   mount.appendChild(controls);
   }
   if(!defaultConfigured){const msg=document.createElement("p");msg.className="pj-muted";msg.setAttribute("role","status");msg.textContent="Default Deployer no configurat: els laboratoris només apareixeran a la taula de projectes actius després de registrar un binding en un sandbox aprovat. No es creen projectes de prova automàticament.";mount.appendChild(msg);}
   if(discoveryError){const msg=document.createElement("p");msg.className="pj-muted";msg.textContent="Inventari O01 no disponible: "+discoveryError;mount.appendChild(msg);}

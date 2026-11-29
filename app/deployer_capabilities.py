@@ -224,3 +224,19 @@ def add_environment(payload: dict):
         return save_environment(payload)
     except (ValueError, RuntimeError, OSError, KeyError, subprocess.TimeoutExpired):
         return JSONResponse(status_code=400,content={"status":"Environment or SSH verification failed"})
+
+@router.post("/environments/prepare")
+def prepare_environment_endpoint(payload: dict):
+    from app.deployer_environments import prepare_environment
+    try:
+        return prepare_environment(payload)
+    except (ValueError,RuntimeError,OSError,KeyError,subprocess.SubprocessError):
+        return JSONResponse(status_code=400,content={"status":"SSH preparation failed"})
+
+@router.post("/environments/confirm")
+def confirm_environment_endpoint(payload: dict):
+    from app.deployer_environments import confirm_environment
+    try:
+        return confirm_environment(payload["id"])
+    except (ValueError,RuntimeError,OSError,KeyError,subprocess.SubprocessError):
+        return JSONResponse(status_code=400,content={"status":"SSH verification failed; check authorized key and host fingerprint"})

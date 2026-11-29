@@ -6,6 +6,19 @@ async function get(url,opts){const r=await fetch(url,{cache:"no-store",...opts})
 const cell=(row,value)=>{const td=document.createElement("td");td.textContent=value;row.appendChild(td);return td;};
 const button=(row,label,disabled,action)=>{const td=document.createElement("td");const b=document.createElement("button");b.type="button";b.textContent=label;b.disabled=disabled;b.onclick=action;td.appendChild(b);row.appendChild(td);return b;};
 let rendering=false;
+let simulationRunning=false, simulationResult=null;
+function styledButton(b){
+ b.style.cssText="width:auto;padding:7px 12px;border:1px solid var(--border,#334155);border-radius:7px;background:var(--panel,#1e293b);color:inherit;font:inherit;cursor:pointer";
+ return b;
+}
+function paintSimulation(output){
+ output.replaceChildren();
+ if(simulationRunning){output.textContent="Simulació en curs…";return;}
+ if(!simulationResult)return;
+ const heading=document.createElement("strong");heading.textContent=simulationResult.error?"Simulació no confirmada: "+simulationResult.error:"Simulació transaccional OK (només dades temporals)";output.appendChild(heading);
+ if(simulationResult.steps){const list=document.createElement("ul");list.style.cssText="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:6px 24px;margin:10px 0;padding-left:20px";for(const step of simulationResult.steps){const item=document.createElement("li");item.textContent=step;list.appendChild(item);}output.appendChild(list);}
+}
+
 const pendingKey="pcc-dev-projects-operations-v1";
 const readPending=()=>{try{return JSON.parse(sessionStorage.getItem(pendingKey)||"{}");}catch(_){return {};}};
 const writePending=value=>sessionStorage.setItem(pendingKey,JSON.stringify(value));
@@ -77,8 +90,8 @@ async function render(){
   const defaultConfigured=inventory.configured===true;
   mount.replaceChildren();
   if(lastOperationMessage)notice(mount,lastOperationMessage,lastOperationError);
-  const title=document.createElement("h3");title.textContent="Projectes · Cicle de desplegament";mount.appendChild(title);
-  const refresh=document.createElement("button");refresh.type="button";refresh.textContent="Actualitzar estats";refresh.onclick=render;mount.appendChild(refresh);
+  const title=document.createElement("h3");title.textContent="Projectes · Cicle de desplegament";const toolbar=document.createElement("div");toolbar.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap";toolbar.appendChild(title);mount.appendChild(toolbar);
+  const refresh=document.createElement("button");refresh.type="button";refresh.textContent="Actualitzar estats";refresh.onclick=render;toolbar.appendChild(styledButton(refresh));
 
   let versions=[];
   try{versions=(await get("/api/deployer/git-qa")).versions||[];}catch(_){/* Git may be temporarily unavailable */}
@@ -106,37 +119,8 @@ async function render(){
     projects.push({project:{id:entry.binding.project_id},engine:"Default",configured:entry});
    }
   }
-  if(!statuses.some(entry=>entry.binding.project_id==="test-qa-suite-default-lab"&&entry.binding.target_id==="test-qa")){
-   const candidate=document.createElement("p");candidate.className="pj-muted";candidate.setAttribute("role","status");let candidateStatus="unavailable",physicalStatus="not_checked",contract={};
-   try{const preview=await get("/api/deployer/lab-candidate");candidateStatus=preview.status;physicalStatus=preview.physical_isolation;contract=preview;}catch(_){}
-   const labels={not_configured:"Default Deployer pendent de configuració",compatible:"Configuració compatible (validació de rutes lèxica)",conflict:"Conflicte amb la configuració existent",registered:"Binding registrat però absent de l’inventari",unavailable:"Validació no disponible"};
-   candidate.textContent="Laboratori candidat: qa-suite-default-lab · "+(candidateStatus==="registered"?"Inventari inconsistent · Sense accions de desplegament":"No registrat · Sense accions de desplegament")+" · "+(labels[candidateStatus]||labels.unavailable);const physicalLabels={verified:"Directoris verificats (comprovació puntual)",not_verified:"Aïllament físic no verificat",not_checked:"Aïllament físic no comprovat"};
-   candidate.textContent+=" · "+(physicalLabels[physicalStatus]||physicalLabels.not_checked)+" · Registre desactivat";mount.appendChild(candidate);
-   const controls=document.createElement("div");controls.className="pj-muted";
-   const explanation=document.createElement("p");explanation.textContent="Autorització explícita necessària · Registre i recuperació encara no habilitats";controls.appendChild(explanation);
-   for(const label of ["Autoritzar registre","Registrar laboratori","Recuperar configuració"]){
-    const button=document.createElement("button");button.type="button";button.disabled=true;button.textContent=label;controls.appendChild(button);
-   }
-   const simulation=document.createElement("button");simulation.type="button";simulation.textContent="Simular registre i recuperació";
-   simulation.disabled=contract.simulation_enabled!==true||contract.registration_enabled!==false||contract.recovery_enabled!==false||contract.authorization?.state!=="disabled";
-   const output=document.createElement("p");output.setAttribute("role","status");output.setAttribute("aria-live","polite");
-   simulation.onclick=async()=>{
-    simulation.disabled=true;output.textContent="Simulació en curs…";
-    try{
-     const result=await get("/api/deployer/lab-simulation",{method:"POST"});
-     if(result.status!=="succeeded"||result.mode!=="synthetic_transaction"||result.filesystem_transaction_checked!==true||result.temporary_isolation_checked!==true||result.restored_exactly!==true||result.registered!==false||result.deployable!==false)throw Error("Resultat no confirmat");
-     const phases={candidate_validated:"Candidat validat",temporary_isolation_verified:"Aïllament temporal verificat",backup_verified:"Backup verificat",atomic_registration_verified:"Escriptura atòmica verificada",recovery_verified:"Recuperació exacta",cleanup_completed:"Directori temporal eliminat"};
-     if(!Array.isArray(result.steps)||result.steps.join(",")!==Object.keys(phases).join(","))throw Error("Fases incompletes");
-     output.textContent="Simulació transaccional OK (només dades temporals): "+result.steps.map(step=>phases[step]).join(" · ");
-    }catch(error){output.textContent="Simulació no confirmada: "+error.message;}
-    finally{simulation.disabled=false;}
-   };
-   controls.append(simulation,output);
-   mount.appendChild(controls);
-  }
-  if(!defaultConfigured){const msg=document.createElement("p");msg.className="pj-muted";msg.setAttribute("role","status");msg.textContent="Default Deployer no configurat: els laboratoris només apareixeran a la taula de projectes actius després de registrar un binding en un sandbox aprovat. No es creen projectes de prova automàticament.";mount.appendChild(msg);}
   if(discoveryError){const msg=document.createElement("p");msg.className="pj-muted";msg.textContent="Inventari O01 no disponible: "+discoveryError;mount.appendChild(msg);}
-  if(!projects.length){const msg=document.createElement("p");msg.className="pj-muted";msg.textContent="Encara no hi ha projectes descoberts ni configurats.";mount.appendChild(msg);return;}
+  if(!projects.length){const msg=document.createElement("p");msg.className="pj-muted";msg.textContent="Encara no hi ha projectes descoberts ni configurats.";mount.appendChild(msg);}
   const wrapper=document.createElement("div");wrapper.style.cssText="width:100%;overflow-x:auto";
   const table=document.createElement("table");table.className="pj-table";table.style.width="100%";
   const head=document.createElement("thead");const header=document.createElement("tr");
@@ -209,6 +193,42 @@ async function render(){
   if(Object.keys(pending).length){const refreshPending=document.createElement("button");refreshPending.type="button";refreshPending.textContent="Actualitzar operacions";refreshPending.onclick=render;mount.appendChild(refreshPending);}
   scheduleOperationRefresh();
   const note=document.createElement("p");note.className="pj-muted";note.textContent="Accions segons l'orquestrador assignat i els permisos retornats pel backend. Sense promoció automàtica.";mount.appendChild(note);
+  const labPanel=document.createElement("section");labPanel.style.cssText="margin-top:18px;padding:16px;border:1px solid var(--border,#334155);border-radius:10px;display:grid;gap:10px";
+  const labTitle=document.createElement("h3");labTitle.textContent="Default Deployer · Laboratori QA";labTitle.style.margin="0";labPanel.appendChild(labTitle);
+  if(!statuses.some(entry=>entry.binding.project_id==="test-qa-suite-default-lab"&&entry.binding.target_id==="test-qa")){
+   const candidate=document.createElement("p");candidate.className="pj-muted";candidate.style.margin="0";candidate.setAttribute("role","status");let candidateStatus="unavailable",physicalStatus="not_checked",contract={};
+   try{const preview=await get("/api/deployer/lab-candidate");candidateStatus=preview.status;physicalStatus=preview.physical_isolation;contract=preview;}catch(_){}
+   const labels={not_configured:"Default Deployer pendent de configuració",compatible:"Configuració compatible (validació de rutes lèxica)",conflict:"Conflicte amb la configuració existent",registered:"Binding registrat però absent de l’inventari",unavailable:"Validació no disponible"};
+   candidate.textContent="Laboratori candidat: qa-suite-default-lab · "+(candidateStatus==="registered"?"Inventari inconsistent · Sense accions de desplegament":"No registrat · Sense accions de desplegament")+" · "+(labels[candidateStatus]||labels.unavailable);const physicalLabels={verified:"Directoris verificats (comprovació puntual)",not_verified:"Aïllament físic no verificat",not_checked:"Aïllament físic no comprovat"};
+   candidate.textContent+=" · "+(physicalLabels[physicalStatus]||physicalLabels.not_checked)+" · Registre desactivat";labPanel.appendChild(candidate);
+   const controls=document.createElement("div");controls.className="pj-muted";controls.style.cssText="display:flex;flex-wrap:wrap;gap:8px;align-items:center";
+   const explanation=document.createElement("p");explanation.textContent="Autorització explícita necessària · Registre i recuperació encara no habilitats";explanation.style.cssText="flex-basis:100%;margin:0";controls.appendChild(explanation);
+   for(const label of ["Autoritzar registre","Registrar laboratori","Recuperar configuració"]){
+    const button=document.createElement("button");button.type="button";button.disabled=true;button.textContent=label;styledButton(button);button.style.opacity=".45";controls.appendChild(button);
+   }
+   const simulation=document.createElement("button");simulation.type="button";simulation.textContent="Simular registre i recuperació";
+   const allowedSimulation=!(contract.simulation_enabled!==true||contract.registration_enabled!==false||contract.recovery_enabled!==false||contract.authorization?.state!=="disabled");
+   simulation.disabled=!allowedSimulation||simulationRunning;styledButton(simulation);
+   const output=document.createElement("div");output.style.cssText="flex-basis:100%;margin-top:4px";output.setAttribute("role","status");output.setAttribute("aria-live","polite");
+   simulation.onclick=async()=>{
+    if(simulationRunning||!allowedSimulation)return;
+    simulationRunning=true;simulationResult=null;simulation.disabled=true;paintSimulation(output);
+    try{
+     const result=await get("/api/deployer/lab-simulation",{method:"POST"});
+     if(result.status!=="succeeded"||result.mode!=="synthetic_transaction"||result.filesystem_transaction_checked!==true||result.temporary_isolation_checked!==true||result.restored_exactly!==true||result.registered!==false||result.deployable!==false)throw Error("Resultat no confirmat");
+     const phases={candidate_validated:"Candidat validat",temporary_isolation_verified:"Aïllament temporal verificat",backup_verified:"Backup verificat",atomic_registration_verified:"Escriptura atòmica verificada",recovery_verified:"Recuperació exacta",cleanup_completed:"Directori temporal eliminat"};
+     if(!Array.isArray(result.steps)||result.steps.join(",")!==Object.keys(phases).join(","))throw Error("Fases incompletes");
+     simulationResult={steps:result.steps.map(step=>phases[step])};
+    }catch(error){simulationResult={error:error.message};}
+    finally{simulationRunning=false;paintSimulation(output);simulation.disabled=!allowedSimulation;if(!output.isConnected)render();}
+   };
+   controls.prepend(simulation);controls.append(output);paintSimulation(output);
+   labPanel.appendChild(controls);
+  }
+  if(!defaultConfigured){const msg=document.createElement("p");msg.className="pj-muted";msg.setAttribute("role","status");msg.textContent="Default Deployer no configurat: els laboratoris només apareixeran a la taula de projectes actius després de registrar un binding en un sandbox aprovat. No es creen projectes de prova automàticament.";labPanel.appendChild(msg);}
+
+  if(labPanel.children.length>1)mount.appendChild(labPanel);
+
  }catch(e){mount.textContent="Default QA no disponible: "+e.message;}
  finally{rendering=false;}
 }

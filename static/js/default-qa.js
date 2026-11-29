@@ -229,7 +229,7 @@ async function render(){
   }
   if(!defaultConfigured){const msg=document.createElement("p");msg.className="pj-muted";msg.setAttribute("role","status");msg.textContent="Default Deployer no configurat: els laboratoris només apareixeran a la taula de projectes actius després de registrar un binding en un sandbox aprovat. No es creen projectes de prova automàticament.";labPanel.appendChild(msg);}
 
-  if(labPanel.children.length>1)mount.appendChild(labPanel);
+  // Legacy simulation panel retained internally for compatibility; no longer shown.
 
  }catch(e){mount.textContent="Default QA no disponible: "+e.message;}
  finally{rendering=false;}

@@ -209,3 +209,10 @@ def register_project(payload: dict):
         return {"ok": True, "project_id": pid, "target_id": target["id"]}
     except (ValueError, TypeError, KeyError, OSError, subprocess.TimeoutExpired):
         return JSONResponse(status_code=400, content={"status": "Registration failed"})
+
+@router.get("/hosts")
+def deployer_hosts():
+    from app import site_config
+    return {"hosts": [{"id": h.id, "name": h.display_name}
+                      for h in site_config.SITE_CONFIG.hosts_by_provider("docker")
+                      if h.install_placement_allowed and h.primary_address]}

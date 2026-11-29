@@ -1,0 +1,82 @@
+"""Offline transaction prototype. Not connected to PCC API or deployment."""
+import fcntl
+import hashlib
+import json
+import os
+import stat
+import tempfile
+from pathlib import Path
+
+from .core import ConfigError, parse_config
+from .lab_registration import prepare_registration_preview
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def _read(path):
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+            raise ConfigError("Unsafe transaction file")
+        return stream.read()
+
+
+def _sync_dir(path):
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def _atomic_write(path, data, *, exclusive=False):
+    fd, name = tempfile.mkstemp(prefix=".lab-", dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        if exclusive:
+            os.link(name, path)
+        else:
+            os.replace(name, path)
+        _sync_dir(path.parent)
+    finally:
+        Path(name).unlink(missing_ok=True)
+
+
+def exercise_registration(directory, expected_digest):
+    """Exercise transaction only in a caller-owned private temporary workspace."""
+    root = Path(directory)
+    info = root.lstat()
+    if not root.is_absolute() or root.resolve() != root or not stat.S_ISDIR(info.st_mode):
+        raise ConfigError("Unsafe workspace")
+    if info.st_uid != os.geteuid() or info.st_mode & 0o077:
+        raise ConfigError("Workspace must be private")
+    # Deliberately fixed fixture filenames; no active configuration path accepted.
+    config = root / "fixture.json"
+    backup = root / "fixture.backup.json"
+    lock = root / "fixture.lock"
+    fd = os.open(lock, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+            raise ConfigError("Unsafe transaction lock")
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        original = _read(config)
+        if digest(original) != expected_digest:
+            raise ConfigError("Stale configuration")
+        preview = prepare_registration_preview(json.loads(original))
+        candidate = preview["candidate"]
+        parse_config(candidate)
+        payload = (json.dumps(candidate, indent=2) + "\n").encode()
+        _atomic_write(backup, original, exclusive=True)
+        if _read(config) != original:
+            raise ConfigError("Configuration changed during preparation")
+        _atomic_write(config, payload)
+        return {"fixture_updated": True, "registered": False, "deployable": False,
+                "backup_digest": digest(original), "candidate_digest": digest(payload)}
+    finally:
+        os.close(fd)

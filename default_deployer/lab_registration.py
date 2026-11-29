@@ -2,6 +2,8 @@
 from copy import deepcopy
 from pathlib import Path
 import stat
+import os
+import re
 
 from default_deployer.core import ConfigError, parse_config
 
@@ -55,6 +57,44 @@ def _physical_directory(path):
     return path.resolve(strict=True)
 
 
+def _mount_points():
+    """Read Linux mount namespace, including same-device bind mounts."""
+    points = []
+    for line in Path("/proc/self/mountinfo").read_text().splitlines():
+        fields = line.split(" - ", 1)
+        if len(fields) != 2 or len(fields[0].split()) < 6:
+            raise ConfigError("Invalid mount information")
+        value = fields[0].split()[4]
+        value = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), value)
+        if not value.startswith("/"):
+            raise ConfigError("Invalid mount point")
+        points.append(Path(value))
+    if not points:
+        raise ConfigError("Mount information unavailable")
+    return points
+
+
+def _check_sandbox_security(root, lab_paths):
+    for point in _mount_points():
+        if point == root or root in point.parents:
+            raise ConfigError("Mount inside sandbox")
+    for path in lab_paths:
+        info = path.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid():
+            raise ConfigError("Sandbox owner or type is unsafe")
+        if info.st_mode & 0o022:
+            raise ConfigError("Sandbox writable by group or others")
+    for parent in root.parents:
+        info = parent.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid not in (0, os.geteuid()):
+            raise ConfigError("Unsafe sandbox ancestor")
+        if info.st_mode & 0o022:
+            # A root-owned sticky temporary directory is acceptable for CI
+            # and cannot permit other users to replace an owned child.
+            if not (info.st_uid == 0 and info.st_mode & stat.S_ISVTX):
+                raise ConfigError("Writable sandbox ancestor")
+
+
 def verify_physical_isolation(active):
     """Read-only snapshot check; not authorization to register or deploy."""
     prepare_candidate(active)
@@ -63,6 +103,7 @@ def verify_physical_isolation(active):
         root = _physical_directory(ROOT)
         lab_paths = [root, _physical_directory(ROOT / "deployments"),
                      _physical_directory(ROOT / "runtime")]
+        _check_sandbox_security(root, lab_paths)
         for path in (ROOT / "deployments" / LAB_ID, ROOT / "runtime" / LAB_ID):
             try:
                 path.lstat()

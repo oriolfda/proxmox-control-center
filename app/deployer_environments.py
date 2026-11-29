@@ -58,7 +58,14 @@ def prepare_environment(payload):
     ref="credential:deployer-pending/"+name
     set_credential(ref,{**payload,"private_key":private},kind="ssh-private-key",label=name)
     user=shlex.quote(payload["user"])
-    command="install -d -m 700 -o "+user+" -g "+user+" /home/"+user+"/.ssh && printf '%s\\n' "+shlex.quote(public)+" >> /home/"+user+"/.ssh/authorized_keys && chown "+user+":"+user+" /home/"+user+"/.ssh/authorized_keys && chmod 600 /home/"+user+"/.ssh/authorized_keys"
+    command=("set -eu; u="+user+"; h=$(getent passwd \"$u\" | cut -d: -f6); "
+             "test -n \"$h\"; test -d \"$h\"; g=$(id -gn \"$u\"); "
+             "install -d -m 700 -o \"$u\" -g \"$g\" \"$h/.ssh\"; "
+             "touch \"$h/.ssh/authorized_keys\"; "
+             "key="+shlex.quote(public)+"; "
+             "grep -Fxq -- \"$key\" \"$h/.ssh/authorized_keys\" || printf '%s\\n' \"$key\" >> \"$h/.ssh/authorized_keys\"; "
+             "chown \"$u:$g\" \"$h/.ssh/authorized_keys\"; chmod 600 \"$h/.ssh/authorized_keys\"")
+
     return {"ok":True,"command":command}
 
 def confirm_environment(name):

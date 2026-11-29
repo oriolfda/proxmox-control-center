@@ -72,8 +72,8 @@ def parse_config(raw):
         if tid not in targets or (pid, tid) in projects:
             raise ConfigError("Unknown target or duplicate binding")
         repo, branch = p["repository"], p["branch"]
-        if not isinstance(repo, str) or not repo.startswith("https://") or any(c.isspace() for c in repo) or len(repo) > 2048:
-            raise ConfigError("Repository must be HTTPS")
+        if not isinstance(repo, str) or not repo.startswith(("https://", "ssh://git@")) or any(c.isspace() for c in repo) or len(repo) > 2048:
+            raise ConfigError("Repository must be HTTPS or SSH")
         if not isinstance(branch, str) or not REF.fullmatch(branch) or ".." in branch or "//" in branch or branch.endswith(("/", ".", ".lock")):
             raise ConfigError("Invalid branch")
         deploy, runtime = absolute(p["deployment_path"], "deployment path"), absolute(p["runtime_path"], "runtime path")

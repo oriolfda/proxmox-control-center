@@ -25,17 +25,18 @@ def _safe_root(root):
         raise ConfigError("State root must not be a symlink")
     return root
 
-def _run_git(*args, cwd=None, repository=None):
+def _run_git(*args, cwd=None, repository=None, target_id=None):
     # No shell, no embedded credentials, no arbitrary command strings.
     # Credentials must be provisioned outside this process.
-    from .git_credentials import git_env
-    env = git_env(repository) if repository else dict(os.environ)
-    env["GIT_TERMINAL_PROMPT"] = "0"
-    env["GIT_CONFIG_NOSYSTEM"] = "1"
-    env["GIT_OPTIONAL_LOCKS"] = "0"
-    result = subprocess.run(["git", *args], cwd=cwd, env=env,
-                            text=True, stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE, timeout=180, check=False)
+    from .git_credentials import git_session
+    from contextlib import nullcontext
+    with (git_session(repository,target_id=target_id) if repository else nullcontext(dict(os.environ))) as env:
+        env["GIT_TERMINAL_PROMPT"] = "0"
+        env["GIT_CONFIG_NOSYSTEM"] = "1"
+        env["GIT_OPTIONAL_LOCKS"] = "0"
+        result = subprocess.run(["git", *args], cwd=cwd, env=env,
+                                text=True, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, timeout=180, check=False)
     if result.returncode:
         raise PreparationError("Git operation failed (details suppressed)")
     return result.stdout.strip()
@@ -70,7 +71,7 @@ def prepare(config_path, state_root, project_id, target_id, expected_commit,
         previous = None
         try:
             _run_git("clone", "--quiet", "--no-checkout", "--single-branch",
-                     "--branch", project.branch, "--", project.repository, str(staging), repository=project.repository)
+                     "--branch", project.branch, "--", project.repository, str(staging), repository=project.repository,target_id=target_id)
             actual = _run_git("-C", str(staging), "rev-parse", "refs/remotes/origin/" + project.branch)
             if actual != expected_commit:
                 raise PreparationError("Expected SHA differs from repository branch tip")

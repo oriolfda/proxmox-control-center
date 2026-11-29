@@ -11,7 +11,7 @@ from pathlib import Path
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
-from default_deployer.git_credentials import git_env
+from default_deployer.git_credentials import git_env, git_session
 from default_deployer.core import ConfigError, load_config, parse_config
 from default_deployer.lab_registration import prepare_candidate, verify_physical_isolation, LAB_ID, TARGET_ID
 from default_deployer.recovery import RecoveryError, assess_recovery
@@ -94,11 +94,12 @@ def git_qa_versions():
             row["status"] = "not_qa"
         else:
             try:
-                result = subprocess.run(
+                with git_session(project.repository,target_id=project.target_id) as env:
+                    result = subprocess.run(
                     ["git", "-c", "credential.helper=", "ls-remote", "--exit-code",
                      project.repository, "refs/heads/qa"],
                     capture_output=True, text=True, timeout=8, check=False,
-                    env=git_env(project.repository))
+                    env=env)
                 match = re.fullmatch(r"([0-9a-f]{40})\s+refs/heads/qa\s*", result.stdout)
                 if result.returncode == 0 and match:
                     row["commit"] = match.group(1)
@@ -176,14 +177,14 @@ def register_project(payload: dict):
         if len(pid) > 40:
             raise ValueError("Project name too long")
         repo = payload["repository"]
-        ref = repository_ref(repo)
         from app.deployer_git_services import services, origin, credentials_for
         service = services()[payload["git_service"]]
         if origin(repo) != service["url"]:
             raise ValueError("Repository does not match Git service")
-        credentials = credentials_for(repo)
-        result = subprocess.run(["git", "-c", "credential.helper=", "ls-remote", "--exit-code", repo, "refs/heads/qa"],
-                                env=git_env(repo, credentials), capture_output=True, text=True, timeout=15)
+        credentials = credentials_for(repo,"test-"+payload["host_id"])
+        with git_session(repo,credentials,"test-"+payload["host_id"]) as env:
+            result = subprocess.run(["git", "-c", "credential.helper=", "ls-remote", "--exit-code", repo, "refs/heads/qa"],
+                                env=env, capture_output=True, text=True, timeout=15)
         if result.returncode or not re.fullmatch(r"[0-9a-f]{40}\s+refs/heads/qa\s*", result.stdout):
             return JSONResponse(status_code=400, content={"status": "Git QA inaccessible"})
         config = Path(os.environ[_CONFIG_ENV])

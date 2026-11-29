@@ -170,7 +170,7 @@ def register_project(payload: dict):
     from app.credential_store import set_credential, _atomic_json
     import fcntl
     try:
-        if set(payload) != {"id", "repository", "username", "token"}:
+        if set(payload) != {"id", "repository", "username", "token", "host_id"}:
             raise ValueError("Invalid fields")
         pid = "test-" + identifier(payload["id"], "project id")
         if len(pid) > 40:
@@ -191,7 +191,9 @@ def register_project(payload: dict):
         with open(config.parent / "registration.lock", "a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             raw = json.loads(config.read_text())
-            target = {"id": "test-local", "environment": "test", "deployment_root": str(sandbox), "runtime_root": str(runtime)}
+            target = {"id": "test-" + identifier(payload["host_id"], "host id"), "environment": "test", "deployment_root": str(sandbox), "runtime_root": str(runtime)}
+            from app.deployer_remote import check_host
+            check_host(target["id"])
             existing = next((t for t in raw["targets"] if t["id"] == target["id"]), None)
             if existing is None:
                 raw["targets"].append(target)
@@ -207,7 +209,7 @@ def register_project(payload: dict):
             set_credential(ref, credentials, kind="git-https", label=repo)
             _atomic_json(str(config), raw)
         return {"ok": True, "project_id": pid, "target_id": target["id"]}
-    except (ValueError, TypeError, KeyError, OSError, subprocess.TimeoutExpired):
+    except (ValueError, TypeError, KeyError, OSError, RuntimeError, subprocess.TimeoutExpired):
         return JSONResponse(status_code=400, content={"status": "Registration failed"})
 
 @router.get("/hosts")

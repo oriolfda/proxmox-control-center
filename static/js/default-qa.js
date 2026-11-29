@@ -98,7 +98,7 @@ async function render(){
   add.onclick=async()=>{try{const hosts=(await get("/api/deployer/hosts")).hosts;if(!hosts.length){notice(mount,"Configura primer un entorn Default",true);return;}const services=(await get("/api/deployer/git-services")).services;if(!services.length){notice(mount,"Configura primer un servei Git a Settings → Infraestructura",true);return;}const values=await dialog("Afegir projecte Default","Selecciona el servei Git i els entorns QA i producció. El registre no desplega res.",{confirmLabel:"Registrar",fields:[{name:"host_id",label:"Entorn QA (branca qa)",options:hosts},{name:"production_host_id",label:"Entorn producció",options:hosts},{name:"production_branch",label:"Branca producció",value:"main"},{name:"id",label:"Identificador del projecte"},{name:"repository",label:"URL SSH o HTTPS del repositori"},{name:"git_service",label:"Servei Git",options:services.map(x=>({id:x.id,name:x.id+" · "+x.url}))}]});if(!values)return;if(values.host_id===values.production_host_id)throw Error("Selecciona entorns QA i producció diferents");await get("/api/deployer/register",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(values)});lastOperationMessage="Projecte registrat";lastOperationError=false;await render();}catch(error){notice(mount,error.message,true);}};
 
   let versions=[];
-  try{versions=(await get("/api/deployer/git-qa")).versions||[];}catch(_){/* Git may be temporarily unavailable */}
+  try{versions=(await get("/api/deployer/git-qa?include_production=true")).versions||[];}catch(_){/* Git may be temporarily unavailable */}
   const statuses=await Promise.all((inventory.bindings||[]).map(async b=>{
    try{return {binding:b,status:await get(endpoint(b.project_id,b.target_id))};}
    catch(error){return {binding:b,error:error.message};}
@@ -128,18 +128,19 @@ async function render(){
   const wrapper=document.createElement("div");wrapper.style.cssText="width:100%;overflow-x:auto";
   const table=document.createElement("table");table.className="pj-table";table.style.width="100%";
   const head=document.createElement("thead");const header=document.createElement("tr");
-  for(const label of ["Projecte","Orquestrador","Git/qa","Versió desplegada","Estat","Accions"]){const th=document.createElement("th");th.textContent=label;header.appendChild(th);}
+  for(const label of ["Projecte","Orquestrador","Git / branca","Versió desplegada","Estat","Accions"]){const th=document.createElement("th");th.textContent=label;header.appendChild(th);}
   head.appendChild(header);table.appendChild(head);
   const body=document.createElement("tbody");
+  const grouped=new Map();
   for(const {project:p,engine,configured:entry} of projects){
    const row=document.createElement("tr"),b=entry?.binding,s=entry?.status;
    const gitVersion=versions.find(v=>v.project_id===p.id&&v.target_id===b?.target_id);
    cell(row,p.id);cell(row,engine+(b&&engine==="Default"?" · "+b.target_id:""));
-   cell(row,p.qa_commit?.slice(0,12)||gitVersion?.commit?.slice(0,12)||"—");
+   cell(row,(b?(gitVersion?.branch||(b.target_id.startsWith("prod-")?"main":"qa"))+" · ":"qa · ")+(p.qa_commit?.slice(0,12)||gitVersion?.commit?.slice(0,12)||"—"));
    cell(row,p.deployed_commit?.slice(0,12)||s?.commit?.slice(0,12)||"—");
    const validated=!!p.deployed_commit&&p.validated_commit===p.deployed_commit;
    const newerQA=/^[0-9a-f]{40}$/.test(p.qa_commit||"")&&p.qa_commit!==p.deployed_commit;
-   cell(row,engine==="O01"?(newerQA?"Nova QA pendent":validated?"Validat":p.deployed_commit?"Pendent de validar":"Sense desplegament verificat"):entry?.error?"Estat no disponible":s?.requires_manual_recovery?"Recuperació pendent":s?.validated?"Validat":s?.ready_for_manual_validation?"Pendent de validar":s?.state||"Sense desplegament");
+   cell(row,engine==="O01"?(newerQA?"Nova QA pendent":validated?"Validat":p.deployed_commit?"Pendent de validar":"Sense desplegament verificat"):entry?.error?"Estat no disponible":s?.requires_manual_recovery?"Recuperació pendent":b?.target_id.startsWith("prod-")&&s?.commit?"Desplegat a producció":s?.validated?"Validat":s?.ready_for_manual_validation?"Pendent de validar":s?.state||"Sense desplegament");
    const actions=document.createElement("td");row.appendChild(actions);
    const operation=operationStates[p.id];
    if(operation){const state=document.createElement("span");state.className="pj-notice"+(operation.status==="failed"?" error":"");state.setAttribute("role","status");state.setAttribute("aria-live","polite");state.textContent="Operació "+operation.status+" · "+p.id;actions.appendChild(state);}
@@ -173,11 +174,12 @@ async function render(){
       try{
        const services=(await get("/api/deployer/git-services")).services;
        const ids=[...new Set(services.flatMap(x=>Object.keys(x.identities||{})))];
+       const preferred=[...new Set(services.map(x=>x.bindings?.[b.target_id.slice(5)]).filter(Boolean))];
        if(!ids.length)throw Error("Configura una identitat Git amb permisos de promoció a Settings");
-       const v=await dialog("Promocionar a producció",b.project_id+" · "+qa.status.commit+" → "+b.target_id,{confirmLabel:"Promocionar i desplegar",fields:[{name:"identity",label:"Identitat de promoció",options:ids.map(id=>({id,name:id}))}]});
+       const v=await dialog("Promocionar a producció",b.project_id+" · "+qa.status.commit+" → "+b.target_id+(preferred.length===1?" · "+preferred[0]:""),{confirmLabel:"Promocionar i desplegar",fields:preferred.length===1?[]:[{name:"identity",label:"Identitat de promoció",options:ids.map(id=>({id,name:id}))}]});
        if(!v)return;
        promote.disabled=true;const key=b.project_id+" / "+b.target_id;beginDefaultOperation(mount,key,"Promoció i desplegament");
-       try{await get(endpoint(b.project_id,b.target_id)+"/promote-deploy",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({commit:qa.status.commit,confirmed:true,identity:v.identity})});finishDefaultOperation(mount,key,true,"Producció desplegada · "+b.project_id);}
+       try{await get(endpoint(b.project_id,b.target_id)+"/promote-deploy",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({commit:qa.status.commit,confirmed:true,identity:preferred.length===1?preferred[0]:v.identity})});finishDefaultOperation(mount,key,true,"Producció desplegada · "+b.project_id);}
        catch(e){finishDefaultOperation(mount,key,false,e.message);}
       }catch(e){notice(mount,e.message,true);}
      };actions.appendChild(promote);
@@ -207,7 +209,14 @@ async function render(){
     actions.appendChild(deploy);
    }
    if(!actions.children.length)actions.textContent="Sense accions disponibles";
-   body.appendChild(row);
+   if(engine==="Default"&&b){
+    const group=grouped.get(p.id)||[];group.push({row,b});grouped.set(p.id,group);
+   }else body.appendChild(row);
+  }
+  for(const group of grouped.values()){
+   group.sort((a,b)=>Number(a.b.target_id.startsWith("prod-"))-Number(b.b.target_id.startsWith("prod-")));
+   const row=document.createElement("tr");cell(row,group[0].row.cells[0].textContent);cell(row,"Default");
+   for(let i=2;i<6;i++){const td=document.createElement("td");for(const item of group){const line=document.createElement("div");line.style.cssText="padding:5px 0;min-height:28px";const label=document.createElement("strong");label.textContent=item.b.target_id.replace(/^test-/,"QA · ").replace(/^prod-/,"PROD · ")+" ";line.appendChild(label);while(item.row.cells[i].firstChild)line.appendChild(item.row.cells[i].firstChild);td.appendChild(line);}row.appendChild(td);}body.appendChild(row);
   }
   table.appendChild(body);wrapper.appendChild(table);mount.appendChild(wrapper);
   if(Object.keys(pending).length){const refreshPending=document.createElement("button");refreshPending.type="button";refreshPending.textContent="Actualitzar operacions";refreshPending.onclick=render;mount.appendChild(refreshPending);}
@@ -254,7 +263,7 @@ async function render(){
 }
 window.renderDevProjectsPage=function(){
  document.getElementById("title").textContent="Dev-Projects";
- document.getElementById("subtitle").textContent="Projectes · Git → QA → Validació";
+ document.getElementById("subtitle").textContent="Projectes · Git → QA → Validació → Producció";
  document.getElementById("summary").textContent="Gestió del cicle de desplegament";
  const content=document.getElementById("content");
  content.replaceChildren();

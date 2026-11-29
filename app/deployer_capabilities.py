@@ -75,7 +75,7 @@ def inventory():
 
 
 @router.get("/git-qa")
-def git_qa_versions():
+def git_qa_versions(include_production: bool = False):
     """Read current QA branch tips for configured projects; no checkout or deploy."""
     headers = {"Cache-Control": "no-store"}
     config = os.environ.get(_CONFIG_ENV)
@@ -90,17 +90,17 @@ def git_qa_versions():
     for project in sorted(projects.values(), key=lambda p: (p.id, p.target_id)):
         row = {"project_id": project.id, "target_id": project.target_id,
                "branch": project.branch, "commit": None, "available": False}
-        if project.branch != "qa":
+        if project.branch != "qa" and not include_production:
             row["status"] = "not_qa"
         else:
             try:
                 with git_session(project.repository,target_id=project.target_id) as env:
                     result = subprocess.run(
                     ["git", "-c", "credential.helper=", "ls-remote", "--exit-code",
-                     project.repository, "refs/heads/qa"],
+                     project.repository, "refs/heads/" + project.branch],
                     capture_output=True, text=True, timeout=8, check=False,
                     env=env)
-                match = re.fullmatch(r"([0-9a-f]{40})\s+refs/heads/qa\s*", result.stdout)
+                match = re.fullmatch(r"([0-9a-f]{40})\s+refs/heads/" + re.escape(project.branch) + r"\s*", result.stdout)
                 if result.returncode == 0 and match:
                     row["commit"] = match.group(1)
                     row["available"] = True

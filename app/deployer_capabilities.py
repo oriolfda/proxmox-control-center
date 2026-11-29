@@ -12,7 +12,7 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
 from default_deployer.core import ConfigError, load_config, parse_config
-from default_deployer.lab_registration import prepare_candidate, LAB_ID, TARGET_ID
+from default_deployer.lab_registration import prepare_candidate, verify_physical_isolation, LAB_ID, TARGET_ID
 from default_deployer.recovery import RecoveryError, assess_recovery
 
 router = APIRouter(prefix="/api/deployer", tags=["deployer"])
@@ -117,7 +117,8 @@ def lab_candidate():
     """Redacted offline compatibility check; never persists a candidate."""
     config = os.environ.get(_CONFIG_ENV)
     result = {"project_id": LAB_ID, "target_id": TARGET_ID,
-              "registered": None, "deployable": False, "read_only": True}
+              "registered": None, "deployable": False, "read_only": True,
+              "physical_isolation": "not_checked", "registration_enabled": False}
     status = "not_configured"
     if config:
         try:
@@ -132,6 +133,11 @@ def lab_candidate():
                 try:
                     prepare_candidate(raw)
                     status = "compatible"
+                    try:
+                        verify_physical_isolation(raw)
+                        result["physical_isolation"] = "verified"
+                    except ConfigError:
+                        result["physical_isolation"] = "not_verified"
                 except ConfigError:
                     status = "conflict"
         except (OSError, ValueError, TypeError, KeyError):

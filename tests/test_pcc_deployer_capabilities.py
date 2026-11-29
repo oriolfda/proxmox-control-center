@@ -110,12 +110,14 @@ class PCCDeployerCapabilitiesTests(unittest.TestCase):
         before = self.config.read_bytes()
         paths = sorted(self.config.parent.rglob("*"))
         result = json.loads(lab_simulation().body)
-        self.assertEqual(result["mode"], "synthetic_memory")
+        self.assertEqual(result["mode"], "synthetic_transaction")
         self.assertEqual(result["status"], "succeeded")
-        self.assertEqual(len(result["steps"]), 5)
+        self.assertEqual(len(result["steps"]), 6)
         self.assertTrue(result["restored_exactly"])
+        self.assertTrue(result["filesystem_transaction_checked"])
+        self.assertTrue(result["temporary_isolation_checked"])
         for flag in ("registered", "deployable", "registration_enabled",
-                     "physical_isolation_checked", "filesystem_transaction_checked"):
+                     "physical_isolation_checked"):
             self.assertFalse(result[flag])
         self.assertEqual(self.config.read_bytes(), before)
         self.assertEqual(sorted(self.config.parent.rglob("*")), paths)

@@ -5,16 +5,10 @@ import json
 import shlex
 import tarfile
 from pathlib import Path
-from app import site_config
 from app.remote import run
 from default_deployer.core import ConfigError
 
-def host_for(target_id):
-    host = next((h for h in site_config.SITE_CONFIG.hosts_by_provider("docker")
-                 if "test-" + h.id == target_id and h.install_placement_allowed and h.primary_address), None)
-    if host is None:
-        raise ConfigError("Managed Docker host unavailable")
-    return host.to_legacy_docker_host()
+from app.deployer_environments import host_for
 
 def check_host(target_id):
     return run(host_for(target_id), "docker info --format '{{.ServerVersion}}' && docker compose version", timeout=15)
@@ -31,7 +25,7 @@ class RemoteRunner:
 
     def stop(self, path):
         if self.root:
-            self._compose("stop")
+            self._compose("down")
         return True
 
     def start(self, path):
@@ -52,8 +46,7 @@ class RemoteRunner:
         with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
             for entry in Path(path).iterdir():
                 archive.add(entry, arcname=entry.name)
-        if self.root is None:
-            self.root = run(self.host, "mktemp -d /tmp/pcc-qa.XXXXXXXX", timeout=15)
+        self.root = run(self.host, "mktemp -d /tmp/pcc-qa.XXXXXXXX", timeout=15)
         import re
         if not re.fullmatch(r"/tmp/pcc-qa\.[A-Za-z0-9]{8}", self.root):
             raise ConfigError("Unexpected remote staging path")

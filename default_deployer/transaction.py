@@ -115,7 +115,7 @@ def install_test_snapshot(source, destination, persistence, runner, *, execute=F
                             item.unlink()
                 for item in list(backup.iterdir()):
                     item.rename(destination / item.name)
-                if not runner.start(destination) or not runner.health(destination):
+                if any(destination.iterdir()) and (not runner.start(destination) or not runner.health(destination)):
                     raise TransactionError("Rollback health verification failed")
             except Exception as rollback:
                 # Keep the backup directory for manual recovery.

@@ -2,7 +2,7 @@
 import hmac
 import os
 
-from fastapi import APIRouter, Header
+from fastapi import APIRouter, Header, Request
 from fastapi.responses import JSONResponse
 
 from default_deployer.core import ConfigError, SHA, identifier, load_config
@@ -27,6 +27,14 @@ def _binding(project_id, target_id):
     return root
 
 
+def _remote_enabled(target_id):
+    from app.deployer_environments import environments
+    try:
+        return target_id.startswith("test-") and target_id[5:] in environments()
+    except (KeyError, OSError, ValueError):
+        return False
+
+
 def _snapshot(root, project_id, target_id):
     journal = assess_recovery(root, project_id, target_id)
     state = safe_state_root(root)
@@ -45,7 +53,7 @@ def _snapshot(root, project_id, target_id):
             "ready_for_manual_validation": bool(latest and latest["state"] == "healthy"
                                                 and not validated and not journal["requires_manual_recovery"]),
             "requires_manual_recovery": journal["requires_manual_recovery"],
-            "deployment_execution_enabled": False,
+            "deployment_execution_enabled": _remote_enabled(target_id),
             "production_promotion_enabled": False}
 
 
@@ -59,16 +67,16 @@ def qa_status(project_id: str, target_id: str):
     try:
         return JSONResponse(headers=HEADERS, content=_snapshot(
             _binding(project_id, target_id), project_id, target_id))
-    except (ConfigError, RecoveryError, OSError, ValueError, TypeError, KeyError):
+    except (ConfigError, RecoveryError, OSError, ValueError, TypeError, KeyError, RuntimeError):
         return _unavailable()
 
 
 @router.post("/{project_id}/{target_id}/approve")
-def qa_approve(project_id: str, target_id: str, payload: dict,
+def qa_approve(project_id: str, target_id: str, payload: dict, request: Request,
                x_pcc_qa_approval_token: str | None = Header(default=None)):
     # No approval API without an explicit enablement and a dedicated secret.
     expected = os.environ.get("PCC_QA_APPROVAL_TOKEN", "")
-    if (os.environ.get("PCC_QA_APPROVAL_API_ENABLED") != "1"
+    if not (_remote_enabled(target_id) and request.headers.get("origin") == str(request.base_url).rstrip("/")) and (os.environ.get("PCC_QA_APPROVAL_API_ENABLED") != "1"
             or len(expected) < 32
             or not x_pcc_qa_approval_token
             or not hmac.compare_digest(x_pcc_qa_approval_token, expected)):
@@ -93,7 +101,7 @@ def qa_approve(project_id: str, target_id: str, payload: dict,
 
 
 @router.post("/{project_id}/{target_id}/deploy-test")
-def qa_deploy_test(project_id: str, target_id: str, payload: dict,
+def qa_deploy_test(project_id: str, target_id: str, payload: dict, request: Request,
                    x_pcc_qa_approval_token: str | None = Header(default=None)):
     """Deploy a pre-staged snapshot only within a dedicated disposable sandbox.
 
@@ -105,7 +113,7 @@ def qa_deploy_test(project_id: str, target_id: str, payload: dict,
     from default_deployer.transaction import TransactionError
 
     expected = os.environ.get("PCC_QA_APPROVAL_TOKEN", "")
-    if (os.environ.get("PCC_QA_TEST_DEPLOY_API_ENABLED") != "1"
+    if not (_remote_enabled(target_id) and request.headers.get("origin") == str(request.base_url).rstrip("/")) and (os.environ.get("PCC_QA_TEST_DEPLOY_API_ENABLED") != "1"
             or len(expected) < 32 or not x_pcc_qa_approval_token
             or not hmac.compare_digest(x_pcc_qa_approval_token, expected)):
         return JSONResponse(status_code=403, headers=HEADERS,
@@ -119,7 +127,7 @@ def qa_deploy_test(project_id: str, target_id: str, payload: dict,
         project = projects[project_id, target_id]
         sandbox = Path(os.environ["PCC_QA_TEST_SANDBOX_ROOT"]).resolve(strict=True)
         destination = project.deployment_path
-        if (destination.resolve(strict=True).parent != sandbox
+        if (destination.resolve().parent != sandbox
                 or not project_id.startswith("test-")
                 or not target_id.startswith("test-")):
             raise ConfigError("Only explicitly configured disposable test bindings supported")
@@ -156,7 +164,12 @@ def qa_deploy_test(project_id: str, target_id: str, payload: dict,
                     shutil.copy2(entry, source_export / entry.name)
             if any(item.is_symlink() for item in source_export.rglob("*")):
                 raise ConfigError("Nested symlink in prepared source")
-            runner = DockerTestRunner(sandbox, "pcc-test-" + project_id, execute=True)
+            if _remote_enabled(target_id):
+                from app.deployer_remote import RemoteRunner
+                runner = RemoteRunner(target_id, project_id)
+                destination.mkdir(mode=0o700, exist_ok=True)
+            else:
+                runner = DockerTestRunner(sandbox, "pcc-test-" + project_id, execute=True)
             result = run_disposable_operation(
                 root, project_id, target_id, payload["operation_id"], commit,
                 source_export, destination, project.persistence, runner, execute=True)

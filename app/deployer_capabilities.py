@@ -214,7 +214,13 @@ def register_project(payload: dict):
 
 @router.get("/hosts")
 def deployer_hosts():
-    from app import site_config
-    return {"hosts": [{"id": h.id, "name": h.display_name}
-                      for h in site_config.SITE_CONFIG.hosts_by_provider("docker")
-                      if h.install_placement_allowed and h.primary_address]}
+    from app.deployer_environments import environments
+    return {"hosts": [{"id": k, "name": k} for k in environments()]}
+
+@router.post("/environments")
+def add_environment(payload: dict):
+    from app.deployer_environments import save_environment
+    try:
+        return save_environment(payload)
+    except (ValueError, RuntimeError, OSError, KeyError, subprocess.TimeoutExpired):
+        return JSONResponse(status_code=400,content={"status":"Environment or SSH verification failed"})

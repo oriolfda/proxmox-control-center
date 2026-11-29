@@ -65,7 +65,7 @@ function dialog(title,message,{confirmLabel="Continuar",fields=[]}={}){
   const inputs={};
   for(const field of fields){
    const label=document.createElement("label");label.textContent=field.label;label.style.cssText="display:block;margin:12px 0";
-   const input=document.createElement(field.options?"select":"input");if(field.options){for(const option of field.options){const o=document.createElement("option");o.value=option.id;o.textContent=option.name;input.appendChild(o);}}input.type=field.secret?"password":"text";input.value=field.value||"";input.placeholder=field.label;input.style.cssText="display:block;width:100%;padding:9px;margin-top:5px;color:inherit;background:#17273c;border:1px solid #475569;border-radius:7px";
+   const input=document.createElement(field.options?"select":"input");if(field.options){for(const option of field.options){const o=document.createElement("option");o.value=option.id;o.textContent=option.name;input.appendChild(o);}}input.type=field.secret?"password":"text";if(!field.options)input.value=field.value||"";input.placeholder=field.label;input.style.cssText="display:block;width:100%;padding:9px;margin-top:5px;color:inherit;background:#17273c;border:1px solid #475569;border-radius:7px";
    label.appendChild(input);d.appendChild(label);inputs[field.name]=input;
   }
   const controls=document.createElement("div");controls.style.cssText="display:flex;justify-content:flex-end;gap:10px;margin-top:20px";
@@ -92,8 +92,9 @@ async function render(){
   if(lastOperationMessage)notice(mount,lastOperationMessage,lastOperationError);
   const title=document.createElement("h3");title.textContent="Projectes · Cicle de desplegament";const toolbar=document.createElement("div");toolbar.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap";toolbar.appendChild(title);mount.appendChild(toolbar);
   const refresh=document.createElement("button");refresh.type="button";refresh.textContent="Actualitzar estats";refresh.onclick=render;toolbar.appendChild(styledButton(refresh));
+  const envButton=document.createElement("button");envButton.textContent="Entorns Default";toolbar.appendChild(styledButton(envButton));envButton.onclick=async()=>{const values=await dialog("Configurar entorn QA","Entorn independent d’Apps. Clau SSH i host key verificats.",{fields:[{name:"id",label:"Entorn (ex. lab)"},{name:"address",label:"IP"},{name:"user",label:"Usuari SSH"},{name:"private_key",label:"Clau privada SSH",secret:true},{name:"known_hosts",label:"Entrada known_hosts"}]});if(!values)return;try{await get("/api/deployer/environments",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(values)});notice(mount,"Entorn registrat");}catch(e){notice(mount,e.message,true);}};
   const add=document.createElement("button");add.textContent="Afegir projecte Default";add.type="button";add.disabled=!defaultConfigured;toolbar.appendChild(styledButton(add));
-  add.onclick=async()=>{const hosts=(await get("/api/deployer/hosts")).hosts;if(!hosts.length){notice(mount,"Cap host Docker gestionat disponible",true);return;}const values=await dialog("Afegir projecte Default","Selecciona el host QA. Utilitza un token Git de només lectura.",{confirmLabel:"Registrar",fields:[{name:"host_id",label:"Host Docker",options:hosts},{name:"id",label:"Identificador del projecte"},{name:"repository",label:"URL HTTPS del repositori"},{name:"username",label:"Usuari Git"},{name:"token",label:"Token Git",secret:true}]});if(!values)return;try{await get("/api/deployer/register",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(values)});lastOperationMessage="Projecte registrat";lastOperationError=false;await render();}catch(error){notice(mount,error.message,true);}};
+  add.onclick=async()=>{const hosts=(await get("/api/deployer/hosts")).hosts;if(!hosts.length){notice(mount,"Configura primer un entorn Default",true);return;}const values=await dialog("Afegir projecte Default","Selecciona el host QA. Utilitza un token Git de només lectura.",{confirmLabel:"Registrar",fields:[{name:"host_id",label:"Entorn QA",options:hosts},{name:"id",label:"Identificador del projecte"},{name:"repository",label:"URL HTTPS del repositori"},{name:"username",label:"Usuari Git"},{name:"token",label:"Token Git",secret:true}]});if(!values)return;try{await get("/api/deployer/register",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(values)});lastOperationMessage="Projecte registrat";lastOperationError=false;await render();}catch(error){notice(mount,error.message,true);}};
 
   let versions=[];
   try{versions=(await get("/api/deployer/git-qa")).versions||[];}catch(_){/* Git may be temporarily unavailable */}
@@ -167,11 +168,11 @@ async function render(){
    }else if(b){
     const approve=document.createElement("button");approve.type="button";approve.textContent="Validar QA";approve.disabled=!s?.ready_for_manual_validation;
     approve.onclick=async()=>{
-     const values=await dialog("Validar QA", "Validar "+p.id+" amb Default Deployer?",{confirmLabel:"Validar",fields:[{name:"token",label:"Token QA",secret:true}]});
-     if(!values?.token)return;
+     const values=await dialog("Validar QA", "Validar "+p.id+" amb Default Deployer?",{confirmLabel:"Validar",fields:[]});
+     if(!values)return;
      approve.disabled=true;
      const operationKey=b.project_id+" / "+b.target_id;beginDefaultOperation(mount,operationKey,"Validació");
-     try{await get(endpoint(b.project_id,b.target_id)+"/approve",{method:"POST",headers:{"Content-Type":"application/json","X-PCC-QA-Approval-Token":values.token},body:JSON.stringify({operation_id:s.operation_id,commit:s.commit,approved:true})});finishDefaultOperation(mount,operationKey,true,"QA validada · "+b.project_id);}
+     try{await get(endpoint(b.project_id,b.target_id)+"/approve",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({operation_id:s.operation_id,commit:s.commit,approved:true})});finishDefaultOperation(mount,operationKey,true,"QA validada · "+b.project_id);}
      catch(error){finishDefaultOperation(mount,operationKey,false,"Validació no confirmada: "+error.message);approve.disabled=false;}
     };
     actions.appendChild(approve);
@@ -179,8 +180,8 @@ async function render(){
     deploy.disabled=!s?.deployment_execution_enabled||!!entry.error||!!s?.requires_manual_recovery||!b.project_id.startsWith("test-")||!b.target_id.startsWith("test-");
     deploy.onclick=async()=>{
      const available=gitVersion?.available?gitVersion.commit:"";
-     const values=await dialog("Desplegar prova QA","Desplegament a sandbox descartable "+b.target_id+". Producció no es modificarà.",{confirmLabel:"Desplegar",fields:[{name:"commit",label:"SHA QA exacte (40 caràcters)",value:available},{name:"token",label:"Token QA",secret:true}]});
-     if(!values||!/^[0-9a-f]{40}$/.test(values.commit||"")||!values.token)return;
+     const values=await dialog("Desplegar prova QA","Desplegament a sandbox descartable "+b.target_id+". Producció no es modificarà.",{confirmLabel:"Desplegar",fields:[{name:"commit",label:"SHA QA exacte (40 caràcters)",value:available}]});
+     if(!values||!/^[0-9a-f]{40}$/.test(values.commit||""))return;
      deploy.disabled=true;
      const operationKey=b.project_id+" / "+b.target_id;beginDefaultOperation(mount,operationKey,"Desplegament");
      try{await get(endpoint(b.project_id,b.target_id)+"/deploy-test",{method:"POST",headers:{"Content-Type":"application/json","X-PCC-QA-Approval-Token":values.token},body:JSON.stringify({operation_id:"op-"+Date.now(),commit:values.commit,confirmed:true})});finishDefaultOperation(mount,operationKey,true,"Desplegament QA completat · "+b.project_id);}

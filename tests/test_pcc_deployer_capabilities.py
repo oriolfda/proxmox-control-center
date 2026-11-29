@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from app.deployer_capabilities import capabilities, inventory, lab_candidate
+from app.deployer_capabilities import capabilities, inventory, lab_candidate, lab_simulation
 from default_deployer.recovery import append_operation_event
 
 
@@ -104,6 +104,28 @@ class PCCDeployerCapabilitiesTests(unittest.TestCase):
     def test_lab_candidate_invalid_config(self):
         self.config.write_text("invalid")
         self.assertEqual(json.loads(lab_candidate().body)["status"], "unavailable")
+
+    def test_simulation_ignores_active_configuration(self):
+        self.config.write_bytes(b"invalid active configuration")
+        before = self.config.read_bytes()
+        paths = sorted(self.config.parent.rglob("*"))
+        result = json.loads(lab_simulation().body)
+        self.assertEqual(result["mode"], "synthetic_memory")
+        self.assertEqual(result["status"], "succeeded")
+        self.assertEqual(len(result["steps"]), 5)
+        self.assertTrue(result["restored_exactly"])
+        for flag in ("registered", "deployable", "registration_enabled",
+                     "physical_isolation_checked", "filesystem_transaction_checked"):
+            self.assertFalse(result[flag])
+        self.assertEqual(self.config.read_bytes(), before)
+        self.assertEqual(sorted(self.config.parent.rglob("*")), paths)
+
+    def test_simulation_contract_keeps_real_actions_disabled(self):
+        result = json.loads(lab_candidate().body)
+        self.assertTrue(result["simulation_enabled"])
+        self.assertFalse(result["registration_enabled"])
+        self.assertFalse(result["recovery_enabled"])
+        self.assertEqual(result["authorization"]["state"], "disabled")
 
     def test_corruption_fails_closed(self):
         (self.state / "example--qa.operations.jsonl").write_text("invalid")

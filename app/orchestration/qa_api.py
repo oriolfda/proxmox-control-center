@@ -376,14 +376,24 @@ def promote_adopted(project_id: str, target_id: str, payload: dict, request: Req
                 def git(*args):
                     result = subprocess.run(["git",*args],cwd=tmp,env=env,capture_output=True,text=True,timeout=120)
                     if result.returncode:
-                        raise ValueError("Git promotion refused: verify ancestry and permissions")
+                        raise ValueError({
+                            "init": "Cannot initialize temporary Git repository",
+                            "fetch": "Cannot read QA/main from Git using production identity",
+                            "push": "Git push rejected: verify production identity write permission or concurrent main update",
+                        }.get(args[0], "Git operation failed: " + args[0]))
                     return result.stdout.strip()
                 git("init","--quiet")
                 git("fetch","--no-tags",prod.repository,"refs/heads/qa:refs/heads/pcc-qa","refs/heads/main:refs/heads/pcc-main")
                 if git("rev-parse","pcc-qa") != commit:
                     raise ValueError("QA branch changed")
-                git("merge-base","--is-ancestor","pcc-main",commit)
-                git("merge-base","--is-ancestor",old,commit)
+                try:
+                    git("merge-base","--is-ancestor","pcc-main",commit)
+                except ValueError:
+                    raise ValueError("Git main is not an ancestor of validated QA; promotion refused") from None
+                try:
+                    git("merge-base","--is-ancestor",old,commit)
+                except ValueError:
+                    raise ValueError("Production checkout "+old[:12]+" is not an ancestor of validated QA "+commit[:12]+"; promotion refused") from None
                 git("push",prod.repository,commit+":refs/heads/main")
                 promoted = True
             deploy_adopted(prod,a,commit)

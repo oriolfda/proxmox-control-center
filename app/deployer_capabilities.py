@@ -528,6 +528,9 @@ def discover_installation(payload: dict):
             item={"type":kind,"source":m.get("Name") if kind=="volume" else source,"destination":m.get("Destination")}
             if item not in details:
                 details.append(item)
-        return {"found":True,"path":path,"compose":Path(compose).name,"name":name,"persistence":sorted(persistence),"mounts":details,"env_exists":run(host,"if test -f "+shlex.quote(path+"/.env")+"; then echo yes; else echo no; fi",timeout=10)=="yes"}
+        lock="/run/lock/uriester-deploy-"+name+".lock"
+        # Existence alone does not establish that both engines use this lock.
+        lock_exists=run(host,"if test -f "+shlex.quote(lock)+"; then echo yes; else echo no; fi",timeout=10)=="yes"
+        return {"lock":lock,"lock_exists":lock_exists,"lock_verified":False,"found":True,"path":path,"compose":Path(compose).name,"name":name,"persistence":sorted(persistence),"mounts":details,"env_exists":run(host,"if test -f "+shlex.quote(path+"/.env")+"; then echo yes; else echo no; fi",timeout=10)=="yes"}
     except (ValueError,KeyError,TypeError,OSError,RuntimeError):
         return JSONResponse(status_code=400,content={"status":"Installation discovery failed"})

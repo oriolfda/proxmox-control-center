@@ -63,7 +63,7 @@ function dialog(title,message,{confirmLabel="Continuar",fields=[]}={}){
  return new Promise(resolve=>{
   const d=document.createElement("dialog");d.className="pj-dialog";d.style.cssText="background:#101827;color:#e5e7eb;border:1px solid #475569;border-radius:14px;padding:24px;max-width:520px;width:min(90vw,520px)";
   const heading=document.createElement("h3");heading.textContent=title;d.appendChild(heading);
-  const body=document.createElement("p");body.textContent=message;d.appendChild(body);
+  const body=document.createElement("p");body.style.whiteSpace="pre-line";body.textContent=message;d.appendChild(body);
   const inputs={};
   for(const field of fields){
    const label=document.createElement("label");label.textContent=field.label;label.style.cssText="display:block;margin:12px 0";
@@ -295,7 +295,7 @@ async function render(){
       const found=await get("/api/deployer/discover-installation",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,target_id:target})});
       if(!found.found){await dialog("Instal·lació no detectada",target+" · No s’ha trobat cap contenidor amb aquest projecte Compose. El registre queda aturat; no es desplegarà res.",{confirmLabel:"Tancar"});return;}
       const mounts=found.mounts.map(m=>m.type+" · "+m.source+" → "+m.destination).join("\n");
-      const a=await dialog("Instal·lació "+target.replace(/^(test|prod)-/,""),"Configuració detectada. Revisa els mounts: "+mounts+" · .env: "+(found.env_exists?"detectat":"no detectat")+". Confirma el bloqueig compartit.",{fields:[{name:"path",label:"Directori d’instal·lació",value:found.path},{name:"compose",label:"Fitxer Compose",value:found.compose},{name:"name",label:"Projecte Docker",value:found.name},{name:"lock",label:"Fitxer de bloqueig compartit"},{name:"persistence",label:"Directoris persistents (separats per comes)",value:found.persistence.join(",")}]});if(!a)return;configs.push({...a,target_id:target});
+      const a=await dialog("Instal·lació "+target.replace(/^(test|prod)-/,""),"Configuració detectada. Revisa els mounts: "+mounts+" · .env: "+(found.env_exists?"detectat":"no detectat")+".\\nBloqueig proposat segons la convenció O01: "+(found.lock_exists?"fitxer detectat, ús compartit no verificat":"fitxer no detectat, ús compartit no verificat")+".",{fields:[{name:"path",label:"Directori d’instal·lació",value:found.path},{name:"compose",label:"Fitxer Compose",value:found.compose},{name:"name",label:"Projecte Docker",value:found.name},{name:"lock",label:"Bloqueig compartit (proposat)",value:found.lock},{name:"persistence",label:"Directoris persistents (separats per comes)",value:found.persistence.join(",")}]});if(!a)return;configs.push({...a,target_id:target});
      }
      const send=(path,body)=>get("/api/deployer/"+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
      await send("attach-existing",{...v,id,installations:configs});notice(mount,"Orquestrador registrat · "+id);await render();

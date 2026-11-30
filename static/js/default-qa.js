@@ -6,6 +6,8 @@ async function get(url,opts){const r=await fetch(url,{cache:"no-store",...opts})
 const cell=(row,value)=>{const td=document.createElement("td");td.textContent=value;row.appendChild(td);return td;};
 const button=(row,label,disabled,action)=>{const td=document.createElement("td");const b=document.createElement("button");b.type="button";b.textContent=label;b.disabled=disabled;b.onclick=action;td.appendChild(b);row.appendChild(td);return b;};
 let rendering=false;
+let selectedProject=null;
+const projectPreferences=()=>{try{return JSON.parse(localStorage.getItem("pcc-project-orchestrators")||"{}");}catch(_){return {};}};
 let simulationRunning=false, simulationResult=null;
 function styledButton(b){
  b.style.cssText="width:auto;padding:7px 12px;border:1px solid var(--border,#334155);border-radius:7px;background:var(--panel,#1e293b);color:inherit;font:inherit;cursor:pointer";
@@ -260,12 +262,47 @@ async function render(){
     const group=grouped.get(p.id)||[];group.push({row,b});grouped.set(p.id,group);
    }else body.appendChild(row);
   }
-  for(const group of grouped.values()){
-   group.sort((a,b)=>Number(a.b.target_id.startsWith("prod-"))-Number(b.b.target_id.startsWith("prod-")));
-   const row=document.createElement("tr");row.dataset.key="Default:"+group[0].b.project_id;row.dataset.revision=JSON.stringify(group.map(x=>x.row.dataset.revision));cell(row,group[0].row.cells[0].textContent);cell(row,"Default");
-   for(let i=2;i<6;i++){const td=document.createElement("td");for(const item of group){const line=document.createElement("div");line.style.cssText="padding:5px 0;min-height:28px";const label=document.createElement("strong");label.textContent=item.b.target_id.replace(/^test-/,"QA · ").replace(/^prod-/,"PROD · ")+" ";line.appendChild(label);while(item.row.cells[i].firstChild)line.appendChild(item.row.cells[i].firstChild);td.appendChild(line);}row.appendChild(td);}body.appendChild(row);
+  const unified=new Map();
+  function addRoute(id,engine,row,b=null){if(!unified.has(id))unified.set(id,[]);unified.get(id).push({engine,row,b});}
+  for(const row of Array.from(body.rows))addRoute(row.cells[0].textContent,"O01",row);
+  for(const group of grouped.values())for(const item of group)addRoute(item.row.cells[0].textContent,"Default",item.row,item.b);
+  body.replaceChildren();header.replaceChildren();
+  for(const label of ["Projecte","QA","PROD","Acció"]){const th=document.createElement("th");th.textContent=label;header.appendChild(th);}
+  const detail=document.createElement("aside");detail.style.cssText="min-width:0;display:grid;align-content:start;gap:12px;padding:14px;border:1px solid var(--border,#334155);border-radius:10px";
+  const preferences=projectPreferences();
+  if(!unified.has(selectedProject))selectedProject=unified.keys().next().value;
+  const rows=new Map();
+  function choose(id){selectedProject=id;for(const [name,row] of rows)row.style.background=name===id?"#20334b":"";showDetail(id);}
+  function showDetail(id){
+   detail.replaceChildren();const routes=unified.get(id);if(!routes)return;
+   const title=document.createElement("h3");title.textContent=id;detail.appendChild(title);
+   const engines=[...new Set(routes.map(x=>x.engine))];const engine=engines.includes(preferences[id])?preferences[id]:engines.includes("Default")?"Default":engines[0];
+   const label=document.createElement("label");label.textContent="Orquestrador per defecte";const select=document.createElement("select");for(const name of engines){const o=document.createElement("option");o.value=name;o.textContent=name;select.appendChild(o);}select.value=engine;select.style.cssText="display:block;width:100%;margin-top:6px";label.appendChild(select);detail.appendChild(label);
+   select.onchange=()=>{preferences[id]=select.value;localStorage.setItem("pcc-project-orchestrators",JSON.stringify(preferences));render();};
+   const actual=routes.filter(x=>x.engine==="Default");
+   const git=document.createElement("div");git.textContent="⑂ Repositori Git · "+(actual.map(x=>x.row.cells[2].textContent).join(" / ")||routes[0].row.cells[2].textContent);git.style.cssText="padding:12px;border:1px solid var(--border,#334155);border-radius:8px";detail.appendChild(git);
+   for(const prod of [false,true]){
+    const arrow=document.createElement("div");arrow.textContent=prod?"↓ Promoció":"↓ Desplegament";arrow.style.textAlign="center";detail.appendChild(arrow);
+    const route=routes.find(x=>x.engine===engine&&(prod?x.b?.target_id.startsWith("prod-"):!x.b||x.b.target_id.startsWith("test-")));
+    const observed=actual.find(x=>prod?x.b.target_id.startsWith("prod-"):x.b.target_id.startsWith("test-"))||route;
+    const panel=document.createElement("section");panel.style.cssText="padding:14px;border:1px solid var(--border,#334155);border-radius:8px;display:grid;gap:8px";
+    const heading=document.createElement("strong");heading.textContent=(prod?"PROD":"QA")+" · "+(observed?.b?.target_id.replace(/^(test|prod)-/,"")||(prod?"No verificat":"T01"));panel.appendChild(heading);
+    const status=document.createElement("div");status.textContent=observed?observed.row.cells[4].textContent+" · "+observed.row.cells[3].textContent:"Sense estat verificat";panel.appendChild(status);
+    const controls=document.createElement("div");controls.style.cssText="display:flex;gap:6px;flex-wrap:wrap";if(route){for(const original of route.row.cells[5].querySelectorAll("button")){const btn=original.cloneNode(true);btn.onclick=()=>original.click();controls.appendChild(btn);}}else controls.textContent="Sense accions configurades per aquest orquestrador";panel.appendChild(controls);detail.appendChild(panel);
+   }
   }
-  table.appendChild(body);wrapper.appendChild(table);draft.appendChild(wrapper);
+  for(const [id,routes] of unified){
+   const row=document.createElement("tr");row.dataset.key=id;row.style.cursor="pointer";rows.set(id,row);
+   const engine=preferences[id]&&routes.some(x=>x.engine===preferences[id])?preferences[id]:routes.some(x=>x.engine==="Default")?"Default":"O01";
+   const qa=routes.find(x=>x.b?.target_id.startsWith("test-"))||routes.find(x=>x.engine==="O01"),prod=routes.find(x=>x.b?.target_id.startsWith("prod-"));
+   cell(row,id);cell(row,qa?qa.row.cells[4].textContent:"No verificat");cell(row,prod?prod.row.cells[4].textContent:"No verificat");
+   const actions=cell(row,"");const buttons=routes.filter(x=>x.engine===engine).flatMap(x=>Array.from(x.row.cells[5].querySelectorAll("button")));
+   const available=buttons.filter(x=>!x.disabled);const main=available.find(x=>/Validar/.test(x.textContent))||available.find(x=>/Promocionar/.test(x.textContent))||available.find(x=>/Desplegar/.test(x.textContent)&&qa?.row.cells[4].textContent!=="Validat");
+   if(main){const btn=main.cloneNode(true);btn.onclick=e=>{e.stopPropagation();main.click();};actions.appendChild(btn);}else actions.textContent=prod?.row.cells[4].textContent==="Desplegat a producció"?"Al dia":"Veure detall";
+   row.onclick=()=>choose(id);body.appendChild(row);
+  }
+  table.appendChild(body);wrapper.appendChild(table);
+  const layout=document.createElement("div");layout.style.cssText="display:grid;grid-template-columns:minmax(0,1.4fr) minmax(300px,1fr);gap:14px;align-items:start";layout.append(wrapper,detail);draft.appendChild(layout);choose(selectedProject);
   if(Object.keys(pending).length){const refreshPending=document.createElement("button");refreshPending.type="button";refreshPending.textContent="Actualitzar operacions";refreshPending.onclick=render;draft.appendChild(refreshPending);}
   scheduleOperationRefresh();
   const note=document.createElement("p");note.className="pj-muted";note.textContent="Accions segons l'orquestrador assignat i els permisos retornats pel backend. Sense promoció automàtica.";draft.appendChild(note);
@@ -304,7 +341,7 @@ async function render(){
   if(!defaultConfigured){const msg=document.createElement("p");msg.className="pj-muted";msg.setAttribute("role","status");msg.textContent="Default Deployer no configurat: els laboratoris només apareixeran a la taula de projectes actius després de registrar un binding en un sandbox aprovat. No es creen projectes de prova automàticament.";labPanel.appendChild(msg);}
 
   // Commit only changed rows and chrome after all asynchronous reads finish.
-  if(mount.isConnected)reconcileProjectView(mount,draft);
+  if(mount.isConnected)mount.replaceChildren(...draft.childNodes);
 
  }catch(e){if(!defaultInFlight.size)notice(mount,"Actualització no disponible: "+e.message,true);}
  finally{rendering=false;}

@@ -163,12 +163,12 @@ async function render(){
    row.dataset.key=engine+":"+p.id+":"+(b?.target_id||"");
    row.dataset.revision=JSON.stringify([p,entry,versions.filter(v=>v.project_id===p.id),pending[p.id],operationStates[p.id],statuses.filter(x=>x.binding.project_id===p.id)]);
    const gitVersion=versions.find(v=>v.project_id===p.id&&v.target_id===b?.target_id);
-   cell(row,p.id);cell(row,engine+(b&&engine==="Default"?" · "+b.target_id:""));
+   cell(row,b?.adoption?p.id.replace(/^test-/,""):p.id);cell(row,engine+(b&&engine==="Default"?" · "+b.target_id:""));
    cell(row,(b?(gitVersion?.branch||(b.target_id.startsWith("prod-")?"main":"qa"))+" · ":"qa · ")+(p.qa_commit?.slice(0,12)||gitVersion?.commit?.slice(0,12)||"—"));
    cell(row,p.deployed_commit?.slice(0,12)||b?.adoption?.commit?.slice(0,12)||s?.commit?.slice(0,12)||"—");
    const validated=!!p.deployed_commit&&p.validated_commit===p.deployed_commit;
    const newerQA=/^[0-9a-f]{40}$/.test(p.qa_commit||"")&&p.qa_commit!==p.deployed_commit;
-   cell(row,engine==="O01"?(newerQA?"Nova QA pendent":validated?"Validat":p.deployed_commit?"Pendent de validar":"Sense desplegament verificat"):entry?.error?"Estat no disponible":s?.requires_manual_recovery?"Recuperació pendent":b?.target_id.startsWith("prod-")&&s?.commit?"Desplegat a producció":s?.validated?"Validat":s?.ready_for_manual_validation?"Pendent de validar":s?.state||"Sense desplegament");
+   cell(row,engine==="O01"?(newerQA?"Nova QA pendent":validated?"Validat":p.deployed_commit?"Pendent de validar":"Sense desplegament verificat"):entry?.error?"Estat no disponible":s?.requires_manual_recovery?"Recuperació pendent":b?.adoption?(!b.adoption.commit?"Instal·lació no disponible":b.target_id.startsWith("prod-")?"Instal·lació adoptada":b.adoption.last_successful_deployment===b.adoption.commit?"Pendent de validar":"Instal·lació adoptada"):b?.target_id.startsWith("prod-")&&s?.commit?"Desplegat a producció":s?.validated?"Validat":s?.ready_for_manual_validation?"Pendent de validar":s?.state||"Sense desplegament");
    const actions=document.createElement("td");row.appendChild(actions);
    const operation=operationStates[p.id];
    if(operation){const state=document.createElement("span");state.className="pj-notice"+(operation.status==="failed"?" error":"");state.setAttribute("role","status");state.setAttribute("aria-live","polite");state.textContent="Operació "+operation.status+" · "+p.id;actions.appendChild(state);}

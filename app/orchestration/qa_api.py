@@ -289,7 +289,16 @@ def deploy_adopted_qa(project_id: str, target_id: str, payload: dict, request: R
         commit=payload["commit"]
         if not a or not target_id.startswith("test-") or project.branch!="qa" or payload.get("confirmed") is not True or not SHA.fullmatch(commit):
             raise ValueError("Explicit adopted QA deployment required")
-        deploy_adopted(project,a,commit)
+        from pathlib import Path
+        from app.credential_store import _atomic_json
+        import json
+        state = safe_state_root(os.environ["PCC_DEPLOYER_STATE_ROOT"])
+        with binding_lock(state,project_id,target_id):
+            path = Path(os.environ["PCC_DEPLOYER_CONFIG_FILE"]).parent / "adoptions" / (project_id+"--"+target_id+".json")
+            a = json.loads(path.read_text())
+            deploy_adopted(project,a,commit)
+            a["last_successful_deployment"] = commit
+            _atomic_json(path,a)
         return {"ok":True,"commit":commit}
     except (ValueError,KeyError,OSError,RuntimeError,TypeError,subprocess.SubprocessError) as exc:
         return JSONResponse(status_code=409,content={"status":"Deployment not confirmed; inspect current installation before retrying"})

@@ -396,3 +396,20 @@ def confirm_git_identity_endpoint(payload: dict):
         return confirm_git_identity(payload)
     except (ValueError,KeyError,RuntimeError,OSError,subprocess.SubprocessError) as exc:
         return JSONResponse(status_code=400,content={"status":str(exc) if isinstance(exc,ValueError) else "Git identity verification failed"})
+
+@router.get("/git-repositories")
+def git_repositories(service_id: str):
+    from app.deployer_git_services import services, origin
+    try:
+        service=services()[service_id]
+        _, projects=load_config(os.environ[_CONFIG_ENV])
+        repos={}
+        for project in projects.values():
+            try:
+                if origin(project.repository)==service["url"]:
+                    repos[project.repository]=project.repository.rsplit("/",1)[-1].removesuffix(".git")
+            except ValueError:
+                continue
+        return {"repositories":[{"id":url,"name":name+" · "+url} for url,name in sorted(repos.items())]}
+    except (ConfigError,ValueError,KeyError,OSError):
+        return JSONResponse(status_code=400,content={"status":"Cannot list configured repositories"})

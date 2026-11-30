@@ -427,8 +427,8 @@ def attach_existing(payload: dict):
         repo=payload["repository"]
         installs=payload["installations"]
         expected={"test-"+payload["host_id"]:"qa","prod-"+payload["production_host_id"]:payload["production_branch"]}
-        if len(installs)!=2 or {a["target_id"] for a in installs}!=set(expected):
-            raise ValueError("Both environments required")
+        if len(installs) not in (1,2) or len({a["target_id"] for a in installs})!=len(installs) or "test-"+payload["host_id"] not in {a["target_id"] for a in installs} or not {a["target_id"] for a in installs}<=set(expected):
+            raise ValueError("QA installation required")
         records={}
         for a in installs:
             if a.get("lock_coordination_confirmed") is not True:
@@ -449,7 +449,12 @@ def attach_existing(payload: dict):
             if len(result)!=2 or not re.fullmatch(r"[0-9a-f]{40}",result[0]) or result[1]!=expected[target]:
                 raise ValueError("Checkout verification failed")
             records[target]={"path":path,"compose":compose,"name":name,"lock":lock,"persistence":persistence,"commit":result[0],"branch":result[1]}
-        registration=register_project({k:v for k,v in payload.items() if k!="installations"})
+        registration_payload={k:v for k,v in payload.items() if k!="installations"}
+        if len(records)==1:
+            # Do not create a sandbox production binding for a real project.
+            registration_payload.pop("production_host_id")
+            registration_payload.pop("production_branch")
+        registration=register_project(registration_payload)
         if isinstance(registration,JSONResponse):
             return registration
         directory=Path(os.environ[_CONFIG_ENV]).parent/"adoptions"

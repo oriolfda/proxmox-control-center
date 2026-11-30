@@ -281,6 +281,22 @@ async function render(){
    detail.replaceChildren();const routes=unified.get(id);if(!routes)return;
    const title=document.createElement("h3");title.textContent=id;detail.appendChild(title);
    const menu=document.createElement("details");const summary=document.createElement("summary");summary.textContent="Opcions del projecte";menu.appendChild(summary);const hide=styledButton(document.createElement("button"));hide.textContent="Eliminar de la vista";hide.onclick=async()=>{if(await dialog("Eliminar de la vista",id+" deixarà de mostrar-se en aquest navegador. No s’elimina cap instal·lació, registre de desplegament, repositori ni dada. Les automatitzacions continuen actives.",{confirmLabel:"Eliminar de la vista"})){localStorage.setItem(hiddenKey,JSON.stringify([...new Set([...hidden,id])]));selectedProject=null;render();}};menu.appendChild(hide);detail.appendChild(menu);
+   if(!routes.some(x=>x.engine==="Default")){
+    const attach=styledButton(document.createElement("button"));attach.textContent="+ Afegir orquestrador";detail.appendChild(attach);
+    attach.onclick=async()=>{try{
+     const hosts=(await get("/api/deployer/hosts")).hosts,services=(await get("/api/deployer/git-services")).services;
+     const legacy=inventory.bindings.filter(b=>b.project_id==="test-"+id);
+     const source=discovered.find(p=>p.id===id)||{};
+     const v=await dialog("Afegir Default Orchestrator","Configura el circuit existent. No es desplegarà res.",{fields:[{name:"git_service",label:"Servei Git",options:services.map(s=>({id:s.id,name:s.id}))},{name:"repository",label:"Repositori Git",value:legacy[0]?.repository||source.repository||source.repo||""},{name:"host_id",label:"Entorn QA",options:hosts},{name:"production_host_id",label:"Entorn PROD",options:hosts},{name:"production_branch",label:"Branca PROD",value:"main"}]});if(!v)return;
+     if(v.host_id===v.production_host_id)throw Error("Selecciona entorns diferents");
+     const configs=[];
+     for(const [target,branch] of [["test-"+v.host_id,"qa"],["prod-"+v.production_host_id,v.production_branch]]){
+      const a=await dialog("Instal·lació "+target,"Confirma el directori, Compose i persistència de la instal·lació existent. No es modificarà el servidor.",{fields:[{name:"path",label:"Directori d’instal·lació"},{name:"compose",label:"Fitxer Compose",value:"compose.yml"},{name:"name",label:"Projecte Docker",value:id},{name:"lock",label:"Fitxer de bloqueig compartit"},{name:"persistence",label:"Directoris persistents (separats per comes)"}]});if(!a)return;configs.push({...a,target_id:target});
+     }
+     const send=(path,body)=>get("/api/deployer/"+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+     await send("attach-existing",{...v,id,installations:configs});notice(mount,"Orquestrador registrat · "+id);await render();
+    }catch(e){notice(mount,e.message,true);}};
+   }
    const engines=[...new Set(routes.map(x=>x.engine))];const engine=engines.includes(preferences[id])?preferences[id]:engines.includes("Default")?"Default":engines[0];
    const label=document.createElement("label");label.textContent="Orquestrador per defecte";const select=document.createElement("select");for(const name of engines){const o=document.createElement("option");o.value=name;o.textContent=name;select.appendChild(o);}select.value=engine;select.style.cssText="display:block;width:100%;margin-top:6px";label.appendChild(select);detail.appendChild(label);
    select.onchange=()=>{preferences[id]=select.value;localStorage.setItem("pcc-project-orchestrators",JSON.stringify(preferences));render();};

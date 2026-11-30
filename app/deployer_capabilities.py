@@ -68,6 +68,7 @@ def inventory():
                     adoption["commit"] = None
             bindings.append({
                 "adoption": adoption,
+                "repository": project.repository,
                 "project_id": project.id,
                 "target_id": project.target_id,
                 "requires_manual_recovery": status["requires_manual_recovery"],
@@ -187,7 +188,7 @@ def register_project(payload: dict):
         paired = set(payload) == legacy | {"production_host_id", "production_branch"}
         if set(payload) != legacy and not paired:
             raise ValueError("Invalid fields")
-        pid = "test-" + identifier(payload["id"], "project id")
+        pid = identifier(payload["id"], "project id")
         if len(pid) > 40:
             raise ValueError("Project name too long")
         repo = payload["repository"]
@@ -413,3 +414,47 @@ def git_repositories(service_id: str):
         return {"repositories":[{"id":url,"name":name+" · "+url} for url,name in sorted(repos.items())]}
     except (ConfigError,ValueError,KeyError,OSError):
         return JSONResponse(status_code=400,content={"status":"Cannot list configured repositories"})
+
+@router.post("/attach-existing")
+def attach_existing(payload: dict):
+    """Verify both installations before registering a new route. Never deploy."""
+    import shlex
+    from app.remote import run
+    from app.deployer_environments import host_for
+    from app.credential_store import _atomic_json
+    from default_deployer.core import identifier
+    try:
+        pid=identifier(payload["id"],"project id")
+        repo=payload["repository"]
+        installs=payload["installations"]
+        expected={"test-"+payload["host_id"]:"qa","prod-"+payload["production_host_id"]:payload["production_branch"]}
+        if len(installs)!=2 or {a["target_id"] for a in installs}!=set(expected):
+            raise ValueError("Both environments required")
+        records={}
+        for a in installs:
+            target=a["target_id"]
+            path,compose,name,lock=(a[k] for k in ("path","compose","name","lock"))
+            if not re.fullmatch(r"/[a-zA-Z0-9_./-]+",path) or ".." in Path(path).parts or not re.fullmatch(r"[a-zA-Z0-9_-]+\.ya?ml",compose) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]*",name) or not re.fullmatch(r"/run/lock/[a-zA-Z0-9_.-]+",lock):
+                raise ValueError("Invalid installation configuration")
+            persistence=[x.strip() for x in a["persistence"].split(",") if x.strip()]
+            if any(not re.fullmatch(r"[a-zA-Z0-9_-]+",x) for x in persistence):
+                raise ValueError("Invalid persistence")
+            q=shlex.quote
+            command="cd "+q(path)+" && test -f .env && test -z \"$(git status --porcelain)\" && test \"$(git remote get-url origin)\" = "+q(repo)+" && docker compose -p "+q(name)+" -f "+q(compose)+" config --quiet"
+            for item in persistence:
+                command+=" && test -d "+q(item)+" && test -z \"$(git ls-files -- "+q(item)+")\""
+            command+=" && test -z \"$(git ls-files -- .env)\" && git rev-parse HEAD && git branch --show-current"
+            result=run(host_for(target),command,timeout=30).splitlines()
+            if len(result)!=2 or not re.fullmatch(r"[0-9a-f]{40}",result[0]) or result[1]!=expected[target]:
+                raise ValueError("Checkout verification failed")
+            records[target]={"path":path,"compose":compose,"name":name,"lock":lock,"persistence":persistence,"commit":result[0],"branch":result[1]}
+        registration=register_project({k:v for k,v in payload.items() if k!="installations"})
+        if isinstance(registration,JSONResponse):
+            return registration
+        directory=Path(os.environ[_CONFIG_ENV]).parent/"adoptions"
+        directory.mkdir(mode=0o700,exist_ok=True)
+        for target,record in records.items():
+            _atomic_json(str(directory/(pid+"--"+target+".json")),record)
+        return {"ok":True}
+    except (ValueError,KeyError,TypeError,OSError,RuntimeError):
+        return JSONResponse(status_code=400,content={"status":"Installation verification failed; check paths, Git branch, Compose and persistence"})

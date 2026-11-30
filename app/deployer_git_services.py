@@ -130,3 +130,46 @@ def promotion_credentials(url):
                 raise ValueError("Configure Git promotion identity in Settings")
             return load_credential_secret(service["identities"][identity])
     raise ValueError("Git service not configured")
+
+def prepare_git_identity(payload):
+    import tempfile
+    service=services()[payload["id"]]
+    name=payload["identity"]
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_.-]{0,62}",name) or name in service.get("identities",{}):
+        raise ValueError("Invalid or existing identity")
+    if not service["url"].startswith("ssh:"):
+        raise ValueError("SSH service required")
+    known=load_credential_secret(service["identities"][payload["trust_identity"]])["known_hosts"]
+    ref="credential:git-pending/"+service["id"]+"."+name
+    from app.credential_store import credential_exists
+    if credential_exists(ref):
+        pending=load_credential_secret(ref)
+        return {"public_key":pending["public_key"]}
+    with tempfile.TemporaryDirectory() as tmp:
+        key=Path(tmp)/"key"
+        subprocess.run(["ssh-keygen","-q","-t","ed25519","-N","","-C",name,"-f",str(key)],check=True,timeout=10)
+        pending={"private_key":key.read_text(),"public_key":key.with_suffix(".pub").read_text().strip(),"known_hosts":known}
+    set_credential(ref,pending,kind="git-ssh",label=name)
+    return {"public_key":pending["public_key"]}
+
+def confirm_git_identity(payload):
+    from default_deployer.git_credentials import git_session
+    from app.credential_store import delete_credential
+    service=services()[payload["id"]]
+    name=payload["identity"]
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_.-]{0,62}",name) or name in service.get("identities",{}):
+        raise ValueError("Invalid or existing identity")
+    repo=payload["repository"]
+    if origin(repo)!=service["url"]:
+        raise ValueError("Repository must belong to selected Git service")
+    ref="credential:git-pending/"+service["id"]+"."+name
+    pending=load_credential_secret(ref)
+    with git_session(repo,pending) as env:
+        result=subprocess.run(["git","ls-remote",repo,"refs/heads/qa"],env=env,capture_output=True,text=True,timeout=30)
+        if result.returncode or not result.stdout.strip():
+            raise ValueError("Cannot read QA branch; check public key and repository access")
+    save_identity({"id":service["id"],"identity":name,"private_key":pending["private_key"],"known_hosts":pending["known_hosts"]})
+    if payload.get("promoter") is True:
+        bind_promoter({"id":service["id"],"identity":name})
+    delete_credential(ref)
+    return {"ok":True}

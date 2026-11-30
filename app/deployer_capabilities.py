@@ -380,3 +380,19 @@ def save_git_promoter(payload: dict):
         return bind_promoter(payload)
     except (ValueError,KeyError,RuntimeError,OSError):
         return JSONResponse(status_code=400,content={"status":"Git promotion binding failed"})
+
+@router.post("/git-identities/prepare")
+def prepare_git_identity_endpoint(payload: dict):
+    from app.deployer_git_services import prepare_git_identity
+    try:
+        return prepare_git_identity(payload)
+    except (ValueError,KeyError,RuntimeError,OSError,subprocess.SubprocessError):
+        return JSONResponse(status_code=400,content={"status":"Cannot prepare SSH identity; select an existing trusted Git identity"})
+
+@router.post("/git-identities/confirm")
+def confirm_git_identity_endpoint(payload: dict):
+    from app.deployer_git_services import confirm_git_identity
+    try:
+        return confirm_git_identity(payload)
+    except (ValueError,KeyError,RuntimeError,OSError,subprocess.SubprocessError) as exc:
+        return JSONResponse(status_code=400,content={"status":str(exc) if isinstance(exc,ValueError) else "Git identity verification failed"})

@@ -288,8 +288,9 @@ async function render(){
     const panel=document.createElement("section");panel.style.cssText="padding:14px;border:1px solid var(--border,#334155);border-radius:8px;display:grid;gap:8px";
     const heading=document.createElement("strong");heading.textContent=(prod?"PROD":"QA")+" · "+(observed?.b?.target_id.replace(/^(test|prod)-/,"")||(prod?"No verificat":"T01"));panel.appendChild(heading);
     const status=document.createElement("div");status.textContent=observed?observed.row.cells[4].textContent+" · "+observed.row.cells[3].textContent:"Sense estat verificat";panel.appendChild(status);
-    const controls=document.createElement("div");controls.style.cssText="display:flex;gap:6px;flex-wrap:wrap";if(route){for(const original of route.row.cells[5].querySelectorAll("button")){const btn=original.cloneNode(true);if(!prod&&observed?.row.cells[4].textContent==="Validat"&&/Validar/.test(btn.textContent))btn.disabled=true;btn.onclick=()=>{if(!btn.disabled)original.click();};controls.appendChild(btn);}}else controls.textContent="Sense accions configurades per aquest orquestrador";panel.appendChild(controls);detail.appendChild(panel);
+    detail.appendChild(panel);
    }
+   const main=rows.get(id)?.cells[3]?.querySelector("button");if(main){const btn=styledButton(main.cloneNode(true));btn.onclick=()=>main.click();detail.appendChild(btn);}
   }
   for(const [id,routes] of unified){
    const row=document.createElement("tr");row.dataset.key=id;row.style.cursor="pointer";rows.set(id,row);
@@ -299,8 +300,12 @@ async function render(){
    const actions=cell(row,"");const buttons=routes.filter(x=>x.engine===engine).flatMap(x=>Array.from(x.row.cells[5].querySelectorAll("button")));
    const qaValidated=qa?.row.cells[4].textContent==="Validat";
    const productionCurrent=qaValidated&&prod?.row.cells[4].textContent==="Desplegat a producció"&&qa.row.cells[3].textContent===prod.row.cells[3].textContent;
-   const available=buttons.filter(x=>!x.disabled&&!productionCurrent&&!(qaValidated&&/Validar/.test(x.textContent)));const main=available.find(x=>/Validar/.test(x.textContent))||available.find(x=>/Promocionar/.test(x.textContent))||available.find(x=>/Desplegar/.test(x.textContent)&&qa?.row.cells[4].textContent!=="Validat");
-   if(main){const btn=main.cloneNode(true);btn.onclick=e=>{e.stopPropagation();main.click();};actions.appendChild(btn);}else actions.textContent=prod?.row.cells[4].textContent==="Desplegat a producció"?"Al dia":"Veure detall";
+   const gitTip=qa?.row.cells[2].textContent.split(" · ").pop(),deployed=qa?.row.cells[3].textContent;
+   const newer=!!gitTip&&/^[a-f0-9]{12}$/.test(gitTip)&&gitTip!==deployed;
+   const busy=routes.some(x=>pending[x.b?.project_id||id]||[...defaultInFlight.keys()].some(k=>k.startsWith((x.b?.project_id||id)+" / ")));
+   const available=buttons.filter(x=>!x.disabled&&!busy);
+   const main=newer?available.find(x=>/^Desplegar/.test(x.textContent)&&!/producció|PROD/i.test(x.textContent)):productionCurrent?null:qaValidated?available.find(x=>/^Promocionar/.test(x.textContent)):available.find(x=>/^Validar/.test(x.textContent));
+   if(main){const btn=main.cloneNode(true);btn.onclick=e=>{e.stopPropagation();main.click();};actions.appendChild(btn);}else actions.textContent=busy?"En curs":productionCurrent&&!newer?"Al dia":"Sense acció disponible";
    row.onclick=()=>choose(id);body.appendChild(row);
   }
   table.appendChild(body);wrapper.appendChild(table);
@@ -384,6 +389,15 @@ await send("git-identities/confirm",{id:s.id,identity:v.identity,repository:v.re
  section("Entorns de desplegament",environments.map(x=>x.id+" · "+x.address+" · "+x.user));
  for(const s of services){const ids=Object.keys(s.identities||{});if(ids.length)action("Identitat de promoció · "+s.id+" · "+(s.promoter||"No assignada"),async()=>{const v=await dialog("Identitat de promoció Git","Identitat amb permís d’escriptura, independent dels deployers.",{fields:[{name:"identity",label:"Identitat",options:ids.map(id=>({id,name:id}))}]});if(v)await post("git-promoters",{id:s.id,...v});});}
  for(const s of services){const ids=Object.keys(s.identities||{});if(ids.length&&environments.length)action("Assignar identitat a entorn · "+s.id,async()=>{const v=await dialog("Assignar identitat Git","Selecciona una identitat existent.",{fields:[{name:"environment",label:"Entorn",options:environments.map(x=>({id:x.id,name:x.id}))},{name:"identity",label:"Identitat",options:ids.map(id=>({id,name:id}))}]});if(v)await post("git-bindings",{id:s.id,...v});});}
+ const installationInventory=await get("/api/deployer/inventory");
+ section("Instal·lacions de projectes",[]);
+ for(const b of installationInventory.bindings||[]){
+  const line=document.createElement("div");line.style.cssText="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0";mount.appendChild(line);
+  const label=document.createElement("span");label.textContent=b.project_id+" · "+b.target_id;line.appendChild(label);
+  const edit=styledButton(document.createElement("button"));edit.textContent=b.adoption?"Editar adopció":"Adoptar instal·lació";line.appendChild(edit);
+  edit.onclick=async()=>{try{const a=b.adoption||{};const v=await dialog("Adoptar instal·lació existent",b.target_id+" · Només lectura del servidor; no desplega.",{confirmLabel:"Verificar i desar",fields:[{name:"path",label:"Directori",value:a.path||""},{name:"compose",label:"Fitxer Compose",value:a.compose||"compose.yml"},{name:"name",label:"Projecte Docker",value:a.name||""},{name:"lock",label:"Bloqueig compartit",value:a.lock||""},{name:"persistence",label:"Directoris persistents (separats per comes)",value:(a.persistence||[]).join(",")}]});if(v)await post("adoption",{...v,project_id:b.project_id,target_id:b.target_id});}catch(e){notice(mount,e.message,true);}};
+  if(b.adoption){const check=styledButton(document.createElement("button"));check.textContent="Comprovar instal·lació";line.appendChild(check);check.onclick=async()=>{try{const result=await get(endpoint(b.project_id,b.target_id)+"/adopted-preflight",{method:"POST"});notice(mount,"Instal·lació compatible · "+b.target_id+" · "+result.commit.slice(0,12));}catch(e){notice(mount,e.message,true);}};}
+ }
  action("Afegir entorn",async()=>{
  const v=await dialog("Afegir entorn","Indica la connexió existent. No es modificarà el servidor.",{fields:[{name:"id",label:"Identificador"},{name:"address",label:"IP"},{name:"user",label:"Usuari SSH existent"}]});if(!v)return;
  v.id=v.id.trim().toLowerCase();v.address=v.address.trim();v.user=v.user.trim();

@@ -297,8 +297,37 @@ def deploy_adopted_qa(project_id: str, target_id: str, payload: dict, request: R
             path = Path(os.environ["PCC_DEPLOYER_CONFIG_FILE"]).parent / "adoptions" / (project_id+"--"+target_id+".json")
             a = json.loads(path.read_text())
             deploy_adopted(project,a,commit)
+            a.pop("validated_commit", None)
             a["last_successful_deployment"] = commit
             _atomic_json(path,a)
         return {"ok":True,"commit":commit}
     except (ValueError,KeyError,OSError,RuntimeError,TypeError,subprocess.SubprocessError) as exc:
         return JSONResponse(status_code=409,content={"status":"Deployment not confirmed; inspect current installation before retrying"})
+
+@router.post("/{project_id}/{target_id}/approve-adopted")
+def approve_adopted(project_id: str, target_id: str, payload: dict, request: Request):
+    import shlex
+    from pathlib import Path
+    from app.remote import run
+    from app.deployer_environments import host_for
+    from app.credential_store import _atomic_json
+    if request.headers.get("origin") != str(request.base_url).rstrip("/"):
+        return JSONResponse(status_code=403, content={"status":"forbidden"})
+    try:
+        root = _binding(project_id,target_id)
+        commit = payload["commit"]
+        if not target_id.startswith("test-") or payload.get("approved") is not True or not SHA.fullmatch(commit):
+            raise ValueError("Explicit QA approval required")
+        with binding_lock(safe_state_root(root),project_id,target_id):
+            a = _adoption(project_id,target_id)
+            if not a or a.get("last_successful_deployment") != commit:
+                raise ValueError("No matching successful deployment")
+            command = shlex.join(["flock","-n",a["lock"],"git","-C",a["path"],"rev-parse","HEAD"])
+            if run(host_for(target_id),command,timeout=15) != commit:
+                raise ValueError("Checkout changed")
+            a["validated_commit"] = commit
+            path = Path(os.environ["PCC_DEPLOYER_CONFIG_FILE"]).parent / "adoptions" / (project_id+"--"+target_id+".json")
+            _atomic_json(path,a)
+        return {"ok":True,"commit":commit}
+    except (ValueError,KeyError,OSError,RuntimeError,TypeError,ConfigError):
+        return JSONResponse(status_code=409,content={"status":"QA approval not confirmed"})

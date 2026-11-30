@@ -266,6 +266,10 @@ async function render(){
   function addRoute(id,engine,row,b=null){if(!unified.has(id))unified.set(id,[]);unified.get(id).push({engine,row,b});}
   for(const row of Array.from(body.rows))addRoute(row.cells[0].textContent,"O01",row);
   for(const group of grouped.values())for(const item of group)addRoute(item.row.cells[0].textContent,"Default",item.row,item.b);
+  const hiddenKey="pcc-hidden-projects";
+  let hidden=[];try{hidden=JSON.parse(localStorage.getItem(hiddenKey)||"[]");if(!Array.isArray(hidden))hidden=[];}catch(_){}
+  for(const id of hidden)unified.delete(id);
+  if(hidden.length){const restore=styledButton(document.createElement("button"));restore.textContent="Restaurar projectes ocults ("+hidden.length+")";restore.onclick=async()=>{if(await dialog("Restaurar projectes","Tornar a mostrar tots els projectes ocults?",{confirmLabel:"Restaurar"})){localStorage.removeItem(hiddenKey);render();}};draft.appendChild(restore);}
   body.replaceChildren();header.replaceChildren();
   for(const label of ["Projecte","QA","PROD","Acció"]){const th=document.createElement("th");th.textContent=label;header.appendChild(th);}
   const detail=document.createElement("aside");detail.style.cssText="min-width:0;display:grid;align-content:start;gap:12px;padding:14px;border:1px solid var(--border,#334155);border-radius:10px";
@@ -276,6 +280,7 @@ async function render(){
   function showDetail(id){
    detail.replaceChildren();const routes=unified.get(id);if(!routes)return;
    const title=document.createElement("h3");title.textContent=id;detail.appendChild(title);
+   const menu=document.createElement("details");const summary=document.createElement("summary");summary.textContent="Opcions del projecte";menu.appendChild(summary);const hide=styledButton(document.createElement("button"));hide.textContent="Eliminar de la vista";hide.onclick=async()=>{if(await dialog("Eliminar de la vista",id+" deixarà de mostrar-se en aquest navegador. No s’elimina cap instal·lació, registre de desplegament, repositori ni dada. Les automatitzacions continuen actives.",{confirmLabel:"Eliminar de la vista"})){localStorage.setItem(hiddenKey,JSON.stringify([...new Set([...hidden,id])]));selectedProject=null;render();}};menu.appendChild(hide);detail.appendChild(menu);
    const engines=[...new Set(routes.map(x=>x.engine))];const engine=engines.includes(preferences[id])?preferences[id]:engines.includes("Default")?"Default":engines[0];
    const label=document.createElement("label");label.textContent="Orquestrador per defecte";const select=document.createElement("select");for(const name of engines){const o=document.createElement("option");o.value=name;o.textContent=name;select.appendChild(o);}select.value=engine;select.style.cssText="display:block;width:100%;margin-top:6px";label.appendChild(select);detail.appendChild(label);
    select.onchange=()=>{preferences[id]=select.value;localStorage.setItem("pcc-project-orchestrators",JSON.stringify(preferences));render();};

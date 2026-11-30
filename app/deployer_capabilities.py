@@ -489,3 +489,45 @@ def update_project_view(payload: dict, request: Request):
             view["hidden"] = []
         _atomic_json(path, view)
     return view
+
+@router.post("/discover-installation")
+def discover_installation(payload: dict):
+    """Read Compose labels and mounts, never return container environment values."""
+    import shlex
+    from app.remote import run
+    from app.deployer_environments import host_for
+    try:
+        name=payload["id"]
+        if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*",name):
+            raise ValueError("Invalid project")
+        host=host_for(payload["target_id"])
+        ids=run(host,"docker ps -aq --filter "+shlex.quote("label=com.docker.compose.project="+name),timeout=15).split()
+        if not ids:
+            return {"found":False}
+        if any(not re.fullmatch(r"[a-f0-9]{12,64}",i) for i in ids):
+            raise ValueError("Invalid container identifier")
+        fmt='{{json .Config.Labels}} {{json .Mounts}}'
+        # Use separate JSON objects per line to avoid exposing container secrets.
+        labels=[json.loads(line) for line in run(host,"docker inspect --format "+shlex.quote("{{json .Config.Labels}}")+" "+" ".join(ids),timeout=15).splitlines()]
+        mounts=[m for line in run(host,"docker inspect --format "+shlex.quote("{{json .Mounts}}")+" "+" ".join(ids),timeout=15).splitlines() for m in json.loads(line)]
+        paths={x.get("com.docker.compose.project.working_dir") for x in labels}
+        files={x.get("com.docker.compose.project.config_files") for x in labels}
+        if len(paths)!=1 or len(files)!=1 or not next(iter(paths)) or not next(iter(files)):
+            raise ValueError("Ambiguous Compose installation")
+        path=next(iter(paths))
+        compose=next(iter(files))
+        if "," in compose or Path(compose).parent!=Path(path):
+            raise ValueError("Multiple or external Compose files")
+        persistence=set()
+        details=[]
+        for m in mounts:
+            source=m.get("Source","")
+            kind=m.get("Type","")
+            if kind=="bind" and Path(source).parent==Path(path):
+                persistence.add(Path(source).name)
+            item={"type":kind,"source":m.get("Name") if kind=="volume" else source,"destination":m.get("Destination")}
+            if item not in details:
+                details.append(item)
+        return {"found":True,"path":path,"compose":Path(compose).name,"name":name,"persistence":sorted(persistence),"mounts":details,"env_exists":run(host,"if test -f "+shlex.quote(path+"/.env")+"; then echo yes; else echo no; fi",timeout=10)=="yes"}
+    except (ValueError,KeyError,TypeError,OSError,RuntimeError):
+        return JSONResponse(status_code=400,content={"status":"Installation discovery failed"})

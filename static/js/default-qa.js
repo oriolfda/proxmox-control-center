@@ -292,7 +292,10 @@ async function render(){
      if(v.host_id===v.production_host_id)throw Error("Selecciona entorns diferents");
      const configs=[];
      for(const [target,branch] of [["test-"+v.host_id,"qa"],["prod-"+v.production_host_id,v.production_branch]]){
-      const a=await dialog("Instal·lació "+target,"Confirma el directori, Compose i persistència de la instal·lació existent. No es modificarà el servidor.",{fields:[{name:"path",label:"Directori d’instal·lació"},{name:"compose",label:"Fitxer Compose",value:"compose.yml"},{name:"name",label:"Projecte Docker",value:id},{name:"lock",label:"Fitxer de bloqueig compartit"},{name:"persistence",label:"Directoris persistents (separats per comes)"}]});if(!a)return;configs.push({...a,target_id:target});
+      const found=await get("/api/deployer/discover-installation",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,target_id:target})});
+      if(!found.found){await dialog("Instal·lació no detectada",target+" · No s’ha trobat cap contenidor amb aquest projecte Compose. El registre queda aturat; no es desplegarà res.",{confirmLabel:"Tancar"});return;}
+      const mounts=found.mounts.map(m=>m.type+" · "+m.source+" → "+m.destination).join("\n");
+      const a=await dialog("Instal·lació "+target.replace(/^(test|prod)-/,""),"Configuració detectada. Revisa els mounts: "+mounts+" · .env: "+(found.env_exists?"detectat":"no detectat")+". Confirma el bloqueig compartit.",{fields:[{name:"path",label:"Directori d’instal·lació",value:found.path},{name:"compose",label:"Fitxer Compose",value:found.compose},{name:"name",label:"Projecte Docker",value:found.name},{name:"lock",label:"Fitxer de bloqueig compartit"},{name:"persistence",label:"Directoris persistents (separats per comes)",value:found.persistence.join(",")}]});if(!a)return;configs.push({...a,target_id:target});
      }
      const send=(path,body)=>get("/api/deployer/"+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
      await send("attach-existing",{...v,id,installations:configs});notice(mount,"Orquestrador registrat · "+id);await render();

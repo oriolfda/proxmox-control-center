@@ -431,6 +431,8 @@ def attach_existing(payload: dict):
             raise ValueError("Both environments required")
         records={}
         for a in installs:
+            if a.get("lock_coordination_confirmed") is not True:
+                raise ValueError("Shared lock coordination must be confirmed before registration")
             target=a["target_id"]
             path,compose,name,lock=(a[k] for k in ("path","compose","name","lock"))
             if not re.fullmatch(r"/[a-zA-Z0-9_./-]+",path) or ".." in Path(path).parts or not re.fullmatch(r"[a-zA-Z0-9_-]+\.ya?ml",compose) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]*",name) or not re.fullmatch(r"/run/lock/[a-zA-Z0-9_.-]+",lock):
@@ -528,9 +530,9 @@ def discover_installation(payload: dict):
             item={"type":kind,"source":m.get("Name") if kind=="volume" else source,"destination":m.get("Destination")}
             if item not in details:
                 details.append(item)
-        lock="/run/lock/uriester-deploy-"+name+".lock"
-        # Existence alone does not establish that both engines use this lock.
-        lock_exists=run(host,"if test -f "+shlex.quote(lock)+"; then echo yes; else echo no; fi",timeout=10)=="yes"
-        return {"lock":lock,"lock_exists":lock_exists,"lock_verified":False,"found":True,"path":path,"compose":Path(compose).name,"name":name,"persistence":sorted(persistence),"mounts":details,"env_exists":run(host,"if test -f "+shlex.quote(path+"/.env")+"; then echo yes; else echo no; fi",timeout=10)=="yes"}
+        lock="/run/lock/pcc-deploy-"+name+".lock"
+        candidates=run(host,"find /run/lock -maxdepth 1 -type f -name "+shlex.quote("*"+name+"*.lock")+" -print",timeout=10).splitlines()
+        candidates=sorted({x for x in candidates if re.fullmatch(r"/run/lock/[a-zA-Z0-9_.-]+",x) and x!=lock})
+        return {"lock":lock,"lock_candidates":candidates,"lock_verified":False,"found":True,"path":path,"compose":Path(compose).name,"name":name,"persistence":sorted(persistence),"mounts":details,"env_exists":run(host,"if test -f "+shlex.quote(path+"/.env")+"; then echo yes; else echo no; fi",timeout=10)=="yes"}
     except (ValueError,KeyError,TypeError,OSError,RuntimeError):
         return JSONResponse(status_code=400,content={"status":"Installation discovery failed"})

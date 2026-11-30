@@ -331,3 +331,65 @@ def approve_adopted(project_id: str, target_id: str, payload: dict, request: Req
         return {"ok":True,"commit":commit}
     except (ValueError,KeyError,OSError,RuntimeError,TypeError,ConfigError):
         return JSONResponse(status_code=409,content={"status":"QA approval not confirmed"})
+
+@router.post("/{project_id}/{target_id}/promote-adopted")
+def promote_adopted(project_id: str, target_id: str, payload: dict, request: Request):
+    import shlex
+    import subprocess
+    import tempfile
+    from pathlib import Path
+    from app.remote import run
+    from app.deployer_environments import host_for
+    from app.credential_store import _atomic_json
+    from default_deployer.git_credentials import git_session
+    from app.adopted_deploy import deploy_adopted
+    if request.headers.get("origin") != str(request.base_url).rstrip("/"):
+        return JSONResponse(status_code=403, content={"status":"forbidden"})
+    promoted = False
+    try:
+        root = _binding(project_id,target_id)
+        commit = payload["commit"]
+        if set(payload) != {"commit","confirmed"} or payload["confirmed"] is not True or not SHA.fullmatch(commit):
+            raise ValueError("Explicit confirmation required")
+        _, projects = load_config(os.environ["PCC_DEPLOYER_CONFIG_FILE"])
+        prod = projects[project_id,target_id]
+        candidates = [p for p in projects.values() if p.id == project_id and p.target_id.startswith("test-") and p.branch == "qa" and p.repository == prod.repository]
+        if not target_id.startswith("prod-") or prod.branch != "main" or len(candidates) != 1:
+            raise ValueError("Paired QA/main required")
+        qa = candidates[0]
+        if host_for(qa.target_id)["ip"] == host_for(target_id)["ip"]:
+            raise ValueError("Distinct hosts required")
+        state = safe_state_root(root)
+        with binding_lock(state,project_id,qa.target_id), binding_lock(state,project_id,target_id):
+            a = _adoption(project_id,target_id)
+            q = _adoption(project_id,qa.target_id)
+            if not a or not q or q.get("validated_commit") != commit or q.get("last_successful_deployment") != commit:
+                raise ValueError("Matching QA approval required")
+            def head(project, adoption):
+                return run(host_for(project.target_id),shlex.join(["flock","-n",adoption["lock"],"git","-C",adoption["path"],"rev-parse","HEAD"]),timeout=15)
+            if head(qa,q) != commit:
+                raise ValueError("QA checkout changed")
+            old = head(prod,a)
+            if not SHA.fullmatch(old):
+                raise ValueError("Production checkout unavailable")
+            with tempfile.TemporaryDirectory() as tmp, git_session(prod.repository,target_id=target_id) as env:
+                def git(*args):
+                    result = subprocess.run(["git",*args],cwd=tmp,env=env,capture_output=True,text=True,timeout=120)
+                    if result.returncode:
+                        raise ValueError("Git promotion refused: verify ancestry and permissions")
+                    return result.stdout.strip()
+                git("init","--quiet")
+                git("fetch","--no-tags",prod.repository,"refs/heads/qa:refs/heads/pcc-qa","refs/heads/main:refs/heads/pcc-main")
+                if git("rev-parse","pcc-qa") != commit:
+                    raise ValueError("QA branch changed")
+                git("merge-base","--is-ancestor","pcc-main",commit)
+                git("merge-base","--is-ancestor",old,commit)
+                git("push",prod.repository,commit+":refs/heads/main")
+                promoted = True
+            deploy_adopted(prod,a,commit)
+            a["last_successful_deployment"] = commit
+            path = Path(os.environ["PCC_DEPLOYER_CONFIG_FILE"]).parent / "adoptions" / (project_id+"--"+target_id+".json")
+            _atomic_json(path,a)
+        return {"ok":True,"commit":commit}
+    except (ValueError,KeyError,OSError,RuntimeError,TypeError,subprocess.SubprocessError) as exc:
+        return JSONResponse(status_code=409,content={"status":("Git promoted; production deployment not confirmed. Inspect before retrying." if promoted else str(exc) if isinstance(exc,ValueError) else "Promotion not confirmed")})

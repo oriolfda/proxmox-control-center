@@ -233,7 +233,8 @@ def promote_deploy(project_id: str, target_id: str, payload: dict, request: Requ
             raise ValueError("Distinct hosts required")
         service = next(s for s in services().values() if s["url"] == origin(prod.repository))
         identity = payload["identity"]
-        credentials = load_credential_secret(service["identities"][identity])
+        from app.deployer_git_services import promotion_credentials
+        credentials = promotion_credentials(prod.repository)
         with tempfile.TemporaryDirectory() as tmp, git_session(prod.repository, credentials) as env:
             def git(*args):
                 result = subprocess.run(["git", *args], cwd=tmp, env=env, capture_output=True, text=True, timeout=120)
@@ -372,14 +373,15 @@ def promote_adopted(project_id: str, target_id: str, payload: dict, request: Req
             old = head(prod,a)
             if not SHA.fullmatch(old):
                 raise ValueError("Production checkout unavailable")
-            with tempfile.TemporaryDirectory() as tmp, git_session(prod.repository,target_id=target_id) as env:
+            from app.deployer_git_services import promotion_credentials
+            with tempfile.TemporaryDirectory() as tmp, git_session(prod.repository,promotion_credentials(prod.repository)) as env:
                 def git(*args):
                     result = subprocess.run(["git",*args],cwd=tmp,env=env,capture_output=True,text=True,timeout=120)
                     if result.returncode:
                         raise ValueError({
                             "init": "Cannot initialize temporary Git repository",
-                            "fetch": "Cannot read QA/main from Git using production identity",
-                            "push": "Git push rejected: verify production identity write permission or concurrent main update",
+                            "fetch": "Cannot read QA/main from Git using promotion identity",
+                            "push": "Git push rejected: verify promotion identity write permission or concurrent main update",
                         }.get(args[0], "Git operation failed: " + args[0]))
                     return result.stdout.strip()
                 git("init","--quiet")

@@ -218,8 +218,8 @@ async function render(){
       try{
        const services=(await get("/api/deployer/git-services")).services;
        const ids=[...new Set(services.flatMap(x=>Object.keys(x.identities||{})))];
-       const preferred=[...new Set(services.map(x=>x.bindings?.[b.target_id.slice(5)]).filter(Boolean))];
-       if(!ids.length)throw Error("Configura una identitat Git amb permisos de promoció a Settings");
+       const preferred=[...new Set(services.map(x=>x.promoter).filter(Boolean))];
+       if(!preferred.length)throw Error("Configura una identitat de promoció a Settings");
        const v=await dialog("Promocionar a producció",b.project_id+" · "+qa.status.commit+" → "+b.target_id+(preferred.length===1?" · "+preferred[0]:""),{confirmLabel:"Promocionar i desplegar",fields:preferred.length===1?[]:[{name:"identity",label:"Identitat de promoció",options:ids.map(id=>({id,name:id}))}]});
        if(!v)return;
        promote.disabled=true;const key=b.project_id+" / "+b.target_id;beginDefaultOperation(mount,key,"Promoció i desplegament");
@@ -336,6 +336,7 @@ window.renderDeploymentInfrastructure=async function(){
  }
 
  section("Entorns de desplegament",environments.map(x=>x.id+" · "+x.address+" · "+x.user));
+ for(const s of services){const ids=Object.keys(s.identities||{});if(ids.length)action("Identitat de promoció · "+s.id+" · "+(s.promoter||"No assignada"),async()=>{const v=await dialog("Identitat de promoció Git","Identitat amb permís d’escriptura, independent dels deployers.",{fields:[{name:"identity",label:"Identitat",options:ids.map(id=>({id,name:id}))}]});if(v)await post("git-promoters",{id:s.id,...v});});}
  for(const s of services){const ids=Object.keys(s.identities||{});if(ids.length&&environments.length)action("Assignar identitat a entorn · "+s.id,async()=>{const v=await dialog("Assignar identitat Git","Selecciona una identitat existent.",{fields:[{name:"environment",label:"Entorn",options:environments.map(x=>({id:x.id,name:x.id}))},{name:"identity",label:"Identitat",options:ids.map(id=>({id,name:id}))}]});if(v)await post("git-bindings",{id:s.id,...v});});}
  action("Afegir entorn",async()=>{
  const v=await dialog("Afegir entorn","Indica la connexió existent. No es modificarà el servidor.",{fields:[{name:"id",label:"Identificador"},{name:"address",label:"IP"},{name:"user",label:"Usuari SSH existent"}]});if(!v)return;

@@ -70,7 +70,7 @@ def save(payload):
         if env not in environments():
             raise ValueError("Unknown environment")
         bindings[env]=identity
-    rows[name]={"id":name,"url":url,"identities":identities,"bindings":bindings}
+    rows[name]={**old,"id":name,"url":url,"identities":identities,"bindings":bindings}
     _atomic_json(str(path()),rows)
     return {"ok":True}
 
@@ -111,3 +111,22 @@ def bind_identity(payload):
     service["identities"]=identities
     _atomic_json(str(path()),rows)
     return {"ok":True}
+
+def bind_promoter(payload):
+    if set(payload)!={"id","identity"}:
+        raise ValueError("Invalid promotion binding")
+    rows=services()
+    service=rows[payload["id"]]
+    load_credential_secret(service["identities"][payload["identity"]])
+    service["promoter"]=payload["identity"]
+    _atomic_json(str(path()),rows)
+    return {"ok":True}
+
+def promotion_credentials(url):
+    for service in services().values():
+        if service["url"]==origin(url):
+            identity=service.get("promoter")
+            if identity not in service.get("identities",{}):
+                raise ValueError("Configure Git promotion identity in Settings")
+            return load_credential_secret(service["identities"][identity])
+    raise ValueError("Git service not configured")

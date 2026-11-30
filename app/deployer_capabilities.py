@@ -372,3 +372,11 @@ def save_adoption(payload: dict):
     except (KeyError,ValueError,OSError,RuntimeError,TypeError):
         return JSONResponse(status_code=400,content={"status":"Adoption verification failed"})
 
+
+@router.post("/git-promoters")
+def save_git_promoter(payload: dict):
+    from app.deployer_git_services import bind_promoter
+    try:
+        return bind_promoter(payload)
+    except (ValueError,KeyError,RuntimeError,OSError):
+        return JSONResponse(status_code=400,content={"status":"Git promotion binding failed"})

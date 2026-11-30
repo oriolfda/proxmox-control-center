@@ -57,6 +57,13 @@ def _snapshot(root, project_id, target_id):
             "production_promotion_enabled": False}
 
 
+
+def _adoption(project_id, target_id):
+    import json
+    from pathlib import Path
+    path = Path(os.environ["PCC_DEPLOYER_CONFIG_FILE"]).parent / "adoptions" / (project_id+"--"+target_id+".json")
+    return json.loads(path.read_text()) if path.is_file() else None
+
 def _unavailable():
     return JSONResponse(status_code=503, headers=HEADERS,
                         content={"ok": False, "status": "unavailable"})
@@ -129,6 +136,8 @@ def _deploy(project_id, target_id, payload, x_pcc_qa_approval_token, request, *,
         root = _binding(project_id, target_id)
         _, projects = load_config(os.environ["PCC_DEPLOYER_CONFIG_FILE"])
         project = projects[project_id, target_id]
+        if _adoption(project_id, target_id):
+            raise ConfigError("Adopted installations require the dedicated deployment route")
         sandbox = Path(os.environ["PCC_QA_TEST_SANDBOX_ROOT"]).resolve(strict=True)
         destination = project.deployment_path
         if (destination.resolve().parent != sandbox
@@ -209,6 +218,8 @@ def promote_deploy(project_id: str, target_id: str, payload: dict, request: Requ
         root = _binding(project_id, target_id)
         _, projects = load_config(os.environ["PCC_DEPLOYER_CONFIG_FILE"])
         prod = projects[project_id, target_id]
+        if _adoption(project_id, target_id):
+            raise ValueError("Adopted production deployment is not enabled")
         candidates = [p for p in projects.values() if p.id == project_id and p.target_id.startswith("test-") and p.repository == prod.repository and p.branch == "qa"]
         if not project_id.startswith("test-") or not target_id.startswith("prod-") or prod.branch != "main" or len(candidates) != 1:
             raise ValueError("Only paired disposable QA/main projects supported")
@@ -237,3 +248,29 @@ def promote_deploy(project_id: str, target_id: str, payload: dict, request: Requ
         return _deploy(project_id, target_id, {"operation_id": "op-" + uuid.uuid4().hex, "commit": commit, "confirmed": True}, None, request, production=True)
     except (ValueError, KeyError, OSError, RuntimeError, StopIteration, subprocess.SubprocessError) as exc:
         return JSONResponse(status_code=409, content={"status": str(exc) if isinstance(exc, ValueError) else "Promotion or deployment unavailable"})
+
+@router.post("/{project_id}/{target_id}/adopted-preflight")
+def adopted_preflight(project_id: str, target_id: str, request: Request):
+    """Verify the actual installation and shared lock without deploying."""
+    import shlex
+    from app.remote import run
+    from app.deployer_environments import host_for
+    if request.headers.get("origin") != str(request.base_url).rstrip("/"):
+        return JSONResponse(status_code=403,content={"status":"forbidden"})
+    try:
+        _binding(project_id,target_id)
+        a = _adoption(project_id,target_id)
+        if not a:
+            raise ValueError("Installation not adopted")
+        q=shlex.quote
+        command = "flock -n " + q(a["lock"]) + " sh -ec " + q(
+            "cd "+q(a["path"])+"; test -z \"$(git status --porcelain)\"; "
+            "test -f .env; test -f "+q(a["compose"])+"; "+
+            "".join("test -d "+q(x)+"; " for x in a["persistence"])+
+            "git rev-parse HEAD; docker compose -p "+q(a["name"])+" -f "+q(a["compose"])+" config --quiet")
+        commit=run(host_for(target_id),command,timeout=20)
+        if not SHA.fullmatch(commit):
+            raise ValueError("Unexpected checkout state")
+        return {"ok":True,"commit":commit}
+    except (ValueError,KeyError,OSError,RuntimeError,ConfigError):
+        return JSONResponse(status_code=409,content={"status":"Shared lock busy or installation verification failed"})

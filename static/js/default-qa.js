@@ -196,7 +196,8 @@ async function render(){
      actions.appendChild(btn);
     }
    }else if(b?.adoption){
-    actions.textContent="Adoptat · desplegament pendent d’habilitar";
+    actions.textContent="Adoptat · ";
+    const check=document.createElement("button");check.textContent="Comprovar instal·lació";check.onclick=async()=>{try{const result=await get(endpoint(b.project_id,b.target_id)+"/adopted-preflight",{method:"POST"});notice(mount,"Instal·lació compatible · "+b.target_id+" · "+result.commit.slice(0,12));}catch(e){notice(mount,e.message,true);}};actions.appendChild(check);
    }else if(b?.target_id.startsWith("prod-")){
     const qa=statuses.find(x=>x.binding.project_id===b.project_id&&x.binding.target_id.startsWith("test-"));
     if(qa?.status?.validated&&!qa.status.requires_manual_recovery&&s?.commit!==qa.status.commit){

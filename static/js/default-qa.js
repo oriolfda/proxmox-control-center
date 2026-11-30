@@ -198,6 +198,10 @@ async function render(){
    }else if(b?.adoption){
     actions.textContent="Adoptat · ";
     const check=document.createElement("button");check.textContent="Comprovar instal·lació";check.onclick=async()=>{try{const result=await get(endpoint(b.project_id,b.target_id)+"/adopted-preflight",{method:"POST"});notice(mount,"Instal·lació compatible · "+b.target_id+" · "+result.commit.slice(0,12));}catch(e){notice(mount,e.message,true);}};actions.appendChild(check);
+    if(b.target_id.startsWith("test-")){
+     const deploy=document.createElement("button");deploy.textContent="Desplegar QA";deploy.disabled=!gitVersion?.available;
+     deploy.onclick=async()=>{const commit=gitVersion.commit;const v=await dialog("Desplegar instal·lació existent",b.target_id+" · "+commit+" · Es preserven les dades i la configuració.",{confirmLabel:"Desplegar QA",fields:[]});if(!v)return;const key=b.project_id+" / "+b.target_id;beginDefaultOperation(mount,key,"Desplegament QA");try{await get(endpoint(b.project_id,b.target_id)+"/deploy-adopted",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({commit,confirmed:true})});finishDefaultOperation(mount,key,true,"QA desplegada · "+b.project_id);}catch(e){finishDefaultOperation(mount,key,false,e.message);}};actions.appendChild(deploy);
+    }
    }else if(b?.target_id.startsWith("prod-")){
     const qa=statuses.find(x=>x.binding.project_id===b.project_id&&x.binding.target_id.startsWith("test-"));
     if(qa?.status?.validated&&!qa.status.requires_manual_recovery&&s?.commit!==qa.status.commit){

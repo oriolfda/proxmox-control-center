@@ -274,3 +274,22 @@ def adopted_preflight(project_id: str, target_id: str, request: Request):
         return {"ok":True,"commit":commit}
     except (ValueError,KeyError,OSError,RuntimeError,ConfigError):
         return JSONResponse(status_code=409,content={"status":"Shared lock busy or installation verification failed"})
+
+@router.post("/{project_id}/{target_id}/deploy-adopted")
+def deploy_adopted_qa(project_id: str, target_id: str, payload: dict, request: Request):
+    import subprocess
+    from app.adopted_deploy import deploy_adopted
+    if request.headers.get("origin") != str(request.base_url).rstrip("/"):
+        return JSONResponse(status_code=403,content={"status":"forbidden"})
+    try:
+        _binding(project_id,target_id)
+        _, projects=load_config(os.environ["PCC_DEPLOYER_CONFIG_FILE"])
+        project=projects[project_id,target_id]
+        a=_adoption(project_id,target_id)
+        commit=payload["commit"]
+        if not a or not target_id.startswith("test-") or project.branch!="qa" or payload.get("confirmed") is not True or not SHA.fullmatch(commit):
+            raise ValueError("Explicit adopted QA deployment required")
+        deploy_adopted(project,a,commit)
+        return {"ok":True,"commit":commit}
+    except (ValueError,KeyError,OSError,RuntimeError,TypeError,subprocess.SubprocessError) as exc:
+        return JSONResponse(status_code=409,content={"status":"Deployment not confirmed; inspect current installation before retrying"})

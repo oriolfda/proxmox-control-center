@@ -288,7 +288,7 @@ async function render(){
     const panel=document.createElement("section");panel.style.cssText="padding:14px;border:1px solid var(--border,#334155);border-radius:8px;display:grid;gap:8px";
     const heading=document.createElement("strong");heading.textContent=(prod?"PROD":"QA")+" · "+(observed?.b?.target_id.replace(/^(test|prod)-/,"")||(prod?"No verificat":"T01"));panel.appendChild(heading);
     const status=document.createElement("div");status.textContent=observed?observed.row.cells[4].textContent+" · "+observed.row.cells[3].textContent:"Sense estat verificat";panel.appendChild(status);
-    const controls=document.createElement("div");controls.style.cssText="display:flex;gap:6px;flex-wrap:wrap";if(route){for(const original of route.row.cells[5].querySelectorAll("button")){const btn=original.cloneNode(true);btn.onclick=()=>original.click();controls.appendChild(btn);}}else controls.textContent="Sense accions configurades per aquest orquestrador";panel.appendChild(controls);detail.appendChild(panel);
+    const controls=document.createElement("div");controls.style.cssText="display:flex;gap:6px;flex-wrap:wrap";if(route){for(const original of route.row.cells[5].querySelectorAll("button")){const btn=original.cloneNode(true);if(!prod&&observed?.row.cells[4].textContent==="Validat"&&/Validar/.test(btn.textContent))btn.disabled=true;btn.onclick=()=>{if(!btn.disabled)original.click();};controls.appendChild(btn);}}else controls.textContent="Sense accions configurades per aquest orquestrador";panel.appendChild(controls);detail.appendChild(panel);
    }
   }
   for(const [id,routes] of unified){
@@ -297,7 +297,9 @@ async function render(){
    const qa=routes.find(x=>x.b?.target_id.startsWith("test-"))||routes.find(x=>x.engine==="O01"),prod=routes.find(x=>x.b?.target_id.startsWith("prod-"));
    cell(row,id);cell(row,qa?qa.row.cells[4].textContent:"No verificat");cell(row,prod?prod.row.cells[4].textContent:"No verificat");
    const actions=cell(row,"");const buttons=routes.filter(x=>x.engine===engine).flatMap(x=>Array.from(x.row.cells[5].querySelectorAll("button")));
-   const available=buttons.filter(x=>!x.disabled);const main=available.find(x=>/Validar/.test(x.textContent))||available.find(x=>/Promocionar/.test(x.textContent))||available.find(x=>/Desplegar/.test(x.textContent)&&qa?.row.cells[4].textContent!=="Validat");
+   const qaValidated=qa?.row.cells[4].textContent==="Validat";
+   const productionCurrent=qaValidated&&prod?.row.cells[4].textContent==="Desplegat a producció"&&qa.row.cells[3].textContent===prod.row.cells[3].textContent;
+   const available=buttons.filter(x=>!x.disabled&&!productionCurrent&&!(qaValidated&&/Validar/.test(x.textContent)));const main=available.find(x=>/Validar/.test(x.textContent))||available.find(x=>/Promocionar/.test(x.textContent))||available.find(x=>/Desplegar/.test(x.textContent)&&qa?.row.cells[4].textContent!=="Validat");
    if(main){const btn=main.cloneNode(true);btn.onclick=e=>{e.stopPropagation();main.click();};actions.appendChild(btn);}else actions.textContent=prod?.row.cells[4].textContent==="Desplegat a producció"?"Al dia":"Veure detall";
    row.onclick=()=>choose(id);body.appendChild(row);
   }

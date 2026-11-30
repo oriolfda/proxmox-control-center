@@ -68,7 +68,6 @@ def inventory():
                     adoption["commit"] = None
             bindings.append({
                 "adoption": adoption,
-                "repository": project.repository,
                 "project_id": project.id,
                 "target_id": project.target_id,
                 "requires_manual_recovery": status["requires_manual_recovery"],

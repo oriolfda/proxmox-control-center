@@ -285,9 +285,10 @@ async function render(){
     const attach=styledButton(document.createElement("button"));attach.textContent="+ Afegir orquestrador";detail.appendChild(attach);
     attach.onclick=async()=>{try{
      const hosts=(await get("/api/deployer/hosts")).hosts,services=(await get("/api/deployer/git-services")).services;
-     const legacy=inventory.bindings.filter(b=>b.project_id==="test-"+id);
+     const repositories=(await Promise.all(services.map(async s=>{try{return (await get("/api/deployer/git-repositories?service_id="+encodeURIComponent(s.id))).repositories||[];}catch(_){return [];}}))).flat();
+     const matchingRepo=repositories.find(x=>x.id.split("/").pop().replace(/\.git$/,"")===id)?.id;
      const source=discovered.find(p=>p.id===id)||{};
-     const v=await dialog("Afegir Default Orchestrator","Configura el circuit existent. No es desplegarà res.",{fields:[{name:"git_service",label:"Servei Git",options:services.map(s=>({id:s.id,name:s.id}))},{name:"repository",label:"Repositori Git",value:legacy[0]?.repository||source.repository||source.repo||""},{name:"host_id",label:"Entorn QA",options:hosts},{name:"production_host_id",label:"Entorn PROD",options:hosts},{name:"production_branch",label:"Branca PROD",value:"main"}]});if(!v)return;
+     const v=await dialog("Afegir Default Orchestrator","Configura el circuit existent. No es desplegarà res.",{fields:[{name:"git_service",label:"Servei Git",options:services.map(s=>({id:s.id,name:s.id}))},{name:"repository",label:"Repositori Git",value:matchingRepo||source.repository||source.repo||""},{name:"host_id",label:"Entorn QA",options:hosts},{name:"production_host_id",label:"Entorn PROD",options:hosts},{name:"production_branch",label:"Branca PROD",value:"main"}]});if(!v)return;
      if(v.host_id===v.production_host_id)throw Error("Selecciona entorns diferents");
      const configs=[];
      for(const [target,branch] of [["test-"+v.host_id,"qa"],["prod-"+v.production_host_id,v.production_branch]]){

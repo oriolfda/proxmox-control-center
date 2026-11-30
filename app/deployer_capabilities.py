@@ -8,7 +8,7 @@ import subprocess
 import re
 from pathlib import Path
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from default_deployer.git_credentials import git_env, git_session
@@ -457,3 +457,35 @@ def attach_existing(payload: dict):
         return {"ok":True}
     except (ValueError,KeyError,TypeError,OSError,RuntimeError):
         return JSONResponse(status_code=400,content={"status":"Installation verification failed; check paths, Git branch, Compose and persistence"})
+
+def _project_view_path():
+    return Path(os.environ[_CONFIG_ENV]).parent / "project-view.json"
+
+@router.get("/project-view")
+def project_view():
+    path = _project_view_path()
+    return json.loads(path.read_text()) if path.exists() else {"preferences": {}, "hidden": []}
+
+@router.post("/project-view")
+def update_project_view(payload: dict, request: Request):
+    import fcntl
+    from app.credential_store import _atomic_json
+    if request.headers.get("origin") != str(request.base_url).rstrip("/"):
+        return JSONResponse(status_code=403, content={"status": "Forbidden"})
+    action = payload.get("action")
+    pid = payload.get("id", "")
+    if action not in ("select", "hide", "restore") or (action != "restore" and (not isinstance(pid,str) or not re.fullmatch(r"[a-zA-Z0-9_.-]{1,80}",pid))) or (action == "select" and payload.get("engine") not in ("O01","Default")):
+        return JSONResponse(status_code=400, content={"status":"Invalid project preference"})
+    path = _project_view_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.with_suffix(".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        view = project_view()
+        if action == "select":
+            view["preferences"][pid] = payload["engine"]
+        elif action == "hide":
+            view["hidden"] = sorted(set(view["hidden"]) | {pid})
+        else:
+            view["hidden"] = []
+        _atomic_json(path, view)
+    return view

@@ -7,7 +7,7 @@ const cell=(row,value)=>{const td=document.createElement("td");td.textContent=va
 const button=(row,label,disabled,action)=>{const td=document.createElement("td");const b=document.createElement("button");b.type="button";b.textContent=label;b.disabled=disabled;b.onclick=action;td.appendChild(b);row.appendChild(td);return b;};
 let rendering=false;
 let selectedProject=null;
-const projectPreferences=()=>{try{return JSON.parse(localStorage.getItem("pcc-project-orchestrators")||"{}");}catch(_){return {};}};
+const saveProjectView=payload=>get("/api/deployer/project-view",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
 let simulationRunning=false, simulationResult=null;
 function styledButton(b){
  b.style.cssText="width:auto;padding:7px 12px;border:1px solid var(--border,#334155);border-radius:7px;background:var(--panel,#1e293b);color:inherit;font:inherit;cursor:pointer";
@@ -266,21 +266,21 @@ async function render(){
   function addRoute(id,engine,row,b=null){if(!unified.has(id))unified.set(id,[]);unified.get(id).push({engine,row,b});}
   for(const row of Array.from(body.rows))addRoute(row.cells[0].textContent,"O01",row);
   for(const group of grouped.values())for(const item of group)addRoute(item.row.cells[0].textContent,"Default",item.row,item.b);
-  const hiddenKey="pcc-hidden-projects";
-  let hidden=[];try{hidden=JSON.parse(localStorage.getItem(hiddenKey)||"[]");if(!Array.isArray(hidden))hidden=[];}catch(_){}
+  const projectView=await get("/api/deployer/project-view");
+  const hidden=projectView.hidden||[];
   for(const id of hidden)unified.delete(id);
-  if(hidden.length){const restore=styledButton(document.createElement("button"));restore.textContent="Restaurar projectes ocults ("+hidden.length+")";restore.onclick=async()=>{if(await dialog("Restaurar projectes","Tornar a mostrar tots els projectes ocults?",{confirmLabel:"Restaurar"})){localStorage.removeItem(hiddenKey);render();}};draft.appendChild(restore);}
+  if(hidden.length){const restore=styledButton(document.createElement("button"));restore.textContent="Restaurar projectes ocults ("+hidden.length+")";restore.onclick=async()=>{if(await dialog("Restaurar projectes","Tornar a mostrar tots els projectes ocults?",{confirmLabel:"Restaurar"})){try{await saveProjectView({action:"restore"});render();}catch(e){notice(mount,e.message,true);}}};draft.appendChild(restore);}
   body.replaceChildren();header.replaceChildren();
   for(const label of ["Projecte","QA","PROD","Acció"]){const th=document.createElement("th");th.textContent=label;header.appendChild(th);}
   const detail=document.createElement("aside");detail.style.cssText="min-width:0;display:grid;align-content:start;gap:12px;padding:14px;border:1px solid var(--border,#334155);border-radius:10px";
-  const preferences=projectPreferences();
+  const preferences=projectView.preferences||{};
   if(!unified.has(selectedProject))selectedProject=unified.keys().next().value;
   const rows=new Map();
   function choose(id){selectedProject=id;for(const [name,row] of rows)row.style.background=name===id?"#20334b":"";showDetail(id);}
   function showDetail(id){
    detail.replaceChildren();const routes=unified.get(id);if(!routes)return;
    const title=document.createElement("h3");title.textContent=id;detail.appendChild(title);
-   const menu=document.createElement("details");const summary=document.createElement("summary");summary.textContent="Opcions del projecte";menu.appendChild(summary);const hide=styledButton(document.createElement("button"));hide.textContent="Eliminar de la vista";hide.onclick=async()=>{if(await dialog("Eliminar de la vista",id+" deixarà de mostrar-se en aquest navegador. No s’elimina cap instal·lació, registre de desplegament, repositori ni dada. Les automatitzacions continuen actives.",{confirmLabel:"Eliminar de la vista"})){localStorage.setItem(hiddenKey,JSON.stringify([...new Set([...hidden,id])]));selectedProject=null;render();}};menu.appendChild(hide);detail.appendChild(menu);
+   const menu=document.createElement("details");const summary=document.createElement("summary");summary.textContent="Opcions del projecte";menu.appendChild(summary);const hide=styledButton(document.createElement("button"));hide.textContent="Eliminar de la vista";hide.onclick=async()=>{if(await dialog("Eliminar de la vista",id+" deixarà de mostrar-se a PCC. No s’elimina cap instal·lació, registre de desplegament, repositori ni dada. Les automatitzacions continuen actives.",{confirmLabel:"Eliminar de la vista"})){try{await saveProjectView({action:"hide",id});selectedProject=null;render();}catch(e){notice(mount,e.message,true);}}};menu.appendChild(hide);detail.appendChild(menu);
    if(!routes.some(x=>x.engine==="Default")){
     const attach=styledButton(document.createElement("button"));attach.textContent="+ Afegir orquestrador";detail.appendChild(attach);
     attach.onclick=async()=>{try{
@@ -300,7 +300,7 @@ async function render(){
    }
    const engines=[...new Set(routes.map(x=>x.engine))];const engine=engines.includes(preferences[id])?preferences[id]:engines.includes("Default")?"Default":engines[0];
    const label=document.createElement("label");label.textContent="Orquestrador per defecte";const select=document.createElement("select");for(const name of engines){const o=document.createElement("option");o.value=name;o.textContent=name;select.appendChild(o);}select.value=engine;select.style.cssText="display:block;width:100%;margin-top:6px";label.appendChild(select);detail.appendChild(label);
-   select.onchange=()=>{preferences[id]=select.value;localStorage.setItem("pcc-project-orchestrators",JSON.stringify(preferences));render();};
+   select.onchange=async()=>{try{await saveProjectView({action:"select",id,engine:select.value});render();}catch(e){notice(mount,e.message,true);}};
    const actual=routes.filter(x=>x.engine==="Default");
    const git=document.createElement("div");git.textContent="⑂ Repositori Git · "+(actual.map(x=>x.row.cells[2].textContent).join(" / ")||routes[0].row.cells[2].textContent);git.style.cssText="padding:12px;border:1px solid var(--border,#334155);border-radius:8px";detail.appendChild(git);
    for(const prod of [false,true]){

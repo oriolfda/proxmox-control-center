@@ -9,7 +9,7 @@ class ProjectFirstTests(unittest.TestCase):
         self.assertIn('item.engine==="Default"&&item.project.id===entry.binding.project_id&&item.configured?.binding.target_id===entry.binding.target_id',JS)
         self.assertIn('engine+(b&&engine==="Default"?" · "+b.target_id:"")',JS)
         self.assertNotIn('configuredById=new Map',JS)
-        for label in ("Projecte","Orquestrador","Git/qa","T01 desplegat","Estat","Accions"):
+        for label in ("Projecte","Orquestrador","Git / branca","Versió desplegada","Estat","Accions"):
             self.assertIn('"'+label+'"',JS)
     def test_o01_actions_reuse_existing_api(self):
         self.assertIn('p.available_actions',JS)

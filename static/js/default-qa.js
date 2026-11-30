@@ -120,9 +120,9 @@ async function render(){
   const draft=document.createElement("section");
   if(lastOperationMessage)notice(draft,lastOperationMessage,lastOperationError);
   const title=document.createElement("h3");title.textContent="Projectes · Cicle de desplegament";const toolbar=document.createElement("div");toolbar.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap";toolbar.appendChild(title);draft.appendChild(toolbar);
-  const refresh=document.createElement("button");refresh.type="button";refresh.textContent="Actualitzar estats";refresh.onclick=render;toolbar.appendChild(styledButton(refresh));
 
-  const add=document.createElement("button");add.textContent="Afegir projecte Default";add.type="button";add.disabled=!defaultConfigured;toolbar.appendChild(styledButton(add));
+
+  const add=document.createElement("button");add.textContent="+ Nou projecte";add.type="button";add.disabled=!defaultConfigured;toolbar.appendChild(styledButton(add));
   add.onclick=async()=>{try{const hosts=(await get("/api/deployer/hosts")).hosts;if(!hosts.length){notice(mount,"Configura primer un entorn Default",true);return;}const services=(await get("/api/deployer/git-services")).services;if(!services.length){notice(mount,"Configura primer un servei Git a Settings → Infraestructura",true);return;}const values=await dialog("Afegir projecte Default","Selecciona el servei Git i els entorns QA i producció. El registre no desplega res.",{confirmLabel:"Registrar",fields:[{name:"host_id",label:"Entorn QA (branca qa)",options:hosts},{name:"production_host_id",label:"Entorn producció",options:hosts},{name:"production_branch",label:"Branca producció",value:"main"},{name:"id",label:"Identificador del projecte"},{name:"repository",label:"URL SSH o HTTPS del repositori"},{name:"git_service",label:"Servei Git",options:services.map(x=>({id:x.id,name:x.id+" · "+x.url}))}]});if(!values)return;if(values.host_id===values.production_host_id)throw Error("Selecciona entorns QA i producció diferents");await get("/api/deployer/register",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(values)});lastOperationMessage="Projecte registrat";lastOperationError=false;await render();}catch(error){notice(mount,error.message,true);}};
 
   let versions=[];

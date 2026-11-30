@@ -5,7 +5,7 @@ JS=(Path(__file__).resolve().parents[1]/"static/js/default-qa.js").read_text()
 
 class ProjectsTableTests(unittest.TestCase):
     def test_table_has_required_columns(self):
-        for label in ("Projecte","Orquestrador","Git / branca","T01 desplegat","Estat","Accions"):
+        for label in ("Projecte","Orquestrador","Git / branca","Versió desplegada","Estat","Accions"):
             self.assertIn('"'+label+'"',JS)
     def test_each_binding_gets_status_independently(self):
         self.assertIn("Promise.all((inventory.bindings||[]).map",JS)

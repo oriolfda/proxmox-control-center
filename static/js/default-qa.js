@@ -306,7 +306,7 @@ async function render(){
   // Commit only changed rows and chrome after all asynchronous reads finish.
   if(mount.isConnected)reconcileProjectView(mount,draft);
 
- }catch(e){notice(mount,"Actualització no disponible: "+e.message,true);}
+ }catch(e){if(!defaultInFlight.size)notice(mount,"Actualització no disponible: "+e.message,true);}
  finally{rendering=false;}
 }
 window.renderDevProjectsPage=function(){

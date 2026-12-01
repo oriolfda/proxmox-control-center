@@ -628,7 +628,7 @@ def install_production(payload:dict,request:Request):
         return JSONResponse(status_code=403,content={"status":"Forbidden"})
     from app.first_production import install
     try:
-        return install(payload,request.url.scheme=="https")
+        return JSONResponse(status_code=202,content=install(payload,request.url.scheme=="https"))
     except (ValueError,KeyError,TypeError,OSError,RuntimeError,subprocess.SubprocessError):
         return JSONResponse(status_code=409,content={"status":"Installation not confirmed. Check Git and production destination before retrying; existing files are never overwritten."})
 

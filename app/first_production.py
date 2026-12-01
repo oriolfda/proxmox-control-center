@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 from app.remote import run
+from app.adopted_deploy import launch_remote_transaction
 from app.deployer_environments import host_for
 from app.credential_store import _atomic_json
 from app.deployer_git_services import promotion_credentials
@@ -43,8 +44,9 @@ unset PCC_ENV_B64
 for item in "$@"; do mkdir -p "$item"; done
 test -z "$(git status --porcelain)"
 docker compose -p "$name" -f "$compose" config --quiet
+if test "${PCC_PREFLIGHT:-0}" = 1; then exit 0; fi
 docker compose -p "$name" -f "$compose" up -d --build --wait --wait-timeout 90
-printf '\nPCC_INSTALLED=%s\n' "$commit"
+printf '\nPCC_INSTALLED=%s\nPCC_DEPLOYED=%s\n' "$commit" "$commit"
 '''
 
 def environment_keys(text):
@@ -105,7 +107,7 @@ def install(payload, secure_transport):
                 raise ValueError("Invalid production destination")
             compose=q["compose"]
             persistence=q["persistence"]
-            if not re.fullmatch(r"[a-zA-Z0-9_-]+\\.ya?ml",compose) or any(not re.fullmatch(r"[a-zA-Z0-9_-]+",x) for x in persistence):
+            if not re.fullmatch(r"[a-zA-Z0-9_-]+\.ya?ml",compose) or any(not re.fullmatch(r"[a-zA-Z0-9_-]+",x) for x in persistence):
                 raise ValueError("Unsupported installation configuration")
             host=host_for(target)
             remote_lock="/run/lock/pcc-deploy-"+name+".lock"
@@ -129,15 +131,19 @@ def install(payload, secure_transport):
                 git("branch","pcc-install",commit)
                 git("bundle","create","source.bundle","refs/heads/pcc-install")
                 bundle=base64.b64encode((Path(tmp)/"source.bundle").read_bytes()).decode()
+                encoded=base64.b64encode(env_text.encode()).decode()
+                data=encoded+"\n"+bundle
+                script="IFS= read -r PCC_ENV_B64; export PCC_ENV_B64; "+INSTALL
+                preflight="""set -eu; tmp=$(mktemp -d); trap 'rm -rf -- "$tmp"' EXIT; export PCC_PREFLIGHT=1; bash -c "$1" pcc-preflight "$tmp/source" "${@:2}" """
+                run(host,shlex.join(["bash","-c",preflight,"pcc-check",script,name,compose,branch,commit,qa.repository,*persistence]),input_text=data,timeout=120)
                 git("push",qa.repository,commit+":refs/heads/"+branch)
-            # Never put environment values in command arguments or logs.
-            encoded=base64.b64encode(env_text.encode()).decode()
-            script="IFS= read -r PCC_ENV_B64; export PCC_ENV_B64; "+INSTALL
-            result=run(host,shlex.join(["flock","-n",remote_lock,"bash","-c",script,"pcc-install",path,name,compose,branch,commit,qa.repository,*persistence]),input_text=encoded+"\n"+bundle,timeout=600)
-            if "PCC_INSTALLED="+commit not in result.splitlines():
-                raise RuntimeError("Installation not confirmed")
             directory=config.parent/"adoptions"
             directory.mkdir(mode=0o700,exist_ok=True)
-            _atomic_json(directory/(pid+"--"+target+".json"),{"path":path,"compose":compose,"name":name,"lock":remote_lock,"persistence":persistence,"branch":branch,"commit":commit,"last_successful_deployment":commit})
-            _atomic_json(config,raw)
-            return {"ok":True,"commit":commit}
+            record_path=directory/(pid+"--"+target+".json")
+            record={"path":path,"compose":compose,"name":name,"lock":remote_lock,"persistence":persistence,"branch":branch,"commit":None}
+            def remember(operation):
+                record["pending_operation"]={"directory":operation,"commit":commit}
+                _atomic_json(record_path,record)
+                _atomic_json(config,raw)
+            operation=launch_remote_transaction(host,remote_lock,["pcc-install",path,name,compose,branch,commit,qa.repository,*persistence],data.encode(),before_launch=remember,script=script)
+            return {"ok":True,"commit":commit,"state":"accepted","operation":operation,"target":target}

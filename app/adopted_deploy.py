@@ -81,13 +81,13 @@ rm -f bundle transaction
 exit "$rc"
 '''
 
-def launch_remote_transaction(host, lock, args, bundle, before_launch=None):
+def launch_remote_transaction(host, lock, args, bundle, before_launch=None, script=None):
     # A private directory on the destination survives API/container restarts.
     operation = uuid.uuid4().hex
     directory = "/var/tmp/pcc-deploy-" + operation
     setup = "umask 077; command -v setsid >/dev/null && command -v nohup >/dev/null && mkdir " + shlex.quote(directory) + " && date +%s > " + shlex.quote(directory+"/created")
     run(host, setup, timeout=15)
-    for name, content in (("transaction", SCRIPT.encode()), ("worker", REMOTE_WORKER.encode()), ("bundle", bundle)):
+    for name, content in (("transaction", (SCRIPT if script is None else script).encode()), ("worker", REMOTE_WORKER.encode()), ("bundle", bundle)):
         command = "umask 077; base64 -d > " + shlex.quote(directory+"/"+name)
         run(host, command, input_text=base64.b64encode(content).decode(), timeout=120)
     worker = shlex.join(["bash",directory+"/worker",directory,lock,*args])

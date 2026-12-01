@@ -297,10 +297,17 @@ def deploy_adopted_qa(project_id: str, target_id: str, payload: dict, request: R
         with binding_lock(state,project_id,target_id):
             path = Path(os.environ["PCC_DEPLOYER_CONFIG_FILE"]).parent / "adoptions" / (project_id+"--"+target_id+".json")
             a = json.loads(path.read_text())
-            deploy_adopted(project,a,commit)
-            a.pop("validated_commit", None)
-            a["last_successful_deployment"] = commit
-            _atomic_json(path,a)
+            from app.adopted_deploy import reconcile_adopted_operation
+            a = reconcile_adopted_operation(project,a,path)
+            if a.get("pending_operation") or a.get("last_operation",{}).get("state")=="manual_recovery":
+                raise ValueError("Previous operation requires reconciliation")
+            def remember(directory):
+                a["pending_operation"]={"directory":directory,"commit":commit}
+                _atomic_json(path,a)
+            deploy_adopted(project,a,commit,before_launch=remember)
+            a = reconcile_adopted_operation(project,a,path)
+            if a.get("last_operation",{}).get("state")!="succeeded":
+                raise ValueError("Deployment not reconciled")
         return {"ok":True,"commit":commit}
     except (ValueError,KeyError,OSError,RuntimeError,TypeError,subprocess.SubprocessError) as exc:
         return JSONResponse(status_code=409,content={"status":"Deployment not confirmed; inspect current installation before retrying"})
@@ -321,6 +328,8 @@ def approve_adopted(project_id: str, target_id: str, payload: dict, request: Req
             raise ValueError("Explicit QA approval required")
         with binding_lock(safe_state_root(root),project_id,target_id):
             a = _adoption(project_id,target_id)
+            if a and (a.get("pending_operation") or a.get("last_operation",{}).get("state")=="manual_recovery"):
+                raise ValueError("Deployment unresolved")
             if not a or (a.get("last_successful_deployment") != commit and a.get("commit") != commit):
                 raise ValueError("No matching adopted or deployed commit")
             command = shlex.join(["flock","-n",a["lock"],"git","-C",a["path"],"rev-parse","HEAD"])

@@ -79,7 +79,7 @@ rm -f bundle transaction
 exit "$rc"
 '''
 
-def launch_remote_transaction(host, lock, args, bundle):
+def launch_remote_transaction(host, lock, args, bundle, before_launch=None):
     # A private directory on the destination survives API/container restarts.
     operation = uuid.uuid4().hex
     directory = "/tmp/pcc-deploy-" + operation
@@ -90,6 +90,8 @@ def launch_remote_transaction(host, lock, args, bundle):
         run(host, command, input_text=base64.b64encode(content).decode(), timeout=120)
     worker = shlex.join(["bash",directory+"/worker",directory,lock,*args])
     command = "nohup setsid " + worker + " </dev/null >"+shlex.quote(directory+"/launcher.log")+" 2>&1 &"
+    if before_launch:
+        before_launch(directory)
     run(host, command, timeout=15)
     return directory
 
@@ -98,7 +100,7 @@ def remote_transaction_result(host, directory):
         raise ValueError("Invalid operation directory")
     return run(host, "if test -f "+shlex.quote(directory+"/result")+"; then cat "+shlex.quote(directory+"/result")+"; else printf 'running'; fi",timeout=15)
 
-def deploy_adopted(project, adoption, commit):
+def deploy_adopted(project, adoption, commit, before_launch=None):
     assert_independent_executor(project, adoption)
     with tempfile.TemporaryDirectory() as tmp, git_session(project.repository,target_id=project.target_id) as env:
         repo=Path(tmp)/"repo"
@@ -113,7 +115,7 @@ def deploy_adopted(project, adoption, commit):
         args=[adoption["path"],adoption["compose"],adoption["name"],commit,project.branch,*adoption["persistence"]]
         # The existing transaction expects base64 on stdin.
         host=host_for(project.target_id)
-        directory=launch_remote_transaction(host,adoption["lock"],["pcc-deploy",*args],base64.b64encode(bundle.read_bytes()))
+        directory=launch_remote_transaction(host,adoption["lock"],["pcc-deploy",*args],base64.b64encode(bundle.read_bytes()),before_launch=before_launch)
         deadline=time.monotonic()+600
         while time.monotonic()<deadline:
             result=remote_transaction_result(host,directory)
@@ -126,3 +128,32 @@ def deploy_adopted(project, adoption, commit):
                 return
             time.sleep(2)
         raise RuntimeError("Remote operation still unconfirmed: "+directory)
+
+
+def reconcile_adopted_operation(project, adoption, path):
+    """Called under the binding lock; never starts or retries a transaction."""
+    pending = adoption.get("pending_operation")
+    if not pending:
+        return adoption
+    from app.credential_store import _atomic_json
+    host = host_for(project.target_id)
+    directory = pending["directory"]
+    result = remote_transaction_result(host, directory)
+    if result == "running":
+        return adoption
+    commit = pending["commit"]
+    if result == "0":
+        output = run(host, "cat "+shlex.quote(directory+"/output"), timeout=15)
+        head = run(host, shlex.join(["git","-C",adoption["path"],"rev-parse","HEAD"]), timeout=15)
+        if "PCC_DEPLOYED="+commit in output.splitlines() and head == commit:
+            adoption["last_successful_deployment"] = commit
+            adoption["commit"] = commit
+            adoption.pop("validated_commit", None)
+            adoption["last_operation"] = {**pending,"state":"succeeded"}
+            adoption.pop("pending_operation")
+            _atomic_json(path, adoption)
+            return adoption
+    adoption["last_operation"] = {**pending,"state":"manual_recovery","exit_code":result}
+    adoption.pop("pending_operation")
+    _atomic_json(path, adoption)
+    return adoption

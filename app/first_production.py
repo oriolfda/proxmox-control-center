@@ -47,6 +47,25 @@ docker compose -p "$name" -f "$compose" up -d --build --wait --wait-timeout 90
 printf '\nPCC_INSTALLED=%s\n' "$commit"
 '''
 
+def environment_keys(text):
+    return sorted(set(re.findall(r"(?m)^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=",text)))
+
+def production_requirements(pid):
+    identifier(pid,"project id")
+    config=Path(os.environ["PCC_DEPLOYER_CONFIG_FILE"])
+    _,projects=load_config(config)
+    qa=[p for p in projects.values() if p.id==pid and p.target_id.startswith("test-")]
+    if len(qa)!=1:
+        raise ValueError("QA binding unavailable")
+    qa=qa[0]
+    q=json.loads((config.parent/"adoptions"/(pid+"--"+qa.target_id+".json")).read_text())
+    # Only names cross the SSH boundary, never values.
+    command=r"""sed -nE 's/^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*=.*/\2/p' "$1/.env" """
+    keys=run(host_for(qa.target_id),shlex.join(["bash","-c",command,"pcc-env",q["path"]]),timeout=15).splitlines()
+    if any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*",k) for k in keys):
+        raise ValueError("Invalid environment keys")
+    return {"keys":sorted(set(keys))}
+
 def install(payload, secure_transport):
     pid=identifier(payload["id"],"project id")
     commit=payload["commit"]
@@ -57,6 +76,9 @@ def install(payload, secure_transport):
         raise ValueError("Invalid production environment")
     if env_text and not secure_transport:
         raise ValueError("HTTPS required for production secrets")
+    required=production_requirements(pid)["keys"]
+    if set(required)-set(environment_keys(env_text)):
+        raise ValueError("Production environment keys missing")
     config=Path(os.environ["PCC_DEPLOYER_CONFIG_FILE"])
     root=safe_state_root(os.environ["PCC_DEPLOYER_STATE_ROOT"])
     with (config.parent/"registration.lock").open("a") as lock:

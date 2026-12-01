@@ -350,7 +350,7 @@ def promote_adopted(project_id: str, target_id: str, payload: dict, request: Req
     from app.deployer_environments import host_for
     from app.credential_store import _atomic_json
     from default_deployer.git_credentials import git_session
-    from app.adopted_deploy import deploy_adopted
+    from app.adopted_deploy import deploy_adopted, assert_independent_executor
     if request.headers.get("origin") != str(request.base_url).rstrip("/"):
         return JSONResponse(status_code=403, content={"status":"forbidden"})
     promoted = False

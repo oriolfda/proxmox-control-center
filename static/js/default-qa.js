@@ -70,22 +70,6 @@ function defaultOperationBanner(mount){
 function beginDefaultOperation(mount,key,action){rowResults.delete(key.split(" / ")[0]);lastOperationMessage="";lastOperationError=false;mount.querySelector(".pj-notice")?.remove();defaultInFlight.set(key,{action,state:"executant"});defaultOperationBanner(mount);}
 function finishDefaultOperation(mount,key,success,message){defaultInFlight.delete(key);recordRowResult(mount,key,success,message);setTimeout(()=>{if(document.getElementById("pcc-default-qa"))render();},0);}
 
-function progressBanner(mount,pending,states){
- const ids=Object.keys(pending);if(!ids.length)return;
- const banner=document.createElement("div");banner.className="pj-notice";banner.setAttribute("role","status");banner.setAttribute("aria-live","polite");
- const title=document.createElement("strong");title.textContent="Operacions QA en seguiment · "+ids.length;banner.appendChild(title);
- const list=document.createElement("div");list.style.cssText="display:grid;gap:8px;margin-top:8px";
- for(const id of ids){
-  const state=states[id]?.status||"queued";const item=document.createElement("div");
-  const label=document.createElement("span");label.textContent=id+" · "+(pending[id].action==="approve"?"Validació":"Desplegament")+" · "+state;item.appendChild(label);
-  const track=document.createElement("div");track.setAttribute("role","progressbar");track.setAttribute("aria-label","Estat operació "+id);track.setAttribute("aria-valuemin","0");track.setAttribute("aria-valuemax","100");
-  const progress=state==="queued"?15:state==="running"?60:state==="succeeded"?100:0;track.setAttribute("aria-valuenow",String(progress));
-  track.style.cssText="height:6px;border-radius:6px;background:var(--border,#334155);overflow:hidden;margin-top:5px";
-  const fill=document.createElement("div");fill.style.cssText="height:100%;width:"+progress+"%;background:var(--accent,#38bdf8);transition:width .25s";track.appendChild(fill);item.appendChild(track);list.appendChild(item);
- }
- banner.appendChild(list);mount.appendChild(banner);
-}
-
 let operationRefresh=null;
 function scheduleOperationRefresh(){
  if(operationRefresh)clearTimeout(operationRefresh);

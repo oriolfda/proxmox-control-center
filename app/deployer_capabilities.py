@@ -80,16 +80,7 @@ def inventory():
                 "operations": status["operations"],
                 "last_state": status["last_state"],
             })
-        # Only suppress an unused sandbox alias when its complete binding set
-        # matches an adopted project's repository and target set.
-        aliases = []
-        for pid in {p.id for p in projects.values() if p.id.startswith("test-")}:
-            canonical = pid[5:]
-            old = [p for p in projects.values() if p.id == pid]
-            new = [p for p in projects.values() if p.id == canonical]
-            old_rows = [b for b in bindings if b["project_id"] == pid]
-            if new and all(any(q.repository == p.repository and q.target_id == p.target_id for q in new) for p in old) and all(not b["adoption"] and not b["operations"] and not b["last_state"] for b in old_rows) and any(b["project_id"] == canonical and b["adoption"] for b in bindings):
-                aliases.append(pid)
+        aliases = unused_project_aliases(projects, bindings)
         bindings.sort(key=lambda item: (item["project_id"], item["target_id"]))
     except (ConfigError, RecoveryError, OSError, ValueError, TypeError, KeyError):
         return JSONResponse(status_code=503, headers=headers, content={
@@ -593,3 +584,26 @@ def save_production_plan(payload:dict,request:Request):
         return {"ok":True}
     except (ValueError,KeyError,TypeError,OSError,ConfigError):
         return JSONResponse(status_code=400,content={"status":"Invalid production destination"})
+
+
+def unused_project_aliases(projects, bindings):
+    """Hide only unused legacy test registrations, never their configuration."""
+    aliases = []
+    for pid in sorted({p.id for p in projects.values() if p.id.startswith("test-")}):
+        canonical = pid[5:]
+        old = [p for p in projects.values() if p.id == pid]
+        new = [p for p in projects.values() if p.id == canonical]
+        old_rows = [b for b in bindings if b["project_id"] == pid]
+        adopted = [b for b in bindings if b["project_id"] == canonical and b["adoption"]]
+        if not new or not adopted or not old_rows:
+            continue
+        if any(b["adoption"] or b["operations"] or b["last_state"] or b["requires_manual_recovery"] for b in old_rows):
+            continue
+        if not all(any(q.repository == p.repository for q in new) for p in old):
+            continue
+        # A legacy registration may include an unused production target.
+        # Require the QA binding itself to match the adopted installation.
+        qa = [p for p in old if p.target_id.startswith("test-")]
+        if qa and all(any(q.repository == p.repository and q.target_id == p.target_id and q.branch == p.branch and any(b["target_id"] == q.target_id for b in adopted) for q in new) for p in qa):
+            aliases.append(pid)
+    return aliases

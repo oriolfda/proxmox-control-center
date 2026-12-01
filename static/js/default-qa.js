@@ -206,7 +206,8 @@ async function render(){
    const gitVersion=versions.find(v=>v.project_id===p.id&&v.target_id===b?.target_id);
    cell(row,b?.adoption?p.id.replace(/^test-/,""):p.id);cell(row,engine+(b&&engine==="Default"?" · "+b.target_id:""));
    cell(row,(b?(gitVersion?.branch||(b.target_id.startsWith("prod-")?"main":"qa"))+" · ":"qa · ")+(p.qa_commit?.slice(0,12)||gitVersion?.commit?.slice(0,12)||"—"));
-   cell(row,p.deployed_commit?.slice(0,12)||b?.adoption?.commit?.slice(0,12)||s?.commit?.slice(0,12)||"—");
+   row.dataset.fullCommit=p.deployed_commit||b?.adoption?.commit||s?.commit||"";
+   cell(row,row.dataset.fullCommit.slice(0,12)||"—");
    const validated=!!p.deployed_commit&&p.validated_commit===p.deployed_commit;
    const newerQA=/^[0-9a-f]{40}$/.test(p.qa_commit||"")&&p.qa_commit!==p.deployed_commit;
    cell(row,engine==="O01"?(newerQA?"Nova QA pendent":validated?"Validat":p.deployed_commit?"Pendent de validar":"Sense desplegament verificat"):entry?.error?"Estat no disponible":s?.requires_manual_recovery?"Recuperació pendent":b?.adoption?(b.adoption.pending_operation?"Desplegament en curs":b.adoption.last_operation?.state==="manual_recovery"?"Recuperació pendent":!b.adoption.commit?"Instal·lació no disponible":b.target_id.startsWith("prod-")?(b.adoption.last_successful_deployment===b.adoption.commit?"Desplegat a producció":"Instal·lació adoptada"):b.adoption.validated_commit===b.adoption.commit?"Validat":"Pendent de validar"):b?.target_id.startsWith("prod-")&&s?.commit?"Desplegat a producció":s?.validated?"Validat":s?.ready_for_manual_validation?"Pendent de validar":s?.state||"Sense desplegament");
@@ -319,13 +320,15 @@ async function render(){
   const rows=new Map();
   function choose(id){selectedProject=id;for(const [name,row] of rows)row.style.background=name===id?"#20334b":"";showDetail(id);}
   function sharedQA(routes){
-   const actual=routes.find(x=>x.b?.target_id.startsWith("test-"));
+   const actual=routes.find(x=>x.b?.target_id.startsWith("test-")&&x.b.adoption);
    const legacy=routes.find(x=>x.engine==="O01");
-   const observed=actual||legacy;
+   const sandbox=routes.find(x=>x.b?.target_id.startsWith("test-"));
+   const observed=actual||legacy||sandbox;
    const commit=observed?.row.cells[3].textContent;
    const status=observed?.row.cells[4].textContent;
-   const validated=!!commit&&commit!=="—"&&routes.some(x=>!x.b?.target_id.startsWith("prod-")&&x.row.cells[3].textContent===commit&&x.row.cells[4].textContent==="Validat");
-   return {observed,commit,status:validated&&!/Recuperació|en curs|Nova QA/.test(status||"")?"Validat":status};
+   // An adopted checkout is authoritative. Never transfer approval from a
+   // different binding based solely on a matching abbreviated SHA.
+   return {observed,commit,status};
   }
   function showDetail(id){
    detail.replaceChildren();const routes=unified.get(id);if(!routes)return;
@@ -377,7 +380,9 @@ async function render(){
    cell(row,id);cell(row,qa?shared.status:"No verificat");cell(row,prod?prod.row.cells[4].textContent:productionPlans[id]?"Pendent d’instal·lació":"No verificat");
    const actions=cell(row,"");const buttons=routes.filter(x=>x.engine===engine).flatMap(x=>Array.from(x.row.cells[5].querySelectorAll("button")));
    const qaValidated=shared.status==="Validat";
-   const productionCurrent=qaValidated&&prod?.row.cells[4].textContent==="Desplegat a producció"&&qa.row.cells[3].textContent===prod.row.cells[3].textContent;
+   const qaFull=qa?.b?.adoption?.commit||qa?.row.dataset.fullCommit;
+   const prodFull=prod?.b?.adoption?.commit||prod?.row.dataset.fullCommit;
+   const productionCurrent=qaValidated&&prod?.row.cells[4].textContent==="Desplegat a producció"&&/^[a-f0-9]{40}$/.test(qaFull||"")&&qaFull===prodFull;
    const gitTip=qa?.row.cells[2].textContent.split(" · ").pop(),deployed=qa?.row.cells[3].textContent;
    const newer=!!gitTip&&/^[a-f0-9]{12}$/.test(gitTip)&&gitTip!==deployed;
    const busy=routes.some(x=>x.b?.adoption?.pending_operation||pending[x.b?.project_id||id]||[...defaultInFlight.keys()].some(k=>k.startsWith((x.b?.project_id||id)+" / ")));

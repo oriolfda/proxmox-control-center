@@ -26,3 +26,8 @@ class DetachedExecutorTests(unittest.TestCase):
         run.return_value="interrupted"
         self.assertEqual(remote_transaction_result({}, "/var/tmp/pcc-deploy-"+"a"*32),"interrupted")
         self.assertIn("boot_id",run.call_args.args[1])
+
+    def test_worker_records_real_pid(self):
+        from app.adopted_deploy import REMOTE_WORKER
+        self.assertIn('"${BASHPID}"', REMOTE_WORKER)
+        self.assertIn("mv started.tmp started", REMOTE_WORKER)

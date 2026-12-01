@@ -71,7 +71,8 @@ set -u
 cd "$1" || exit 75
 lock=$2
 shift 2
-printf '%s %s\n' "$(cat /proc/sys/kernel/random/boot_id)" "$" > started
+printf '%s %s\n' "$(cat /proc/sys/kernel/random/boot_id)" "${BASHPID}" > started.tmp
+mv started.tmp started
 flock -n "$lock" bash ./transaction "${@:2}" < bundle > output 2>&1
 rc=$?
 printf '%s\n' "$rc" > result.tmp
@@ -143,13 +144,17 @@ def deploy_adopted(project, adoption, commit, before_launch=None):
 def reconcile_adopted_operation(project, adoption, path):
     """Called under the binding lock; never starts or retries a transaction."""
     pending = adoption.get("pending_operation")
+    previous = adoption.get("last_operation", {})
+    late = not pending and previous.get("state") == "manual_recovery" and previous.get("exit_code") == "interrupted"
+    if late:
+        pending = previous
     if not pending:
         return adoption
     from app.credential_store import _atomic_json
     host = host_for(project.target_id)
     directory = pending["directory"]
     result = remote_transaction_result(host, directory)
-    if result == "running":
+    if result == "running" or (late and result != "0"):
         return adoption
     commit = pending["commit"]
     if result == "0":
@@ -159,10 +164,12 @@ def reconcile_adopted_operation(project, adoption, path):
             adoption["last_successful_deployment"] = commit
             adoption["commit"] = commit
             adoption.pop("validated_commit", None)
-            adoption["last_operation"] = {**pending,"state":"succeeded"}
-            adoption.pop("pending_operation")
+            adoption["last_operation"] = {"directory":directory,"commit":commit,"state":"succeeded"}
+            adoption.pop("pending_operation", None)
             _atomic_json(path, adoption)
             return adoption
+    if late:
+        return adoption
     adoption["last_operation"] = {**pending,"state":"manual_recovery","exit_code":result}
     adoption.pop("pending_operation")
     _atomic_json(path, adoption)

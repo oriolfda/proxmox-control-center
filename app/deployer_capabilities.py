@@ -59,7 +59,7 @@ def inventory():
             adoption = json.loads(adoption_file.read_text()) if adoption_file.is_file() else None
             if adoption:
                 try:
-                    if adoption.get("pending_operation"):
+                    if adoption.get("pending_operation") or (adoption.get("last_operation",{}).get("state")=="manual_recovery" and adoption.get("last_operation",{}).get("exit_code")=="interrupted"):
                         from default_deployer.safety import binding_lock, safe_state_root
                         from app.adopted_deploy import reconcile_adopted_operation
                         with binding_lock(safe_state_root(state_root),project.id,project.target_id):

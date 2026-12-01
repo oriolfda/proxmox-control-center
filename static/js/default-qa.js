@@ -334,6 +334,7 @@ async function render(){
   const detail=document.createElement("aside");detail.style.cssText="min-width:0;display:grid;align-content:start;gap:12px;padding:14px;border:1px solid var(--border,#334155);border-radius:10px";
   const preferences=projectView.preferences||{};
   const activeEngines=(id,routes)=>{const all=[...new Set(routes.map(x=>x.engine))];const active=all.filter(e=>!(projectView.detached?.[id]||[]).includes(e));return active.length?active:all;};
+  const effectiveEngine=(id,routes)=>{const engines=activeEngines(id,routes);return engines.includes(preferences[id])?preferences[id]:engines.includes("Default")?"Default":engines[0];};
   if(!unified.has(selectedProject))selectedProject=unified.keys().next().value;
   const rows=new Map();
   function choose(id){selectedProject=id;for(const [name,row] of rows)row.style.background=name===id?"#20334b":"";showDetail(id);}
@@ -374,7 +375,7 @@ async function render(){
      await send("attach-existing",{...v,id,installations:configs});notice(mount,"Orquestrador registrat · "+id);await render();
     }catch(e){notice(mount,e.message,true);}};
    }
-   const engines=activeEngines(id,routes);const engine=engines.includes(preferences[id])?preferences[id]:engines.includes("Default")?"Default":engines[0];
+   const engines=activeEngines(id,routes);const engine=effectiveEngine(id,routes);
    for(const name of [...new Set(routes.map(x=>x.engine))]){
     const detached=!engines.includes(name);
     if(!detached&&engines.length<2)continue;
@@ -393,14 +394,14 @@ async function render(){
     const panel=document.createElement("section");panel.style.cssText="padding:14px;border:1px solid var(--border,#334155);border-radius:8px;display:grid;gap:8px";
     const heading=document.createElement("strong");heading.textContent=(prod?"PROD":"QA")+" · "+(observed?.b?.target_id.replace(/^(test|prod)-/,"")||(prod?(productionPlans[id]?.host||"No verificat"):"T01"));panel.appendChild(heading);
     const status=document.createElement("div");status.textContent=observed?(prod?observed.row.cells[4].textContent:sharedQA(routes).status)+" · "+observed.row.cells[3].textContent:(prod&&productionPlans[id]?"Pendent de primera instal·lació":"Sense estat verificat");panel.appendChild(status);
-    if(prod&&!observed&&actual.some(x=>x.b?.adoption)){const plan=styledButton(document.createElement("button"));plan.textContent=productionPlans[id]?"Editar destinació PROD":"Assignar destinació PROD";plan.onclick=async()=>{try{const hosts=(await get("/api/deployer/hosts")).hosts.filter(x=>"test-"+x.id!==actual.find(y=>y.b?.target_id.startsWith("test-"))?.b.target_id);const v=await dialog("Destinació PROD","Només es desa la destinació. No es desplega res.",{fields:[{name:"host",label:"Entorn",options:hosts},{name:"branch",label:"Branca",value:productionPlans[id]?.branch||"main"}]});if(!v)return;await get("/api/deployer/production-plans",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,...v})});render();}catch(e){notice(mount,e.message,true);}};panel.appendChild(plan);}
+    if(prod&&engine==="Default"&&!observed&&actual.some(x=>x.b?.adoption)){const plan=styledButton(document.createElement("button"));plan.textContent=productionPlans[id]?"Editar destinació PROD":"Assignar destinació PROD";plan.onclick=async()=>{try{const hosts=(await get("/api/deployer/hosts")).hosts.filter(x=>"test-"+x.id!==actual.find(y=>y.b?.target_id.startsWith("test-"))?.b.target_id);const v=await dialog("Destinació PROD","Només es desa la destinació. No es desplega res.",{fields:[{name:"host",label:"Entorn",options:hosts},{name:"branch",label:"Branca",value:productionPlans[id]?.branch||"main"}]});if(!v)return;await get("/api/deployer/production-plans",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,...v})});render();}catch(e){notice(mount,e.message,true);}};panel.appendChild(plan);}
     detail.appendChild(panel);
    }
    const main=rows.get(id)?.cells[3]?.querySelector("button");if(main){const btn=styledButton(main.cloneNode(true));btn.onclick=()=>main.click();detail.appendChild(btn);}
   }
   for(const [id,routes] of unified){
    const row=document.createElement("tr");row.dataset.key=id;row.style.cursor="pointer";rows.set(id,row);
-   const engine=preferences[id]&&routes.some(x=>x.engine===preferences[id])?preferences[id]:routes.some(x=>x.engine==="Default")?"Default":"O01";
+   const engine=effectiveEngine(id,routes);
    const shared=sharedQA(routes),qa=shared.observed,prod=routes.find(x=>x.b?.target_id.startsWith("prod-"));
    cell(row,id);cell(row,qa?shared.status:"No verificat");cell(row,prod?prod.row.cells[4].textContent:productionPlans[id]?"Pendent d’instal·lació":"No verificat");
    const actions=cell(row,"");const buttons=routes.filter(x=>x.engine===engine).flatMap(x=>Array.from(x.row.cells[5].querySelectorAll("button")));

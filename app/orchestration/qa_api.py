@@ -279,7 +279,7 @@ def adopted_preflight(project_id: str, target_id: str, request: Request):
 @router.post("/{project_id}/{target_id}/deploy-adopted")
 def deploy_adopted_qa(project_id: str, target_id: str, payload: dict, request: Request):
     import subprocess
-    from app.adopted_deploy import deploy_adopted
+    from app.adopted_deploy import deploy_adopted, assert_independent_executor
     if request.headers.get("origin") != str(request.base_url).rstrip("/"):
         return JSONResponse(status_code=403,content={"status":"forbidden"})
     try:
@@ -327,6 +327,7 @@ def approve_adopted(project_id: str, target_id: str, payload: dict, request: Req
             if run(host_for(target_id),command,timeout=15) != commit:
                 raise ValueError("Checkout changed")
             a["validated_commit"] = commit
+            a["last_successful_deployment"] = commit
             path = Path(os.environ["PCC_DEPLOYER_CONFIG_FILE"]).parent / "adoptions" / (project_id+"--"+target_id+".json")
             _atomic_json(path,a)
         return {"ok":True,"commit":commit}
@@ -366,6 +367,7 @@ def promote_adopted(project_id: str, target_id: str, payload: dict, request: Req
             q = _adoption(project_id,qa.target_id)
             if not a or not q or q.get("validated_commit") != commit or q.get("last_successful_deployment") != commit:
                 raise ValueError("Matching QA approval required")
+            assert_independent_executor(prod,a)
             def head(project, adoption):
                 return run(host_for(project.target_id),shlex.join(["flock","-n",adoption["lock"],"git","-C",adoption["path"],"rev-parse","HEAD"]),timeout=15)
             if head(qa,q) != commit:

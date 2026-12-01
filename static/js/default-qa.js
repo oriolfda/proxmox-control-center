@@ -3,6 +3,7 @@
 "use strict";
 const endpoint=(p,t)=>"/api/orchestrators/default/qa/"+encodeURIComponent(p)+"/"+encodeURIComponent(t);
 async function get(url,opts){const r=await fetch(url,{cache:"no-store",...opts});let d;try{d=await r.json();}catch(_){throw Error("HTTP "+r.status+" · resposta no JSON");}if(!r.ok)throw Error("HTTP "+r.status+" "+(d.status||d.detail||""));return d;}
+const targetLabel=b=>b.target_id.replace(/^(test|prod)-/,"").toUpperCase();
 const cell=(row,value)=>{const td=document.createElement("td");td.textContent=value;row.appendChild(td);return td;};
 const button=(row,label,disabled,action)=>{const td=document.createElement("td");const b=document.createElement("button");b.type="button";b.textContent=label;b.disabled=disabled;b.onclick=action;td.appendChild(b);row.appendChild(td);return b;};
 let rendering=false;
@@ -201,22 +202,22 @@ async function render(){
     actions.textContent="Adoptat · ";
     const check=document.createElement("button");check.textContent="Comprovar instal·lació";check.onclick=async()=>{try{const result=await get(endpoint(b.project_id,b.target_id)+"/adopted-preflight",{method:"POST"});notice(mount,"Instal·lació compatible · "+b.target_id+" · "+result.commit.slice(0,12));}catch(e){notice(mount,e.message,true);}};actions.appendChild(check);
     if(b.target_id.startsWith("test-")){
-     const approve=document.createElement("button");approve.textContent="Validar QA";approve.disabled=!b.adoption.commit||(b.adoption.last_successful_deployment!==b.adoption.commit&&!b.adoption.commit)||b.adoption.validated_commit===b.adoption.commit;
+     const approve=document.createElement("button");approve.textContent="Validar "+targetLabel(b);approve.disabled=!b.adoption.commit||b.adoption.validated_commit===b.adoption.commit;
      approve.onclick=async()=>{if(!await dialog("Validar QA","Confirma que l’aplicació funciona correctament a QA.",{confirmLabel:"Validar"}))return;try{await get(endpoint(b.project_id,b.target_id)+"/approve-adopted",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({commit:b.adoption.commit,approved:true})});lastOperationMessage="QA validada · "+p.id;lastOperationError=false;await render();}catch(e){notice(mount,e.message,true);}};actions.appendChild(approve);
-     const deploy=document.createElement("button");deploy.textContent="Desplegar QA";deploy.disabled=!gitVersion?.available;
+     const deploy=document.createElement("button");deploy.textContent="Desplegar "+targetLabel(b);deploy.disabled=!gitVersion?.available;
      deploy.onclick=async()=>{const commit=gitVersion.commit;const v=await dialog("Desplegar instal·lació existent",b.target_id+" · "+commit+" · Es preserven les dades i la configuració.",{confirmLabel:"Desplegar QA",fields:[]});if(!v)return;const key=b.project_id+" / "+b.target_id;beginDefaultOperation(mount,key,"Desplegament QA");try{await get(endpoint(b.project_id,b.target_id)+"/deploy-adopted",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({commit,confirmed:true})});finishDefaultOperation(mount,key,true,"QA desplegada · "+b.project_id);}catch(e){finishDefaultOperation(mount,key,false,e.message);}};actions.appendChild(deploy);
     }
     if(b.target_id.startsWith("prod-")){
      const qa=statuses.find(x=>x.binding.project_id===b.project_id&&x.binding.target_id.startsWith("test-"))?.binding?.adoption;
      if(qa?.commit&&qa.validated_commit===qa.commit&&qa.last_successful_deployment===qa.commit&&b.adoption.last_successful_deployment!==qa.commit){
-      const promote=document.createElement("button");promote.textContent="Promocionar i desplegar";
+      const promote=document.createElement("button");promote.textContent="Promocionar a "+targetLabel(b);
       promote.onclick=async()=>{if(!await dialog("Promocionar a producció",qa.commit+" → "+b.target_id+" · Instal·lació existent",{confirmLabel:"Promocionar i desplegar"}))return;promote.disabled=true;const key=b.project_id+" / "+b.target_id;beginDefaultOperation(mount,key,"Promoció i desplegament");try{await get(endpoint(b.project_id,b.target_id)+"/promote-adopted",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({commit:qa.commit,confirmed:true})});finishDefaultOperation(mount,key,true,"Producció desplegada · "+p.id);}catch(e){finishDefaultOperation(mount,key,false,e.message);promote.disabled=false;}};actions.appendChild(promote);
      }
     }
    }else if(b?.target_id.startsWith("prod-")){
     const qa=statuses.find(x=>x.binding.project_id===b.project_id&&x.binding.target_id.startsWith("test-"));
     if(qa?.status?.validated&&!qa.status.requires_manual_recovery&&s?.commit!==qa.status.commit){
-     const promote=document.createElement("button");promote.textContent="Promocionar i desplegar";promote.onclick=async()=>{
+     const promote=document.createElement("button");promote.textContent="Promocionar a "+targetLabel(b);promote.onclick=async()=>{
       try{
        const services=(await get("/api/deployer/git-services")).services;
        const ids=[...new Set(services.flatMap(x=>Object.keys(x.identities||{})))];
@@ -231,7 +232,7 @@ async function render(){
      };actions.appendChild(promote);
     }else actions.textContent=s?.state==="healthy"?"Producció desplegada":"Pendent de QA validada";
    }else if(b){
-    const approve=document.createElement("button");approve.type="button";approve.textContent="Validar QA";approve.disabled=!s?.ready_for_manual_validation;
+    const approve=document.createElement("button");approve.type="button";approve.textContent="Validar "+targetLabel(b);approve.disabled=!s?.ready_for_manual_validation;
     approve.onclick=async()=>{
      const values=await dialog("Validar QA", "Validar "+p.id+" amb Default Deployer?",{confirmLabel:"Validar",fields:[]});
      if(!values)return;
@@ -241,7 +242,7 @@ async function render(){
      catch(error){finishDefaultOperation(mount,operationKey,false,"Validació no confirmada: "+error.message);approve.disabled=false;}
     };
     actions.appendChild(approve);
-    const deploy=document.createElement("button");deploy.type="button";deploy.textContent="Desplegar prova";
+    const deploy=document.createElement("button");deploy.type="button";deploy.textContent="Desplegar prova a "+targetLabel(b);
     deploy.disabled=!s?.deployment_execution_enabled||!!entry.error||!!s?.requires_manual_recovery||!b.project_id.startsWith("test-")||!b.target_id.startsWith("test-");
     deploy.onclick=async()=>{
      const available=gitVersion?.available?gitVersion.commit:"";

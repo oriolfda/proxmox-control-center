@@ -1,5 +1,7 @@
 """In-place deployment of an explicitly adopted Git/Compose installation."""
 import base64
+import socket
+import re
 import shlex
 import subprocess
 import tempfile
@@ -48,7 +50,21 @@ else
 fi
 '''
 
+def assert_independent_executor(project, adoption):
+    """Fail closed for the Compose project containing the current API container."""
+    hostname = socket.gethostname()
+    if not re.fullmatch(r"[a-f0-9]{12,64}", hostname):
+        raise ValueError("Executor identity unavailable; use independent deployment")
+    host = host_for(project.target_id)
+    command = shlex.join(["docker","ps","-aq","--filter","label=com.docker.compose.project="+adoption["name"]])
+    ids = run(host, command, timeout=15).splitlines()
+    if any(not re.fullmatch(r"[a-f0-9]{12,64}", item) for item in ids):
+        raise ValueError("Cannot verify executor isolation")
+    if any(item.startswith(hostname) or hostname.startswith(item) for item in ids):
+        raise ValueError("Self deployment requires independent executor")
+
 def deploy_adopted(project, adoption, commit):
+    assert_independent_executor(project, adoption)
     with tempfile.TemporaryDirectory() as tmp, git_session(project.repository,target_id=project.target_id) as env:
         repo=Path(tmp)/"repo"
         def git(*args):

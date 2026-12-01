@@ -1,6 +1,8 @@
 """In-place deployment of an explicitly adopted Git/Compose installation."""
 import base64
 import socket
+import time
+import uuid
 import re
 import shlex
 import subprocess
@@ -63,6 +65,39 @@ def assert_independent_executor(project, adoption):
     if any(item.startswith(hostname) or hostname.startswith(item) for item in ids):
         raise ValueError("Self deployment requires independent executor")
 
+# The remote worker owns the transaction and its result, not the SSH session.
+REMOTE_WORKER = r'''
+set -u
+cd "$1" || exit 75
+lock=$2
+shift 2
+flock -n "$lock" bash ./transaction "${@:2}" < bundle > output 2>&1
+rc=$?
+printf '%s\n' "$rc" > result.tmp
+mv result.tmp result
+rm -f bundle transaction
+exit "$rc"
+'''
+
+def launch_remote_transaction(host, lock, args, bundle):
+    # A private directory on the destination survives API/container restarts.
+    operation = uuid.uuid4().hex
+    directory = "/tmp/pcc-deploy-" + operation
+    setup = "umask 077; mkdir " + shlex.quote(directory)
+    run(host, setup, timeout=15)
+    for name, content in (("transaction", SCRIPT.encode()), ("worker", REMOTE_WORKER.encode()), ("bundle", bundle)):
+        command = "umask 077; base64 -d > " + shlex.quote(directory+"/"+name)
+        run(host, command, input_text=base64.b64encode(content).decode(), timeout=120)
+    worker = shlex.join(["bash",directory+"/worker",directory,lock,*args])
+    command = "nohup setsid " + worker + " </dev/null >"+shlex.quote(directory+"/launcher.log")+" 2>&1 &"
+    run(host, command, timeout=15)
+    return directory
+
+def remote_transaction_result(host, directory):
+    if not re.fullmatch(r"/tmp/pcc-deploy-[a-f0-9]{32}",directory):
+        raise ValueError("Invalid operation directory")
+    return run(host, "if test -f "+shlex.quote(directory+"/result")+"; then cat "+shlex.quote(directory+"/result")+"; else printf 'running'; fi",timeout=15)
+
 def deploy_adopted(project, adoption, commit):
     assert_independent_executor(project, adoption)
     with tempfile.TemporaryDirectory() as tmp, git_session(project.repository,target_id=project.target_id) as env:
@@ -76,7 +111,18 @@ def deploy_adopted(project, adoption, commit):
         bundle=Path(tmp)/"source.bundle"
         git("-C",str(repo),"bundle","create",str(bundle),"refs/heads/pcc-deploy")
         args=[adoption["path"],adoption["compose"],adoption["name"],commit,project.branch,*adoption["persistence"]]
-        command=shlex.join(["flock","-n",adoption["lock"],"bash","-c",SCRIPT,"pcc-deploy",*args])
-        result=run(host_for(project.target_id),command,input_text=base64.b64encode(bundle.read_bytes()).decode(),timeout=600)
-        if "PCC_DEPLOYED="+commit not in result.splitlines():
-            raise RuntimeError("Deployment not confirmed")
+        # The existing transaction expects base64 on stdin.
+        host=host_for(project.target_id)
+        directory=launch_remote_transaction(host,adoption["lock"],["pcc-deploy",*args],base64.b64encode(bundle.read_bytes()))
+        deadline=time.monotonic()+600
+        while time.monotonic()<deadline:
+            result=remote_transaction_result(host,directory)
+            if result!="running":
+                if result!="0":
+                    raise RuntimeError("Remote deployment failed; operation "+directory)
+                output=run(host,"cat "+shlex.quote(directory+"/output"),timeout=15)
+                if "PCC_DEPLOYED="+commit not in output.splitlines():
+                    raise RuntimeError("Deployment not confirmed")
+                return
+            time.sleep(2)
+        raise RuntimeError("Remote operation still unconfirmed: "+directory)

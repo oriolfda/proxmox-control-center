@@ -30,6 +30,22 @@ let lastOperationError=false;
 const defaultInFlight=new Map();
 const adoptedTracking=new Map();
 let refreshAfterOperation=false;
+const rowResults=new Map();
+function projectRow(mount,id){return Array.from(mount?.querySelectorAll("tr[data-key]")||[]).find(r=>r.dataset.key===id)||Array.from(mount?.querySelectorAll("tr[data-key]")||[]).find(r=>r.dataset.key===id.replace(/^test-/,""));}
+function paintRowResult(row,result){
+ if(!row)return;
+ const cell=document.createElement("td");cell.colSpan=4;
+ cell.style.cssText="padding:8px 10px;background:"+(result.success?"rgba(34,197,94,.14);color:#86efac":"rgba(239,68,68,.14);color:#fca5a5");
+ cell.setAttribute("role","status");cell.textContent=(result.success?"✓ ":"✕ ")+row.dataset.key+" · "+result.message;
+ if(!result.success){const close=document.createElement("button");close.textContent="Tancar";close.style.marginLeft="12px";close.onclick=e=>{e.stopPropagation();rowResults.delete(result.id);render();};cell.appendChild(close);}
+ row.replaceChildren(cell);
+}
+function recordRowResult(mount,key,success,message){
+ const id=key.split(" / ")[0],result={id,success,message};
+ rowResults.set(id,result);paintRowResult(projectRow(mount,id),result);
+ if(success)setTimeout(()=>{if(rowResults.get(id)===result){rowResults.delete(id);render();}},5000);
+}
+
 function paintProjectProgress(row,label){
  if(!row)return;
  const existing=row.querySelector("[data-project-progress]");if(existing){existing.querySelector("span").textContent=label;return;}
@@ -51,8 +67,8 @@ function defaultOperationBanner(mount){
   paintProjectProgress(row,(row?.dataset.key||id)+" · "+operation.action);
  }
 }
-function beginDefaultOperation(mount,key,action){lastOperationMessage="";lastOperationError=false;mount.querySelector(".pj-notice")?.remove();defaultInFlight.set(key,{action,state:"executant"});defaultOperationBanner(mount);}
-function finishDefaultOperation(mount,key,success,message){defaultInFlight.delete(key);lastOperationMessage=message;lastOperationError=!success;notice(mount,message,!success);setTimeout(()=>{if(document.getElementById("pcc-default-qa"))render();},0);}
+function beginDefaultOperation(mount,key,action){rowResults.delete(key.split(" / ")[0]);lastOperationMessage="";lastOperationError=false;mount.querySelector(".pj-notice")?.remove();defaultInFlight.set(key,{action,state:"executant"});defaultOperationBanner(mount);}
+function finishDefaultOperation(mount,key,success,message){defaultInFlight.delete(key);recordRowResult(mount,key,success,message);setTimeout(()=>{if(document.getElementById("pcc-default-qa"))render();},0);}
 
 function progressBanner(mount,pending,states){
  const ids=Object.keys(pending);if(!ids.length)return;
@@ -85,13 +101,13 @@ async function pollOperations(){
    const status=await get(endpoint(op.project,op.target)+"/adopted-operation",{signal:AbortSignal.timeout(8000)});
    if(status.commit===op.commit&&["succeeded","manual_recovery"].includes(status.state)){
     adoptedTracking.delete(key);defaultInFlight.delete(key);refreshAfterOperation=true;
-    lastOperationError=status.state!=="succeeded";lastOperationMessage=(lastOperationError?"Recuperació pendent · ":"Desplegament completat · ")+op.target.replace(/^(test|prod)-/,"").toUpperCase();
+    recordRowResult(mount,key,status.state==="succeeded",(status.state==="succeeded"?"Desplegament completat · ":"Recuperació pendent · ")+op.target.replace(/^(test|prod)-/,"").toUpperCase());
    }else paintProjectProgress(rowFor(op.project),op.project+" · Desplegant a "+op.target.replace(/^(test|prod)-/,"").toUpperCase());
   }catch(_){paintProjectProgress(rowFor(op.project),op.project+" · Connexió temporalment no disponible…");}
  }
  const pending=readPending();
  for(const [id,op] of Object.entries(pending)){
-  try{const status=await operationState(op.operation_id);if(["succeeded","failed","unknown"].includes(status.status)){delete pending[id];writePending(pending);refreshAfterOperation=true;}else paintProjectProgress(rowFor(id),id+" · Operació en curs");}catch(_){paintProjectProgress(rowFor(id),id+" · Connexió temporalment no disponible…");}
+  try{const status=await operationState(op.operation_id);if(["succeeded","failed","unknown"].includes(status.status)){delete pending[id];writePending(pending);recordRowResult(mount,id,status.status==="succeeded",status.status==="succeeded"?"Operació completada · T01":"Operació no confirmada · "+status.status);refreshAfterOperation=true;}else paintProjectProgress(rowFor(id),id+" · Operació en curs");}catch(_){paintProjectProgress(rowFor(id),id+" · Connexió temporalment no disponible…");}
  }
  if(refreshAfterOperation&&!adoptedTracking.size&&!Object.keys(readPending()).length){await render();}
  scheduleOperationRefresh();
@@ -178,7 +194,7 @@ async function render(){
   await Promise.all(Object.entries(pending).map(async ([id,operation])=>{
    if(!/^[0-9a-f]{32}$/.test(operation.operation_id))return;
    try{const status=await operationState(operation.operation_id);operationStates[id]=status;
-    if(["succeeded","failed","unknown"].includes(status.status)){delete pending[id];writePending(pending);lastOperationError=status.status!=="succeeded";lastOperationMessage=(status.status==="succeeded"?"Desplegament/validació completat: ":"Operació "+status.status+": ")+id;}
+    if(["succeeded","failed","unknown"].includes(status.status)){delete pending[id];writePending(pending);recordRowResult(mount,id,status.status==="succeeded",status.status==="succeeded"?"Operació completada · T01":"Operació no confirmada · "+status.status);}
    }catch(_){operationStates[id]={status:"unavailable"};}
   }));
 
@@ -226,14 +242,15 @@ async function render(){
       const accepted=await dialog("Confirmar operació", (action==="deploy"?"Desplegar":"Validar")+" "+p.id+" a T01 amb O01. Producció no es modificarà.",{confirmLabel:"Confirmar"});
       if(!accepted)return;
       btn.disabled=true;
+      lastOperationMessage="";mount.querySelector(".pj-notice")?.remove();rowResults.delete(p.id);paintProjectProgress(projectRow(mount,p.id),p.id+" · "+(action==="deploy"?"Desplegant a T01":"Validant T01"));
       try{
        const response=await fetch("/api/projects/"+encodeURIComponent(p.id)+"/"+action,{method:"POST",headers:{"Accept":"application/json","Content-Type":"application/json"},body:JSON.stringify(action==="approve"?{expected_sha:expectedSha}:{}),cache:"no-store"});
        const data=await response.json();
        if(response.status!==202||!data.accepted||!/^[0-9a-f]{32}$/.test(data.operation_id))throw Error(data.error||data.detail||"HTTP "+response.status);
        const next=readPending();next[p.id]={operation_id:data.operation_id,action};writePending(next);
-       lastOperationError=false;lastOperationMessage="Operació acceptada per O01 · "+p.id+" · "+data.operation_id;
+       lastOperationMessage="";lastOperationError=false;paintProjectProgress(projectRow(mount,p.id),p.id+" · Operació acceptada per O01");scheduleOperationRefresh();
        await render();
-      }catch(error){notice(mount,"Operació no confirmada: "+error.message,true);btn.disabled=false;}
+      }catch(error){recordRowResult(mount,p.id,false,"Operació no confirmada: "+error.message);btn.disabled=false;}
      };
      actions.appendChild(btn);
     }
@@ -391,6 +408,7 @@ async function render(){
    const main=newer?available.find(x=>/^Desplegar/.test(x.textContent)&&!/producció|PROD/i.test(x.textContent)):productionCurrent?null:qaValidated?available.find(x=>/^Promocionar/.test(x.textContent)):available.find(x=>/^Validar/.test(x.textContent));
    if(main){const btn=main.cloneNode(true);btn.onclick=e=>{e.stopPropagation();main.click();};actions.appendChild(btn);}else actions.textContent=recovery?"Recuperació pendent":busy?"En curs":productionCurrent&&!newer?"Al dia":"Sense acció disponible";
    row.onclick=()=>choose(id);body.appendChild(row);
+   const result=rowResults.get(id)||routes.map(x=>rowResults.get(x.b?.project_id)).find(Boolean);if(result&&!busy)paintRowResult(row,result);
    if(busy){const active=routes.find(x=>x.b?.adoption?.pending_operation);if(active){const b=active.b;adoptedTracking.set(b.project_id+" / "+b.target_id,{project:b.project_id,target:b.target_id,commit:b.adoption.pending_operation.commit});}const local=[...defaultInFlight.entries()].find(([k])=>routes.some(x=>k.startsWith((x.b?.project_id||id)+" / ")));paintProjectProgress(row,id+" · "+(local?.[1].action|| (active?"Desplegant a "+targetLabel(active.b):"Operació en curs")));}
   }
   table.appendChild(body);wrapper.appendChild(table);

@@ -36,14 +36,11 @@ function paintProjectProgress(row,label){
  const height=row.getBoundingClientRect().height||36;
  row.replaceChildren();
  const cell=document.createElement("td");cell.colSpan=4;cell.style.cssText="padding:0;height:"+height+"px;box-sizing:border-box";
- const line=document.createElement("div");line.dataset.projectProgress="true";line.setAttribute("role","status");line.style.cssText="position:relative;display:grid;align-items:center;min-height:"+Math.max(32,height)+"px;box-sizing:border-box;padding-bottom:5px;overflow:hidden;background:rgba(56,189,248,.09)";
- if(!document.getElementById("pcc-row-progress-style")){
- const style=document.createElement("style");style.id="pcc-row-progress-style";
- style.textContent="@keyframes pccRowProgress{from{transform:translateX(-100%)}to{transform:translateX(300%)}} @media(prefers-reduced-motion:reduce){.pcc-row-progress-fill{animation:none!important;transform:translateX(100%)}}";
- document.head.appendChild(style);
- }
- const progress=document.createElement("div");progress.setAttribute("role","progressbar");progress.setAttribute("aria-label",label);progress.style.cssText="position:absolute;left:0;right:0;bottom:0;height:5px;background:#334155;overflow:hidden;pointer-events:none;z-index:2";
- const fill=document.createElement("div");fill.className="pcc-row-progress-fill";fill.style.cssText="height:100%;width:35%;background:#38bdf8;animation:pccRowProgress 1.4s linear infinite";progress.appendChild(fill);
+ const line=document.createElement("div");line.dataset.projectProgress="true";line.setAttribute("role","status");line.style.cssText="position:relative;display:flex;flex-direction:column;justify-content:center;min-height:"+Math.max(32,height)+"px;box-sizing:border-box;overflow:hidden;background:rgba(56,189,248,.09)";
+ const progress=document.createElement("div");progress.setAttribute("role","progressbar");progress.setAttribute("aria-label",label);progress.style.cssText="display:block!important;position:relative!important;height:6px!important;min-height:6px!important;width:100%!important;background:#334155!important;overflow:hidden!important";
+ const fill=document.createElement("div");fill.style.cssText="display:block!important;height:6px!important;width:35%!important;background:#38bdf8!important";
+ progress.appendChild(fill);
+ fill.animate([{transform:"translateX(-100%)"},{transform:"translateX(300%)"}],{duration:1400,iterations:Infinity});
  const text=document.createElement("span");text.textContent=label;text.style.cssText="position:relative;padding:4px 10px;font-size:12px";
  line.append(text,progress);cell.appendChild(line);row.appendChild(cell);
 }
@@ -54,7 +51,7 @@ function defaultOperationBanner(mount){
   paintProjectProgress(row,(row?.dataset.key||id)+" · "+operation.action);
  }
 }
-function beginDefaultOperation(mount,key,action){defaultInFlight.set(key,{action,state:"executant"});defaultOperationBanner(mount);}
+function beginDefaultOperation(mount,key,action){lastOperationMessage="";lastOperationError=false;mount.querySelector(".pj-notice")?.remove();defaultInFlight.set(key,{action,state:"executant"});defaultOperationBanner(mount);}
 function finishDefaultOperation(mount,key,success,message){defaultInFlight.delete(key);lastOperationMessage=message;lastOperationError=!success;notice(mount,message,!success);setTimeout(()=>{if(document.getElementById("pcc-default-qa"))render();},0);}
 
 function progressBanner(mount,pending,states){
@@ -154,13 +151,13 @@ function reconcileProjectView(mount,draft){
 async function render(){
  const mount=document.getElementById("pcc-default-qa");
  if(!mount||rendering)return;
- if(mount.querySelector("table")&&(adoptedTracking.size||Object.keys(readPending()).length)){scheduleOperationRefresh();return;}
+ if(mount.querySelector("table")&&(defaultInFlight.size||adoptedTracking.size||Object.keys(readPending()).length)){scheduleOperationRefresh();return;}
  rendering=true;
  try{
   const inventory=await get("/api/deployer/inventory");
   const defaultConfigured=inventory.configured===true;
   const draft=document.createElement("section");
-  if(lastOperationMessage)notice(draft,lastOperationMessage,lastOperationError);
+  if(lastOperationMessage&&!defaultInFlight.size&&!adoptedTracking.size)notice(draft,lastOperationMessage,lastOperationError);
   const title=document.createElement("h3");title.textContent="Projectes · Cicle de desplegament";const toolbar=document.createElement("div");toolbar.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap";toolbar.appendChild(title);draft.appendChild(toolbar);
 
 
@@ -186,7 +183,7 @@ async function render(){
   }));
 
   defaultOperationBanner(draft);
-  if(lastOperationMessage)notice(draft,lastOperationMessage,lastOperationError);
+  if(lastOperationMessage&&!defaultInFlight.size&&!adoptedTracking.size)notice(draft,lastOperationMessage,lastOperationError);
   const projects=[...discovered.map(project=>({project,engine:"O01",configured:null}))];
   for(const entry of statuses){
    if(!projects.some(item=>item.engine==="Default"&&item.project.id===entry.binding.project_id&&item.configured?.binding.target_id===entry.binding.target_id)){
@@ -431,7 +428,7 @@ async function render(){
   if(!defaultConfigured){const msg=document.createElement("p");msg.className="pj-muted";msg.setAttribute("role","status");msg.textContent="Default Deployer no configurat: els laboratoris només apareixeran a la taula de projectes actius després de registrar un binding en un sandbox aprovat. No es creen projectes de prova automàticament.";labPanel.appendChild(msg);}
 
   // Commit only changed rows and chrome after all asynchronous reads finish.
-  if(mount.isConnected){mount.replaceChildren(...draft.childNodes);refreshAfterOperation=false;}
+  if(mount.isConnected&&!adoptedTracking.size&&!defaultInFlight.size){mount.replaceChildren(...draft.childNodes);refreshAfterOperation=false;}else if(mount.isConnected&&!mount.querySelector("table")){mount.replaceChildren(...draft.childNodes);}
   scheduleOperationRefresh();
 
  }catch(e){if(!mount.querySelector("table")&&!defaultInFlight.size)notice(mount,"Actualització no disponible: "+e.message,true);}

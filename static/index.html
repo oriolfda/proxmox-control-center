@@ -23,7 +23,7 @@
   <button data-page="proxy">Proxy / Dominis</button>
   <button data-page="disks">Discos</button>
   <button data-page="projects">Projectes</button>
-  <button data-page="dev-projects">Dev-Projects</button>
+
 </nav>
 <main><div class="page-head"><div><h1 id="title">Containers & VMs</h1><div id="subtitle" class="subtitle"></div></div><div id="summary" class="summary"></div></div><div id="content"></div></main>
 <div id="modalBackdrop" class="modal-backdrop"><div class="modal" role="dialog" aria-modal="true"><div class="modal-icon" id="modalIcon">↻</div><div class="modal-content"><h2 id="modalTitle">Confirmació</h2><p id="modalText"></p><div class="modal-target" id="modalTarget"></div><div class="modal-actions"><button class="modal-button secondary" id="modalCancel">Cancel·lar</button><button class="modal-button danger" id="modalForce" style="display:none">Forçar aturada</button><button class="modal-button primary" id="modalConfirm">Confirmar</button></div></div></div></div>
@@ -31,7 +31,7 @@
 <aside id="logsDrawer" class="logs-drawer"><div class="logs-header"><div><div class="logs-title">Logs · <span id="logsApp"></span></div><div class="logs-subtitle" id="logsHost"></div></div><button class="logs-close" onclick="closeLogs()">×</button></div><div class="logs-toolbar"><label>Component<select id="logsComponent"></select></label><label>Línies<select id="logsTail"><option value="100">100</option><option value="200" selected>200</option><option value="500">500</option><option value="1000">1000</option></select></label><button class="action-btn" onclick="refreshLogs()">↻ Actualitzar</button><label class="logs-auto"><input type="checkbox" id="logsAuto">Auto</label></div><div id="logsStatus" class="logs-status"></div><pre id="logsOutput" class="logs-output">Carregant...</pre></aside>
 <script src="/static/js/app-config.js"></script>
 <script src="/static/js/control-center.js"></script>
-<script src="/static/js/projects.js"></script>
+
 <script src="/static/js/pcc-update.js"></script>
 <script src="/static/js/default-qa.js"></script>
 </body>

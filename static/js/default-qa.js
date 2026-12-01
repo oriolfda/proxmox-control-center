@@ -8,6 +8,10 @@ const cell=(row,value)=>{const td=document.createElement("td");td.textContent=va
 const button=(row,label,disabled,action)=>{const td=document.createElement("td");const b=document.createElement("button");b.type="button";b.textContent=label;b.disabled=disabled;b.onclick=action;td.appendChild(b);row.appendChild(td);return b;};
 let rendering=false;
 let selectedProject=null;
+let projectFilter="all";
+function projectMatches(row){return projectFilter==="all"||(projectFilter==="attention"&&row.dataset.status!=="green")||(projectFilter==="ready"&&row.dataset.qaValidated==="true");}
+function applyProjectFilter(root){for(const row of root.querySelectorAll("tr[data-project-status]"))row.hidden=!projectMatches(row);}
+function projectLed(status){const led=document.createElement("span");const labels={green:"Sense accions pendents",yellow:"Accions pendents",red:"Error"};led.title=labels[status];led.setAttribute("aria-label",labels[status]);led.setAttribute("role","img");led.style.cssText="display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;vertical-align:1px;background:"+({green:"#22c55e",yellow:"#eab308",red:"#ef4444"}[status]);return led;}
 const saveProjectView=payload=>get("/api/deployer/project-view",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
 let simulationRunning=false, simulationResult=null;
 function styledButton(b){
@@ -42,7 +46,7 @@ function paintRowResult(row,result){
 }
 function recordRowResult(mount,key,success,message){
  const id=key.split(" / ")[0],result={id,success,message};
- rowResults.set(id,result);paintRowResult(projectRow(mount,id),result);
+ rowResults.set(id,result);const row=projectRow(mount,id);if(row&&!success){row.dataset.status="red";row.hidden=!projectMatches(row);}paintRowResult(row,result);
  if(success)setTimeout(()=>{if(rowResults.get(id)===result){rowResults.delete(id);render();}},5000);
 }
 
@@ -158,7 +162,7 @@ async function render(){
   const defaultConfigured=inventory.configured===true;
   const draft=document.createElement("section");
   if(lastOperationMessage&&!defaultInFlight.size&&!adoptedTracking.size)notice(draft,lastOperationMessage,lastOperationError);
-  const title=document.createElement("h3");title.textContent="Projectes · Cicle de desplegament";const toolbar=document.createElement("div");toolbar.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap";toolbar.appendChild(title);draft.appendChild(toolbar);
+  const title=document.createElement("h3");title.textContent="Projectes · Cicle de desplegament";const toolbar=document.createElement("div");toolbar.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap";toolbar.appendChild(title);const filter=document.createElement("select");filter.setAttribute("aria-label","Filtrar projectes");filter.style.cssText="margin-left:auto;max-width:180px;padding:4px 8px;background:transparent;color:inherit;border:1px solid var(--border,#334155);border-radius:6px;font-size:12px";for(const [id,label] of [["all","Tots"],["attention","Requereixen atenció"],["ready","Validats T01"]]){const option=document.createElement("option");option.value=id;option.textContent=label;option.selected=projectFilter===id;filter.appendChild(option);}filter.onchange=()=>{projectFilter=filter.value;applyProjectFilter(mount);};toolbar.appendChild(filter);draft.appendChild(toolbar);
 
 
   const add=document.createElement("button");add.textContent="+ Nou projecte";add.type="button";add.disabled=!defaultConfigured;toolbar.appendChild(styledButton(add));
@@ -364,7 +368,7 @@ async function render(){
     const detached=!engines.includes(name);
     if(!detached&&engines.length<2)continue;
     const toggle=styledButton(document.createElement("button"));toggle.textContent=(detached?"Reassociar ":"Desvincular de PCC ")+name;
-    toggle.onclick=async()=>{if(!await dialog(toggle.textContent,id+" · Només modifica l’associació a Dev-Projects. No atura automatitzacions externes ni elimina configuració, instal·lacions o dades.",{confirmLabel:toggle.textContent}))return;try{await saveProjectView({action:detached?"reattach":"detach",id,engine:name});await render();}catch(e){notice(mount,e.message,true);}};
+    toggle.onclick=async()=>{if(!await dialog(toggle.textContent,id+" · Només modifica l’associació a Projectes. No atura automatitzacions externes ni elimina configuració, instal·lacions o dades.",{confirmLabel:toggle.textContent}))return;try{await saveProjectView({action:detached?"reattach":"detach",id,engine:name});await render();}catch(e){notice(mount,e.message,true);}};
     menu.appendChild(toggle);
    }
    const label=document.createElement("label");label.textContent="Orquestrador per defecte";const select=document.createElement("select");for(const name of engines){const o=document.createElement("option");o.value=name;o.textContent=name;select.appendChild(o);}select.value=engine;select.style.cssText="display:block;width:100%;margin-top:6px";label.appendChild(select);detail.appendChild(label);
@@ -405,7 +409,7 @@ async function render(){
     actions.appendChild(install);
    }else if(main){const btn=main.cloneNode(true);btn.onclick=e=>{e.stopPropagation();main.click();};actions.appendChild(btn);}else actions.textContent=recovery?"Recuperació pendent":busy?"En curs":productionCurrent&&!newer?"Al dia":"Sense acció disponible";
    row.onclick=()=>choose(id);body.appendChild(row);
-   const result=rowResults.get(id)||routes.map(x=>rowResults.get(x.b?.project_id)).find(Boolean);if(result&&!busy)paintRowResult(row,result);
+   const result=rowResults.get(id)||routes.map(x=>rowResults.get(x.b?.project_id)).find(Boolean);const error=recovery||result?.success===false||routes.some(x=>/Error|Recuperació pendent|Estat no disponible/i.test(x.row.cells[4]?.textContent||""));const status=error?"red":busy||newer||!qaValidated||!productionCurrent||actions.querySelector("button")?"yellow":"green";row.dataset.projectStatus="true";row.dataset.status=status;row.dataset.qaValidated=String(qaValidated);row.cells[0].prepend(projectLed(status));row.hidden=!projectMatches(row);if(result&&!busy)paintRowResult(row,result);
    if(busy){const active=routes.find(x=>x.b?.adoption?.pending_operation);if(active){const b=active.b;adoptedTracking.set(b.project_id+" / "+b.target_id,{project:b.project_id,target:b.target_id,commit:b.adoption.pending_operation.commit});}const local=[...defaultInFlight.entries()].find(([k])=>routes.some(x=>k.startsWith((x.b?.project_id||id)+" / ")));paintProjectProgress(row,id+" · "+(local?.[1].action|| (active?"Desplegant a "+targetLabel(active.b):"Operació en curs")));}
   }
   table.appendChild(body);wrapper.appendChild(table);
@@ -455,7 +459,7 @@ async function render(){
  finally{rendering=false;}
 }
 window.renderDevProjectsPage=function(){
- document.getElementById("title").textContent="Dev-Projects";
+ document.getElementById("title").textContent="Projectes";
  document.getElementById("subtitle").textContent="Projectes · Git → QA → Validació → Producció";
  document.getElementById("summary").textContent="Gestió del cicle de desplegament";
  const content=document.getElementById("content");

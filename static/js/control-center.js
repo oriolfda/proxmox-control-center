@@ -12727,8 +12727,6 @@ async function render(){
     }else if(currentPage==="disks"){
       await loadDisks();
     }else if(currentPage==="projects"){
-      renderProjectsTemplate();
-    }else if(currentPage==="dev-projects"){
       window.renderDevProjectsPage?.();
     }else if(currentPage==="settings"){
       await renderSettings();
@@ -12738,7 +12736,7 @@ async function render(){
     console.error(e);
     document.getElementById("globalStatus").textContent="Error de connexió";
     // Keep the mounted project view and its operation timers alive on transient API failure.
-    if(currentPage==="dev-projects" && document.querySelector("#pcc-default-qa table"))return;
+    if(currentPage==="projects" && document.querySelector("#pcc-default-qa table"))return;
     document.getElementById("content").innerHTML=
       `<div class="card status ko">
         No s'han pogut carregar les dades.<br><br>

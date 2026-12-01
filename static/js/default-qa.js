@@ -36,8 +36,14 @@ function paintProjectProgress(row,label){
  const height=row.getBoundingClientRect().height||36;
  row.replaceChildren();
  const cell=document.createElement("td");cell.colSpan=4;cell.style.cssText="padding:0;height:"+height+"px;box-sizing:border-box";
- const line=document.createElement("div");line.dataset.projectProgress="true";line.setAttribute("role","status");line.style.cssText="position:relative;display:grid;align-items:center;min-height:32px;height:100%;overflow:hidden;background:rgba(56,189,248,.09)";
- const progress=document.createElement("progress");progress.setAttribute("aria-label",label);progress.style.cssText="position:absolute;inset:auto 0 0;width:100%;height:4px;accent-color:var(--accent,#38bdf8)";
+ const line=document.createElement("div");line.dataset.projectProgress="true";line.setAttribute("role","status");line.style.cssText="position:relative;display:grid;align-items:center;min-height:"+Math.max(32,height)+"px;box-sizing:border-box;padding-bottom:5px;overflow:hidden;background:rgba(56,189,248,.09)";
+ if(!document.getElementById("pcc-row-progress-style")){
+ const style=document.createElement("style");style.id="pcc-row-progress-style";
+ style.textContent="@keyframes pccRowProgress{from{transform:translateX(-100%)}to{transform:translateX(300%)}} @media(prefers-reduced-motion:reduce){.pcc-row-progress-fill{animation:none!important;transform:translateX(100%)}}";
+ document.head.appendChild(style);
+ }
+ const progress=document.createElement("div");progress.setAttribute("role","progressbar");progress.setAttribute("aria-label",label);progress.style.cssText="position:absolute;left:0;right:0;bottom:0;height:5px;background:#334155;overflow:hidden;pointer-events:none;z-index:2";
+ const fill=document.createElement("div");fill.className="pcc-row-progress-fill";fill.style.cssText="height:100%;width:35%;background:#38bdf8;animation:pccRowProgress 1.4s linear infinite";progress.appendChild(fill);
  const text=document.createElement("span");text.textContent=label;text.style.cssText="position:relative;padding:4px 10px;font-size:12px";
  line.append(text,progress);cell.appendChild(line);row.appendChild(cell);
 }

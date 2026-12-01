@@ -408,11 +408,12 @@ def promote_adopted(project_id: str, target_id: str, payload: dict, request: Req
                     raise ValueError("Production checkout "+old[:12]+" is not an ancestor of validated QA "+commit[:12]+"; promotion refused") from None
                 git("push",prod.repository,commit+":refs/heads/main")
                 promoted = True
-            deploy_adopted(prod,a,commit)
-            a["last_successful_deployment"] = commit
             path = Path(os.environ["PCC_DEPLOYER_CONFIG_FILE"]).parent / "adoptions" / (project_id+"--"+target_id+".json")
-            _atomic_json(path,a)
-        return {"ok":True,"commit":commit}
+            def remember(directory):
+                a["pending_operation"]={"directory":directory,"commit":commit}
+                _atomic_json(path,a)
+            directory=deploy_adopted(prod,a,commit,before_launch=remember)
+        return JSONResponse(status_code=202,content={"ok":True,"commit":commit,"state":"accepted","operation":directory})
     except (ValueError,KeyError,OSError,RuntimeError,TypeError,subprocess.SubprocessError) as exc:
         return JSONResponse(status_code=409,content={"status":("Git promoted; production deployment not confirmed. Inspect before retrying." if promoted else str(exc) if isinstance(exc,ValueError) else "Promotion not confirmed")})
 

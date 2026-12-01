@@ -490,14 +490,28 @@ def update_project_view(payload: dict, request: Request):
         return JSONResponse(status_code=403, content={"status": "Forbidden"})
     action = payload.get("action")
     pid = payload.get("id", "")
-    if action not in ("select", "hide", "restore") or (action != "restore" and (not isinstance(pid,str) or not re.fullmatch(r"[a-zA-Z0-9_.-]{1,80}",pid))) or (action == "select" and payload.get("engine") not in ("O01","Default")):
+    if action not in ("select", "hide", "restore", "detach", "reattach") or (action != "restore" and (not isinstance(pid,str) or not re.fullmatch(r"[a-zA-Z0-9_.-]{1,80}",pid))) or (action in ("select","detach","reattach") and payload.get("engine") not in ("O01","Default")):
         return JSONResponse(status_code=400, content={"status":"Invalid project preference"})
     path = _project_view_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.with_suffix(".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         view = project_view()
-        if action == "select":
+        if action in ("detach","reattach"):
+            detached = view.setdefault("detached", {})
+            engines = set(detached.get(pid, []))
+            if action == "detach":
+                engines.add(payload["engine"])
+                if len(engines) > 1:
+                    return JSONResponse(status_code=400, content={"status":"Keep at least one orchestrator associated"})
+                if view["preferences"].get(pid) == payload["engine"]:
+                    view["preferences"].pop(pid, None)
+            else:
+                engines.discard(payload["engine"])
+            detached[pid] = sorted(engines)
+        elif action == "select":
+            if payload["engine"] in view.get("detached", {}).get(pid, []):
+                return JSONResponse(status_code=400, content={"status":"Orchestrator is detached from view"})
             view["preferences"][pid] = payload["engine"]
         elif action == "hide":
             view["hidden"] = sorted(set(view["hidden"]) | {pid})

@@ -333,6 +333,7 @@ async function render(){
   for(const label of ["Projecte","QA","PROD","Acció"]){const th=document.createElement("th");th.textContent=label;header.appendChild(th);}
   const detail=document.createElement("aside");detail.style.cssText="min-width:0;display:grid;align-content:start;gap:12px;padding:14px;border:1px solid var(--border,#334155);border-radius:10px";
   const preferences=projectView.preferences||{};
+  const activeEngines=(id,routes)=>{const all=[...new Set(routes.map(x=>x.engine))];const active=all.filter(e=>!(projectView.detached?.[id]||[]).includes(e));return active.length?active:all;};
   if(!unified.has(selectedProject))selectedProject=unified.keys().next().value;
   const rows=new Map();
   function choose(id){selectedProject=id;for(const [name,row] of rows)row.style.background=name===id?"#20334b":"";showDetail(id);}
@@ -373,7 +374,14 @@ async function render(){
      await send("attach-existing",{...v,id,installations:configs});notice(mount,"Orquestrador registrat · "+id);await render();
     }catch(e){notice(mount,e.message,true);}};
    }
-   const engines=[...new Set(routes.map(x=>x.engine))];const engine=engines.includes(preferences[id])?preferences[id]:engines.includes("Default")?"Default":engines[0];
+   const engines=activeEngines(id,routes);const engine=engines.includes(preferences[id])?preferences[id]:engines.includes("Default")?"Default":engines[0];
+   for(const name of [...new Set(routes.map(x=>x.engine))]){
+    const detached=!engines.includes(name);
+    if(!detached&&engines.length<2)continue;
+    const toggle=styledButton(document.createElement("button"));toggle.textContent=(detached?"Reassociar ":"Desvincular de PCC ")+name;
+    toggle.onclick=async()=>{if(!await dialog(toggle.textContent,id+" · Només modifica l’associació a Dev-Projects. No atura automatitzacions externes ni elimina configuració, instal·lacions o dades.",{confirmLabel:toggle.textContent}))return;try{await saveProjectView({action:detached?"reattach":"detach",id,engine:name});await render();}catch(e){notice(mount,e.message,true);}};
+    menu.appendChild(toggle);
+   }
    const label=document.createElement("label");label.textContent="Orquestrador per defecte";const select=document.createElement("select");for(const name of engines){const o=document.createElement("option");o.value=name;o.textContent=name;select.appendChild(o);}select.value=engine;select.style.cssText="display:block;width:100%;margin-top:6px";label.appendChild(select);detail.appendChild(label);
    select.onchange=async()=>{try{await saveProjectView({action:"select",id,engine:select.value});render();}catch(e){notice(mount,e.message,true);}};
    const actual=routes.filter(x=>x.engine==="Default");

@@ -401,6 +401,13 @@ async function render(){
    const newer=!!gitTip&&/^[a-f0-9]{12}$/.test(gitTip)&&gitTip!==deployed;
    const busy=routes.some(x=>x.b?.adoption?.pending_operation||pending[x.b?.project_id||id]||[...defaultInFlight.keys()].some(k=>k.startsWith((x.b?.project_id||id)+" / ")));
    const recovery=routes.some(x=>x.b?.adoption?.last_operation?.state==="manual_recovery");
+   const prodState=prod?.row.cells[4].textContent;
+   const prodTip=prod?.row.cells[2].textContent.split(" · ").pop();
+   const knownProdTip=/^[a-f0-9]{12}$/.test(prodTip||"");
+   const knownProdCommit=/^[a-f0-9]{40}$/.test(prodFull||"");
+   const prodBusy=!!prod?.b?.adoption?.pending_operation||prodState==="Desplegament en curs";
+   const prodError=prod?.b?.adoption?.last_operation?.state==="manual_recovery"||/Error|Recuperació pendent/i.test(prodState||"");
+   row.cells[2].textContent=prodError?"Error de desplegament":prodBusy?"Desplegament en curs":!prod?(productionPlans[id]?"Pendent d’instal·lació":"No verificat"):knownProdTip&&knownProdCommit&&prodTip!==prodFull.slice(0,12)?"Pendent de desplegament":productionCurrent&&!newer?"Al dia":qaValidated&&!newer&&knownProdCommit&&/^[a-f0-9]{40}$/.test(qaFull||"")&&qaFull!==prodFull?"Pendent de promoció":prodState==="Desplegat a producció"?"Versió desplegada":prodState||"No verificat";
    const available=buttons.filter(x=>!x.disabled&&!busy&&!recovery);
    const main=newer?available.find(x=>/^Desplegar/.test(x.textContent)&&!/producció|PROD/i.test(x.textContent)):productionCurrent?null:qaValidated?available.find(x=>/^Promocionar/.test(x.textContent)):available.find(x=>/^Validar/.test(x.textContent));
    if(!main&&engine==="Default"&&qaValidated&&!newer&&!prod&&!busy&&!recovery&&qa?.b?.adoption&&productionPlans[id]){

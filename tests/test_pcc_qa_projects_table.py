@@ -11,11 +11,19 @@ class ProjectsTableTests(unittest.TestCase):
         self.assertIn("Promise.all((inventory.bindings||[]).map",JS)
         self.assertIn("catch(error){return {binding:b,error:error.message}",JS)
     def test_actions_and_disposable_limit(self):
-        self.assertIn("Validar QA",JS)
+        self.assertIn('approve.textContent="Validar "+targetLabel(b)',JS)
+        self.assertIn('confirmLabel:"Validar "+targetLabel(b)',JS)
+        self.assertIn('const targetLabel=b=>b.target_id.replace(/^(test|prod)-/,"").toUpperCase();',JS)
+        self.assertNotIn('approve.textContent="Validar QA"',JS)
         self.assertIn("Desplegar prova",JS)
         self.assertIn('b.project_id.startsWith("test-")',JS)
         self.assertIn('b.target_id.startsWith("test-")',JS)
         self.assertIn("requires_manual_recovery",JS)
+    def test_effective_orchestrator_is_shared(self):
+        self.assertEqual(JS.count('const engine=effectiveEngine(id,routes);'),2)
+        self.assertIn('routes.filter(x=>x.engine===engine)',JS)
+        self.assertIn('const engines=activeEngines(id,routes);',JS)
+
     def test_read_only_discovery_from_existing_pcc_projects(self):
         self.assertIn('get("/api/projects")',JS)
         self.assertIn('discovered.map(project=>({project,engine:"O01",configured:null}))',JS)

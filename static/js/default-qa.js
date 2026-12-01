@@ -371,7 +371,7 @@ async function render(){
     toggle.onclick=async()=>{if(!await dialog(toggle.textContent,id+" · Només modifica l’associació a Projectes. No atura automatitzacions externes ni elimina configuració, instal·lacions o dades.",{confirmLabel:toggle.textContent}))return;try{await saveProjectView({action:detached?"reattach":"detach",id,engine:name});await render();}catch(e){notice(mount,e.message,true);}};
     menu.appendChild(toggle);
    }
-   const label=document.createElement("label");label.textContent="Orquestrador per defecte";const select=document.createElement("select");for(const name of engines){const o=document.createElement("option");o.value=name;o.textContent=name;select.appendChild(o);}select.value=engine;select.style.cssText="display:block;width:100%;margin-top:6px";label.appendChild(select);detail.appendChild(label);
+   const label=document.createElement("label");label.textContent="Orquestrador per defecte";const select=document.createElement("select");for(const name of engines){const o=document.createElement("option");o.value=name;o.textContent=name;select.appendChild(o);}select.value=engine;select.className="pj-engine-select";select.style.cssText="display:block;width:100%;margin-top:6px";label.appendChild(select);detail.appendChild(label);
    select.onchange=async()=>{try{await saveProjectView({action:"select",id,engine:select.value});render();}catch(e){notice(mount,e.message,true);}};
    const actual=routes.filter(x=>x.engine==="Default");
    const git=document.createElement("div");git.textContent="⑂ Repositori Git · "+(actual.map(x=>x.row.cells[2].textContent).join(" / ")||routes[0].row.cells[2].textContent);git.style.cssText="padding:12px;border:1px solid var(--border,#334155);border-radius:8px";detail.appendChild(git);

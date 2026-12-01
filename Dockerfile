@@ -2,6 +2,7 @@ FROM docker:28-cli AS docker-tools
 FROM python:3.13-slim
 
 ARG PCC_SOURCE_COMMIT=unknown
+ENV PCC_SOURCE_COMMIT=${PCC_SOURCE_COMMIT}
 LABEL org.opencontainers.image.revision="${PCC_SOURCE_COMMIT}"
 
 WORKDIR /app

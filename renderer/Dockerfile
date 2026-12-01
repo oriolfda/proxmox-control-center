@@ -5,7 +5,7 @@ WORKDIR /renderer
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY app.py .
+COPY --chmod=0644 app.py .
 
 USER 65534:65534
 

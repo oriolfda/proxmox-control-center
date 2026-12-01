@@ -36,10 +36,11 @@ git merge-base --is-ancestor "$old" "$commit"
 for item in .env "$@"; do
     test -z "$(git ls-tree -r --name-only "$commit" -- "$item")"
 done
+export PCC_SOURCE_COMMIT="$commit"
 dc() { docker compose -p "$name" -f "$compose" "$@"; }
 git checkout --no-overwrite-ignore "$commit"
 rollback() {
-    git checkout --no-overwrite-ignore "$branch" && dc up -d --build --wait --wait-timeout 90
+    git checkout --no-overwrite-ignore "$branch" && PCC_SOURCE_COMMIT="$old" dc up -d --build --wait --wait-timeout 90
 }
 if dc config --quiet && dc build && dc up -d --wait --wait-timeout 90; then
     git branch -f "$branch" "$commit"

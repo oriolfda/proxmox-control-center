@@ -37,12 +37,15 @@ base64 -d > .pcc-source.bundle
 git fetch .pcc-source.bundle refs/heads/pcc-install
 rm .pcc-source.bundle
 test "$(git rev-parse FETCH_HEAD)" = "$commit"
+umask 022
 git checkout -q -b "$branch" "$commit"
+umask 077
 test -z "$(git ls-files -- .env "$@")"
 printf '%s' "$PCC_ENV_B64" | base64 -d > .env
 unset PCC_ENV_B64
 for item in "$@"; do mkdir -p "$item"; done
 test -z "$(git status --porcelain)"
+export PCC_SOURCE_COMMIT="$commit"
 docker compose -p "$name" -f "$compose" config --quiet
 if test "${PCC_PREFLIGHT:-0}" = 1; then exit 0; fi
 docker compose -p "$name" -f "$compose" up -d --build --wait --wait-timeout 90

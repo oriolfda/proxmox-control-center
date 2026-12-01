@@ -621,3 +621,13 @@ def unused_project_aliases(projects, bindings):
         if qa and all(any(q.repository == p.repository and q.target_id == p.target_id and q.branch == p.branch and any(b["target_id"] == q.target_id for b in adopted) for q in new) for p in qa):
             aliases.append(pid)
     return aliases
+
+@router.post("/install-production")
+def install_production(payload:dict,request:Request):
+    if request.headers.get("origin")!=str(request.base_url).rstrip("/"):
+        return JSONResponse(status_code=403,content={"status":"Forbidden"})
+    from app.first_production import install
+    try:
+        return install(payload,request.url.scheme=="https")
+    except (ValueError,KeyError,TypeError,OSError,RuntimeError,subprocess.SubprocessError):
+        return JSONResponse(status_code=409,content={"status":"Installation not confirmed. Check Git and production destination before retrying; existing files are never overwritten."})

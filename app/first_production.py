@@ -52,6 +52,32 @@ printf '\nPCC_INSTALLED=%s\nPCC_DEPLOYED=%s\n' "$commit" "$commit"
 def environment_keys(text):
     return sorted(set(re.findall(r"(?m)^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=",text)))
 
+
+def public_environment(text):
+    # Explicit allowlist, not a heuristic based on variable names.
+    return all(re.fullmatch(r"PCC_PORT=[0-9]{1,5}", line) and
+               1 <= int(line.split("=")[1]) <= 65535
+               for line in text.splitlines() if line.strip())
+
+def port_available(host, port):
+    if not isinstance(port,int) or not 1 <= port <= 65535:
+        return False
+    command=r"""set -eu
+listeners=$(ss -H -ltn "sport = :$1")
+published=$(docker ps --format '{{.Ports}}')
+if test -n "$listeners" || printf '%s\n' "$published" | grep -Eq ":$1->"; then echo busy; else echo free; fi
+"""
+    return run(host,shlex.join(["bash","-c",command,"pcc-port",str(port)]),timeout=15)=="free"
+
+def destination_available(host,path,name):
+    command=r"""set -eu
+ids=$(docker ps -aq --filter "label=com.docker.compose.project=$2")
+if test ! -e "$1" && test ! -L "$1" && test -d "$(dirname "$1")"; then echo path; fi
+if test -z "$ids"; then echo name; fi
+"""
+    result=run(host,shlex.join(["bash","-c",command,"pcc-destination",path,name]),timeout=15).splitlines()
+    return {"path":"path" in result,"name":"name" in result}
+
 def production_requirements(pid):
     identifier(pid,"project id")
     config=Path(os.environ["PCC_DEPLOYER_CONFIG_FILE"])
@@ -66,7 +92,25 @@ def production_requirements(pid):
     keys=run(host_for(qa.target_id),shlex.join(["bash","-c",command,"pcc-env",q["path"]]),timeout=15).splitlines()
     if any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*",k) for k in keys):
         raise ValueError("Invalid environment keys")
-    return {"keys":sorted(set(keys))}
+    plan=json.loads((config.parent/"production-plans.json").read_text())[pid]
+    host=host_for("prod-"+identifier(plan["host"],"production host"))
+    source_host=host_for(qa.target_id)
+    if host["ip"]==source_host["ip"]:
+        raise ValueError("Distinct hosts required")
+    fields=[]
+    for key in sorted(set(keys)):
+        field={"key":key,"secret":True,"value":"","hint":"Valor específic de PROD"}
+        if key=="PCC_PORT" and pid=="proxmox-control-center":
+            cmd=r"""sed -nE 's/^PCC_PORT=([0-9]{1,5})$/\1/p' "$1/.env" """
+            value=run(source_host,shlex.join(["bash","-c",cmd,"pcc-port",q["path"]]),timeout=15)
+            field.update(secret=False,hint="Indica un port lliure a PROD")
+            if value.isdigit() and 1 <= int(value) <= 65535:
+                for port in range(int(value),min(int(value)+10,65536)):
+                    if port_available(host,port):
+                        field.update(value=str(port),hint=("Mateix port que QA" if port==int(value) else "Port QA ocupat; alternativa")+" · Disponible a PROD")
+                        break
+        fields.append(field)
+    return {"keys":sorted(set(keys)),"fields":fields,"source_ip":source_host["ip"],"target_ip":host["ip"],"destination":destination_available(host,q["path"],q["name"])}
 
 def install(payload, secure_transport):
     pid=identifier(payload["id"],"project id")
@@ -76,7 +120,7 @@ def install(payload, secure_transport):
     env_text=payload["env"]
     if not isinstance(env_text,str) or len(env_text)>65536 or "\x00" in env_text:
         raise ValueError("Invalid production environment")
-    if env_text and not secure_transport:
+    if env_text and not secure_transport and not (pid=="proxmox-control-center" and public_environment(env_text)):
         raise ValueError("HTTPS required for production secrets")
     required=production_requirements(pid)["keys"]
     if set(required)-set(environment_keys(env_text)):
@@ -110,6 +154,12 @@ def install(payload, secure_transport):
             if not re.fullmatch(r"[a-zA-Z0-9_-]+\.ya?ml",compose) or any(not re.fullmatch(r"[a-zA-Z0-9_-]+",x) for x in persistence):
                 raise ValueError("Unsupported installation configuration")
             host=host_for(target)
+            if pid=="proxmox-control-center":
+                for line in env_text.splitlines():
+                    if line.startswith("PCC_PORT="):
+                        value=line.split("=",1)[1]
+                        if not value.isdigit() or not port_available(host,int(value)):
+                            raise ValueError("Production port unavailable")
             remote_lock="/run/lock/pcc-deploy-"+name+".lock"
             check='test ! -e "$1" && test ! -L "$1" && test -d "$(dirname "$1")" && test -z "$(docker ps -aq --filter "label=com.docker.compose.project=$2")"'
             run(host,shlex.join(["bash","-c",check,"pcc-check",path,name]),timeout=15)

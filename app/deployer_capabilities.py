@@ -461,6 +461,8 @@ def attach_existing(payload: dict):
         directory.mkdir(mode=0o700,exist_ok=True)
         for target,record in records.items():
             _atomic_json(str(directory/(pid+"--"+target+".json")),record)
+        if len(records)==1:
+            _save_production_plan(pid,payload["production_host_id"],payload["production_branch"])
         return {"ok":True}
     except (ValueError,KeyError,TypeError,OSError,RuntimeError):
         return JSONResponse(status_code=400,content={"status":"Installation verification failed; check paths, Git branch, Compose and persistence"})
@@ -541,3 +543,37 @@ def discover_installation(payload: dict):
         return {"lock":lock,"lock_candidates":candidates,"lock_verified":False,"found":True,"path":path,"compose":Path(compose).name,"name":name,"persistence":sorted(persistence),"mounts":details,"env_exists":run(host,"if test -f "+shlex.quote(path+"/.env")+"; then echo yes; else echo no; fi",timeout=10)=="yes"}
     except (ValueError,KeyError,TypeError,OSError,RuntimeError):
         return JSONResponse(status_code=400,content={"status":"Installation discovery failed"})
+
+def _save_production_plan(pid, host, branch):
+    from app.deployer_environments import environments
+    from app.credential_store import _atomic_json
+    from default_deployer.core import identifier
+    import fcntl
+    identifier(pid,"project id")
+    if host not in environments() or not isinstance(branch,str) or not re.fullmatch(r"[a-zA-Z0-9_.-]+",branch) or branch=="qa":
+        raise ValueError("Invalid production destination")
+    _, projects=load_config(os.environ[_CONFIG_ENV])
+    qa=[p for p in projects.values() if p.id==pid and p.target_id.startswith("test-")]
+    if len(qa)!=1 or qa[0].target_id=="test-"+host:
+        raise ValueError("Distinct QA and production required")
+    path=Path(os.environ[_CONFIG_ENV]).parent/"production-plans.json"
+    with path.with_suffix(".lock").open("a") as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        plans=json.loads(path.read_text()) if path.exists() else {}
+        plans[pid]={"host":host,"branch":branch}
+        _atomic_json(path,plans)
+
+@router.get("/production-plans")
+def production_plans():
+    path=Path(os.environ[_CONFIG_ENV]).parent/"production-plans.json"
+    return json.loads(path.read_text()) if path.exists() else {}
+
+@router.post("/production-plans")
+def save_production_plan(payload:dict,request:Request):
+    if request.headers.get("origin")!=str(request.base_url).rstrip("/"):
+        return JSONResponse(status_code=403,content={"status":"Forbidden"})
+    try:
+        _save_production_plan(payload["id"],payload["host"],payload["branch"])
+        return {"ok":True}
+    except (ValueError,KeyError,TypeError,OSError,ConfigError):
+        return JSONResponse(status_code=400,content={"status":"Invalid production destination"})

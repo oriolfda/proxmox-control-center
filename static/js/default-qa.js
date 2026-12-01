@@ -170,7 +170,7 @@ async function render(){
    cell(row,p.deployed_commit?.slice(0,12)||b?.adoption?.commit?.slice(0,12)||s?.commit?.slice(0,12)||"—");
    const validated=!!p.deployed_commit&&p.validated_commit===p.deployed_commit;
    const newerQA=/^[0-9a-f]{40}$/.test(p.qa_commit||"")&&p.qa_commit!==p.deployed_commit;
-   cell(row,engine==="O01"?(newerQA?"Nova QA pendent":validated?"Validat":p.deployed_commit?"Pendent de validar":"Sense desplegament verificat"):entry?.error?"Estat no disponible":s?.requires_manual_recovery?"Recuperació pendent":b?.adoption?(!b.adoption.commit?"Instal·lació no disponible":b.target_id.startsWith("prod-")?(b.adoption.last_successful_deployment===b.adoption.commit?"Desplegat a producció":"Instal·lació adoptada"):b.adoption.last_successful_deployment===b.adoption.commit?(b.adoption.validated_commit===b.adoption.commit?"Validat":"Pendent de validar"):"Instal·lació adoptada"):b?.target_id.startsWith("prod-")&&s?.commit?"Desplegat a producció":s?.validated?"Validat":s?.ready_for_manual_validation?"Pendent de validar":s?.state||"Sense desplegament");
+   cell(row,engine==="O01"?(newerQA?"Nova QA pendent":validated?"Validat":p.deployed_commit?"Pendent de validar":"Sense desplegament verificat"):entry?.error?"Estat no disponible":s?.requires_manual_recovery?"Recuperació pendent":b?.adoption?(!b.adoption.commit?"Instal·lació no disponible":b.target_id.startsWith("prod-")?(b.adoption.last_successful_deployment===b.adoption.commit?"Desplegat a producció":"Instal·lació adoptada"):b.adoption.validated_commit===b.adoption.commit?"Validat":"Pendent de validar"):b?.target_id.startsWith("prod-")&&s?.commit?"Desplegat a producció":s?.validated?"Validat":s?.ready_for_manual_validation?"Pendent de validar":s?.state||"Sense desplegament");
    const actions=document.createElement("td");row.appendChild(actions);
    const operation=operationStates[p.id];
    if(operation){const state=document.createElement("span");state.className="pj-notice"+(operation.status==="failed"?" error":"");state.setAttribute("role","status");state.setAttribute("aria-live","polite");state.textContent="Operació "+operation.status+" · "+p.id;actions.appendChild(state);}
@@ -201,7 +201,7 @@ async function render(){
     actions.textContent="Adoptat · ";
     const check=document.createElement("button");check.textContent="Comprovar instal·lació";check.onclick=async()=>{try{const result=await get(endpoint(b.project_id,b.target_id)+"/adopted-preflight",{method:"POST"});notice(mount,"Instal·lació compatible · "+b.target_id+" · "+result.commit.slice(0,12));}catch(e){notice(mount,e.message,true);}};actions.appendChild(check);
     if(b.target_id.startsWith("test-")){
-     const approve=document.createElement("button");approve.textContent="Validar QA";approve.disabled=!b.adoption.commit||b.adoption.last_successful_deployment!==b.adoption.commit||b.adoption.validated_commit===b.adoption.commit;
+     const approve=document.createElement("button");approve.textContent="Validar QA";approve.disabled=!b.adoption.commit||(b.adoption.last_successful_deployment!==b.adoption.commit&&!b.adoption.commit)||b.adoption.validated_commit===b.adoption.commit;
      approve.onclick=async()=>{if(!await dialog("Validar QA","Confirma que l’aplicació funciona correctament a QA.",{confirmLabel:"Validar"}))return;try{await get(endpoint(b.project_id,b.target_id)+"/approve-adopted",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({commit:b.adoption.commit,approved:true})});lastOperationMessage="QA validada · "+p.id;lastOperationError=false;await render();}catch(e){notice(mount,e.message,true);}};actions.appendChild(approve);
      const deploy=document.createElement("button");deploy.textContent="Desplegar QA";deploy.disabled=!gitVersion?.available;
      deploy.onclick=async()=>{const commit=gitVersion.commit;const v=await dialog("Desplegar instal·lació existent",b.target_id+" · "+commit+" · Es preserven les dades i la configuració.",{confirmLabel:"Desplegar QA",fields:[]});if(!v)return;const key=b.project_id+" / "+b.target_id;beginDefaultOperation(mount,key,"Desplegament QA");try{await get(endpoint(b.project_id,b.target_id)+"/deploy-adopted",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({commit,confirmed:true})});finishDefaultOperation(mount,key,true,"QA desplegada · "+b.project_id);}catch(e){finishDefaultOperation(mount,key,false,e.message);}};actions.appendChild(deploy);
@@ -267,6 +267,7 @@ async function render(){
   for(const row of Array.from(body.rows))addRoute(row.cells[0].textContent,"O01",row);
   for(const group of grouped.values())for(const item of group)addRoute(item.row.cells[0].textContent,"Default",item.row,item.b);
   const projectView=await get("/api/deployer/project-view");
+  const productionPlans=await get("/api/deployer/production-plans");
   const hidden=projectView.hidden||[];
   for(const id of hidden)unified.delete(id);
   if(hidden.length){const restore=styledButton(document.createElement("button"));restore.textContent="Restaurar projectes ocults ("+hidden.length+")";restore.onclick=async()=>{if(await dialog("Restaurar projectes","Tornar a mostrar tots els projectes ocults?",{confirmLabel:"Restaurar"})){try{await saveProjectView({action:"restore"});render();}catch(e){notice(mount,e.message,true);}}};draft.appendChild(restore);}
@@ -313,8 +314,9 @@ async function render(){
     const route=routes.find(x=>x.engine===engine&&(prod?x.b?.target_id.startsWith("prod-"):!x.b||x.b.target_id.startsWith("test-")));
     const observed=actual.find(x=>prod?x.b.target_id.startsWith("prod-"):x.b.target_id.startsWith("test-"))||route;
     const panel=document.createElement("section");panel.style.cssText="padding:14px;border:1px solid var(--border,#334155);border-radius:8px;display:grid;gap:8px";
-    const heading=document.createElement("strong");heading.textContent=(prod?"PROD":"QA")+" · "+(observed?.b?.target_id.replace(/^(test|prod)-/,"")||(prod?"No verificat":"T01"));panel.appendChild(heading);
-    const status=document.createElement("div");status.textContent=observed?observed.row.cells[4].textContent+" · "+observed.row.cells[3].textContent:"Sense estat verificat";panel.appendChild(status);
+    const heading=document.createElement("strong");heading.textContent=(prod?"PROD":"QA")+" · "+(observed?.b?.target_id.replace(/^(test|prod)-/,"")||(prod?(productionPlans[id]?.host||"No verificat"):"T01"));panel.appendChild(heading);
+    const status=document.createElement("div");status.textContent=observed?observed.row.cells[4].textContent+" · "+observed.row.cells[3].textContent:(prod&&productionPlans[id]?"Pendent de primera instal·lació":"Sense estat verificat");panel.appendChild(status);
+    if(prod&&!observed&&actual.some(x=>x.b?.adoption)){const plan=styledButton(document.createElement("button"));plan.textContent=productionPlans[id]?"Editar destinació PROD":"Assignar destinació PROD";plan.onclick=async()=>{try{const hosts=(await get("/api/deployer/hosts")).hosts.filter(x=>"test-"+x.id!==actual.find(y=>y.b?.target_id.startsWith("test-"))?.b.target_id);const v=await dialog("Destinació PROD","Només es desa la destinació. No es desplega res.",{fields:[{name:"host",label:"Entorn",options:hosts},{name:"branch",label:"Branca",value:productionPlans[id]?.branch||"main"}]});if(!v)return;await get("/api/deployer/production-plans",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,...v})});render();}catch(e){notice(mount,e.message,true);}};panel.appendChild(plan);}
     detail.appendChild(panel);
    }
    const main=rows.get(id)?.cells[3]?.querySelector("button");if(main){const btn=styledButton(main.cloneNode(true));btn.onclick=()=>main.click();detail.appendChild(btn);}
@@ -323,7 +325,7 @@ async function render(){
    const row=document.createElement("tr");row.dataset.key=id;row.style.cursor="pointer";rows.set(id,row);
    const engine=preferences[id]&&routes.some(x=>x.engine===preferences[id])?preferences[id]:routes.some(x=>x.engine==="Default")?"Default":"O01";
    const qa=routes.find(x=>x.b?.target_id.startsWith("test-"))||routes.find(x=>x.engine==="O01"),prod=routes.find(x=>x.b?.target_id.startsWith("prod-"));
-   cell(row,id);cell(row,qa?qa.row.cells[4].textContent:"No verificat");cell(row,prod?prod.row.cells[4].textContent:"No verificat");
+   cell(row,id);cell(row,qa?qa.row.cells[4].textContent:"No verificat");cell(row,prod?prod.row.cells[4].textContent:productionPlans[id]?"Pendent d’instal·lació":"No verificat");
    const actions=cell(row,"");const buttons=routes.filter(x=>x.engine===engine).flatMap(x=>Array.from(x.row.cells[5].querySelectorAll("button")));
    const qaValidated=qa?.row.cells[4].textContent==="Validat";
    const productionCurrent=qaValidated&&prod?.row.cells[4].textContent==="Desplegat a producció"&&qa.row.cells[3].textContent===prod.row.cells[3].textContent;

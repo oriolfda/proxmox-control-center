@@ -321,8 +321,8 @@ def approve_adopted(project_id: str, target_id: str, payload: dict, request: Req
             raise ValueError("Explicit QA approval required")
         with binding_lock(safe_state_root(root),project_id,target_id):
             a = _adoption(project_id,target_id)
-            if not a or a.get("last_successful_deployment") != commit:
-                raise ValueError("No matching successful deployment")
+            if not a or (a.get("last_successful_deployment") != commit and a.get("commit") != commit):
+                raise ValueError("No matching adopted or deployed commit")
             command = shlex.join(["flock","-n",a["lock"],"git","-C",a["path"],"rev-parse","HEAD"])
             if run(host_for(target_id),command,timeout=15) != commit:
                 raise ValueError("Checkout changed")

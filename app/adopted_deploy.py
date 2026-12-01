@@ -127,6 +127,8 @@ def deploy_adopted(project, adoption, commit, before_launch=None):
         # The existing transaction expects base64 on stdin.
         host=host_for(project.target_id)
         directory=launch_remote_transaction(host,adoption["lock"],["pcc-deploy",*args],base64.b64encode(bundle.read_bytes()),before_launch=before_launch)
+        if before_launch is not None:
+            return directory
         deadline=time.monotonic()+600
         while time.monotonic()<deadline:
             result=remote_transaction_result(host,directory)

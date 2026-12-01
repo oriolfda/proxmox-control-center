@@ -304,11 +304,8 @@ def deploy_adopted_qa(project_id: str, target_id: str, payload: dict, request: R
             def remember(directory):
                 a["pending_operation"]={"directory":directory,"commit":commit}
                 _atomic_json(path,a)
-            deploy_adopted(project,a,commit,before_launch=remember)
-            a = reconcile_adopted_operation(project,a,path)
-            if a.get("last_operation",{}).get("state")!="succeeded":
-                raise ValueError("Deployment not reconciled")
-        return {"ok":True,"commit":commit}
+            directory = deploy_adopted(project,a,commit,before_launch=remember)
+        return JSONResponse(status_code=202,content={"ok":True,"commit":commit,"state":"accepted","operation":directory})
     except (ValueError,KeyError,OSError,RuntimeError,TypeError,subprocess.SubprocessError) as exc:
         return JSONResponse(status_code=409,content={"status":"Deployment not confirmed; inspect current installation before retrying"})
 

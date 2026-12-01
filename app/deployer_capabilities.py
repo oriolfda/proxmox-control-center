@@ -80,6 +80,16 @@ def inventory():
                 "operations": status["operations"],
                 "last_state": status["last_state"],
             })
+        # Only suppress an unused sandbox alias when its complete binding set
+        # matches an adopted project's repository and target set.
+        aliases = []
+        for pid in {p.id for p in projects.values() if p.id.startswith("test-")}:
+            canonical = pid[5:]
+            old = [p for p in projects.values() if p.id == pid]
+            new = [p for p in projects.values() if p.id == canonical]
+            old_rows = [b for b in bindings if b["project_id"] == pid]
+            if new and all(any(q.repository == p.repository and q.target_id == p.target_id for q in new) for p in old) and all(not b["adoption"] and not b["operations"] and not b["last_state"] for b in old_rows) and any(b["project_id"] == canonical and b["adoption"] for b in bindings):
+                aliases.append(pid)
         bindings.sort(key=lambda item: (item["project_id"], item["target_id"]))
     except (ConfigError, RecoveryError, OSError, ValueError, TypeError, KeyError):
         return JSONResponse(status_code=503, headers=headers, content={
@@ -88,7 +98,7 @@ def inventory():
         })
     return JSONResponse(headers=headers, content={
         "ok": True, "configured": True, "bindings": bindings,
-        "target_count": len(targets), "read_only": True,
+        "target_count": len(targets), "read_only": True, "unused_aliases": aliases,
     })
 
 

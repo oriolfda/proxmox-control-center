@@ -374,6 +374,8 @@ def promote_adopted(project_id: str, target_id: str, payload: dict, request: Req
         with binding_lock(state,project_id,qa.target_id), binding_lock(state,project_id,target_id):
             a = _adoption(project_id,target_id)
             q = _adoption(project_id,qa.target_id)
+            if any(x and (x.get("pending_operation") or x.get("last_operation",{}).get("state")=="manual_recovery") for x in (a,q)):
+                raise ValueError("Unresolved deployment operation")
             if not a or not q or q.get("validated_commit") != commit or q.get("last_successful_deployment") != commit:
                 raise ValueError("Matching QA approval required")
             assert_independent_executor(prod,a)

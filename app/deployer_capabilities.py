@@ -76,7 +76,7 @@ def inventory():
                 "adoption": adoption,
                 "project_id": project.id,
                 "target_id": project.target_id,
-                "requires_manual_recovery": status["requires_manual_recovery"],
+                "requires_manual_recovery": status["requires_manual_recovery"] or bool(adoption and adoption.get("last_operation",{}).get("state")=="manual_recovery"),
                 "operations": status["operations"],
                 "last_state": status["last_state"],
             })

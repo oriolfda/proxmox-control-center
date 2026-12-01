@@ -39,7 +39,7 @@ done
 dc() { docker compose -p "$name" -f "$compose" "$@"; }
 git checkout --no-overwrite-ignore "$commit"
 rollback() {
-    git checkout --no-overwrite-ignore "$branch" && dc up -d --build --wait
+    git checkout --no-overwrite-ignore "$branch" && dc up -d --build --wait --wait-timeout 90
 }
 if dc config --quiet && dc build && dc up -d --wait --wait-timeout 90; then
     git branch -f "$branch" "$commit"
@@ -71,6 +71,7 @@ set -u
 cd "$1" || exit 75
 lock=$2
 shift 2
+printf '%s %s\n' "$(cat /proc/sys/kernel/random/boot_id)" "$" > started
 flock -n "$lock" bash ./transaction "${@:2}" < bundle > output 2>&1
 rc=$?
 printf '%s\n' "$rc" > result.tmp
@@ -82,8 +83,8 @@ exit "$rc"
 def launch_remote_transaction(host, lock, args, bundle, before_launch=None):
     # A private directory on the destination survives API/container restarts.
     operation = uuid.uuid4().hex
-    directory = "/tmp/pcc-deploy-" + operation
-    setup = "umask 077; mkdir " + shlex.quote(directory)
+    directory = "/var/tmp/pcc-deploy-" + operation
+    setup = "umask 077; command -v setsid >/dev/null && command -v nohup >/dev/null && mkdir " + shlex.quote(directory) + " && date +%s > " + shlex.quote(directory+"/created")
     run(host, setup, timeout=15)
     for name, content in (("transaction", SCRIPT.encode()), ("worker", REMOTE_WORKER.encode()), ("bundle", bundle)):
         command = "umask 077; base64 -d > " + shlex.quote(directory+"/"+name)
@@ -96,12 +97,21 @@ def launch_remote_transaction(host, lock, args, bundle, before_launch=None):
     return directory
 
 def remote_transaction_result(host, directory):
-    if not re.fullmatch(r"/tmp/pcc-deploy-[a-f0-9]{32}",directory):
+    if not re.fullmatch(r"/(?:var/)?tmp/pcc-deploy-[a-f0-9]{32}",directory):
         raise ValueError("Invalid operation directory")
-    return run(host, "if test -f "+shlex.quote(directory+"/result")+"; then cat "+shlex.quote(directory+"/result")+"; else printf 'running'; fi",timeout=15)
+    command = r"""cd "$1" || { echo interrupted; exit 0; }
+if test -f result; then cat result
+elif test -f started; then
+    read -r boot pid < started
+    if test "$boot" = "$(cat /proc/sys/kernel/random/boot_id)" && kill -0 "$pid" 2>/dev/null; then echo running; else echo interrupted; fi
+elif test -f created && test "$(($(date +%s)-$(cat created)))" -lt 60; then echo running
+else echo interrupted
+fi"""
+    return run(host, shlex.join(["bash","-c",command,"pcc-status",directory]),timeout=15)
 
 def deploy_adopted(project, adoption, commit, before_launch=None):
-    assert_independent_executor(project, adoption)
+    if before_launch is None:
+        assert_independent_executor(project, adoption)
     with tempfile.TemporaryDirectory() as tmp, git_session(project.repository,target_id=project.target_id) as env:
         repo=Path(tmp)/"repo"
         def git(*args):

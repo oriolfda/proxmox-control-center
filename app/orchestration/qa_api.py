@@ -415,3 +415,24 @@ def promote_adopted(project_id: str, target_id: str, payload: dict, request: Req
         return {"ok":True,"commit":commit}
     except (ValueError,KeyError,OSError,RuntimeError,TypeError,subprocess.SubprocessError) as exc:
         return JSONResponse(status_code=409,content={"status":("Git promoted; production deployment not confirmed. Inspect before retrying." if promoted else str(exc) if isinstance(exc,ValueError) else "Promotion not confirmed")})
+
+
+@router.get("/{project_id}/{target_id}/adopted-operation")
+def adopted_operation_status(project_id: str, target_id: str):
+    """Read/reconcile a single adopted operation without enumerating projects."""
+    import json
+    from pathlib import Path
+    from app.adopted_deploy import reconcile_adopted_operation
+    try:
+        root = _binding(project_id,target_id)
+        _, projects = load_config(os.environ["PCC_DEPLOYER_CONFIG_FILE"])
+        path = Path(os.environ["PCC_DEPLOYER_CONFIG_FILE"]).parent / "adoptions" / (project_id+"--"+target_id+".json")
+        with binding_lock(safe_state_root(root),project_id,target_id):
+            adoption = json.loads(path.read_text())
+            adoption = reconcile_adopted_operation(projects[project_id,target_id],adoption,path)
+        pending = adoption.get("pending_operation")
+        last = adoption.get("last_operation",{})
+        op = pending or last
+        return JSONResponse(headers=HEADERS,content={"state":"running" if pending else last.get("state","idle"),"commit":op.get("commit")})
+    except (ValueError,KeyError,OSError,RuntimeError,TypeError):
+        return _unavailable()

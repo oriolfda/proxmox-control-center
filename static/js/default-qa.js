@@ -28,8 +28,11 @@ const writePending=value=>sessionStorage.setItem(pendingKey,JSON.stringify(value
 let lastOperationMessage="";
 let lastOperationError=false;
 const defaultInFlight=new Map();
+const adoptedTracking=new Map();
+let refreshAfterOperation=false;
 function paintProjectProgress(row,label){
- if(!row||row.querySelector("[data-project-progress]"))return;
+ if(!row)return;
+ const existing=row.querySelector("[data-project-progress]");if(existing){existing.querySelector("span").textContent=label;return;}
  const height=row.getBoundingClientRect().height||36;
  row.replaceChildren();
  const cell=document.createElement("td");cell.colSpan=4;cell.style.cssText="padding:0;height:"+height+"px;box-sizing:border-box";
@@ -65,7 +68,31 @@ function progressBanner(mount,pending,states){
 }
 
 let operationRefresh=null;
-function scheduleOperationRefresh(){if(operationRefresh)clearTimeout(operationRefresh);if(Object.keys(readPending()).length||document.querySelector("[data-project-progress]"))operationRefresh=setTimeout(()=>{operationRefresh=null;if(document.getElementById("pcc-default-qa"))render();},3000);}
+function scheduleOperationRefresh(){
+ if(operationRefresh)clearTimeout(operationRefresh);
+ if(Object.keys(readPending()).length||adoptedTracking.size||refreshAfterOperation)operationRefresh=setTimeout(pollOperations,3000);
+}
+async function pollOperations(){
+ operationRefresh=null;
+ const mount=document.getElementById("pcc-default-qa");
+ if(!mount)return;
+ const rowFor=id=>Array.from(mount.querySelectorAll("tr[data-key]")).find(r=>r.dataset.key===id||r.dataset.key===id.replace(/^test-/,""));
+ for(const [key,op] of adoptedTracking){
+  try{
+   const status=await get(endpoint(op.project,op.target)+"/adopted-operation",{signal:AbortSignal.timeout(8000)});
+   if(status.commit===op.commit&&["succeeded","manual_recovery"].includes(status.state)){
+    adoptedTracking.delete(key);defaultInFlight.delete(key);refreshAfterOperation=true;
+    lastOperationError=status.state!=="succeeded";lastOperationMessage=(lastOperationError?"Recuperació pendent · ":"Desplegament completat · ")+op.target.replace(/^(test|prod)-/,"").toUpperCase();
+   }else paintProjectProgress(rowFor(op.project),op.project+" · Desplegant a "+op.target.replace(/^(test|prod)-/,"").toUpperCase());
+  }catch(_){paintProjectProgress(rowFor(op.project),op.project+" · Connexió temporalment no disponible…");}
+ }
+ const pending=readPending();
+ for(const [id,op] of Object.entries(pending)){
+  try{const status=await operationState(op.operation_id);if(["succeeded","failed","unknown"].includes(status.status)){delete pending[id];writePending(pending);refreshAfterOperation=true;}else paintProjectProgress(rowFor(id),id+" · Operació en curs");}catch(_){paintProjectProgress(rowFor(id),id+" · Connexió temporalment no disponible…");}
+ }
+ if(refreshAfterOperation&&!adoptedTracking.size&&!Object.keys(readPending()).length){await render();}
+ scheduleOperationRefresh();
+}
 async function operationState(id){return get("/api/projects/operations/"+encodeURIComponent(id));}
 function dialog(title,message,{confirmLabel="Continuar",fields=[]}={}){
  return new Promise(resolve=>{
@@ -121,6 +148,7 @@ function reconcileProjectView(mount,draft){
 async function render(){
  const mount=document.getElementById("pcc-default-qa");
  if(!mount||rendering)return;
+ if(mount.querySelector("table")&&(adoptedTracking.size||Object.keys(readPending()).length)){scheduleOperationRefresh();return;}
  rendering=true;
  try{
   const inventory=await get("/api/deployer/inventory");
@@ -212,7 +240,7 @@ async function render(){
      const approve=document.createElement("button");approve.textContent="Validar "+targetLabel(b);approve.disabled=!!b.adoption.pending_operation||b.adoption.last_operation?.state==="manual_recovery"||!b.adoption.commit||b.adoption.validated_commit===b.adoption.commit;
      approve.onclick=async()=>{if(!await dialog("Validar "+targetLabel(b),"Confirma que l’aplicació funciona correctament a QA.",{confirmLabel:"Validar "+targetLabel(b)}))return;try{await get(endpoint(b.project_id,b.target_id)+"/approve-adopted",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({commit:b.adoption.commit,approved:true})});lastOperationMessage="QA validada · "+p.id;lastOperationError=false;await render();}catch(e){notice(mount,e.message,true);}};actions.appendChild(approve);
      const deploy=document.createElement("button");deploy.textContent="Desplegar "+targetLabel(b);deploy.disabled=!gitVersion?.available||!!b.adoption.pending_operation||b.adoption.last_operation?.state==="manual_recovery";
-     deploy.onclick=async()=>{const commit=gitVersion.commit;const v=await dialog("Desplegar instal·lació existent",b.target_id+" · "+commit+" · Es preserven les dades i la configuració.",{confirmLabel:"Desplegar "+targetLabel(b),fields:[]});if(!v)return;const key=b.project_id+" / "+b.target_id;beginDefaultOperation(mount,key,"Desplegament QA");try{await get(endpoint(b.project_id,b.target_id)+"/deploy-adopted",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({commit,confirmed:true})});defaultInFlight.delete(key);await render();}catch(e){defaultInFlight.delete(key);await render();}finally{for(let i=0;i<60;i++){await new Promise(resolve=>setTimeout(resolve,3000));try{const inv=await get("/api/deployer/inventory");const current=inv.bindings.find(x=>x.project_id===b.project_id&&x.target_id===b.target_id)?.adoption;if(current?.last_operation?.commit===commit&&current.last_operation.state==="succeeded"){finishDefaultOperation(mount,key,true,"Desplegament completat · "+targetLabel(b));break;}if(current?.last_operation?.commit===commit&&current.last_operation.state==="manual_recovery"){finishDefaultOperation(mount,key,false,"Recuperació pendent · "+targetLabel(b));break;}}catch(_){}}}};actions.appendChild(deploy);
+     deploy.onclick=async()=>{const commit=gitVersion.commit;const v=await dialog("Desplegar instal·lació existent",b.target_id+" · "+commit+" · Es preserven les dades i la configuració.",{confirmLabel:"Desplegar "+targetLabel(b),fields:[]});if(!v)return;const key=b.project_id+" / "+b.target_id;beginDefaultOperation(mount,key,"Desplegant a "+targetLabel(b));adoptedTracking.set(key,{project:b.project_id,target:b.target_id,commit});scheduleOperationRefresh();try{await get(endpoint(b.project_id,b.target_id)+"/deploy-adopted",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({commit,confirmed:true})});}catch(e){if(/^HTTP 4(?!09)/.test(e.message)){adoptedTracking.delete(key);finishDefaultOperation(mount,key,false,e.message);}}};actions.appendChild(deploy);
     }
     if(b.target_id.startsWith("prod-")){
      const qa=statuses.find(x=>x.binding.project_id===b.project_id&&x.binding.target_id.startsWith("test-"))?.binding?.adoption;
@@ -355,7 +383,7 @@ async function render(){
    const main=newer?available.find(x=>/^Desplegar/.test(x.textContent)&&!/producció|PROD/i.test(x.textContent)):productionCurrent?null:qaValidated?available.find(x=>/^Promocionar/.test(x.textContent)):available.find(x=>/^Validar/.test(x.textContent));
    if(main){const btn=main.cloneNode(true);btn.onclick=e=>{e.stopPropagation();main.click();};actions.appendChild(btn);}else actions.textContent=recovery?"Recuperació pendent":busy?"En curs":productionCurrent&&!newer?"Al dia":"Sense acció disponible";
    row.onclick=()=>choose(id);body.appendChild(row);
-   if(busy){const active=routes.find(x=>x.b?.adoption?.pending_operation);const local=[...defaultInFlight.entries()].find(([k])=>routes.some(x=>k.startsWith((x.b?.project_id||id)+" / ")));paintProjectProgress(row,id+" · "+(local?.[1].action|| (active?"Desplegant a "+targetLabel(active.b):"Operació en curs")));}
+   if(busy){const active=routes.find(x=>x.b?.adoption?.pending_operation);if(active){const b=active.b;adoptedTracking.set(b.project_id+" / "+b.target_id,{project:b.project_id,target:b.target_id,commit:b.adoption.pending_operation.commit});}const local=[...defaultInFlight.entries()].find(([k])=>routes.some(x=>k.startsWith((x.b?.project_id||id)+" / ")));paintProjectProgress(row,id+" · "+(local?.[1].action|| (active?"Desplegant a "+targetLabel(active.b):"Operació en curs")));}
   }
   table.appendChild(body);wrapper.appendChild(table);
   const layout=document.createElement("div");layout.style.cssText="display:grid;grid-template-columns:minmax(0,1.4fr) minmax(300px,1fr);gap:14px;align-items:start";layout.append(wrapper,detail);draft.appendChild(layout);choose(selectedProject);
@@ -397,9 +425,10 @@ async function render(){
   if(!defaultConfigured){const msg=document.createElement("p");msg.className="pj-muted";msg.setAttribute("role","status");msg.textContent="Default Deployer no configurat: els laboratoris només apareixeran a la taula de projectes actius després de registrar un binding en un sandbox aprovat. No es creen projectes de prova automàticament.";labPanel.appendChild(msg);}
 
   // Commit only changed rows and chrome after all asynchronous reads finish.
-  if(mount.isConnected)mount.replaceChildren(...draft.childNodes);
+  if(mount.isConnected){mount.replaceChildren(...draft.childNodes);refreshAfterOperation=false;}
+  scheduleOperationRefresh();
 
- }catch(e){if(!defaultInFlight.size)notice(mount,"Actualització no disponible: "+e.message,true);}
+ }catch(e){if(!mount.querySelector("table")&&!defaultInFlight.size)notice(mount,"Actualització no disponible: "+e.message,true);}
  finally{rendering=false;}
 }
 window.renderDevProjectsPage=function(){

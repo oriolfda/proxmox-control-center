@@ -9546,19 +9546,19 @@ function settingsFeaturesHtml(features){
     <h2>Features</h2>
     <p class="overview-muted">Desactivar conserva credencials i configuració, oculta tabs/Zones i evita polling exclusiu quan sigui possible.</p>
     <div class="settings-list">
-      ${Object.values(features).filter(feature=>feature.id!=="overview").map(feature=>`
+      ${Object.values(features).filter(feature=>feature.id && feature.label && feature.id!=="overview").map(feature=>`
         <div class="settings-row">
           <div>
             <strong>${esc(feature.label)}</strong>
-            <span>${esc(overviewStatusLabel(feature.technical_state))}</span>
+            <span>${esc(feature.id==="proxy"&&!feature.available?"No disponible":overviewStatusLabel(feature.technical_state))}</span>
           </div>
           <div class="settings-integration-actions">
             ${feature.guidance_skipped?`<button class="mini-btn" data-resume-guidance="${esc(feature.id)}">Mostrar setup</button>`:""}
             <button class="toggle-btn ${feature.enabled?"on":""}"
                     data-feature-toggle="${esc(feature.id)}"
                     data-enabled="${feature.enabled}"
-                    ${feature.optional?"":"disabled"}>
-              ${feature.enabled?"Activada":"Desactivada"}
+                    ${feature.optional&&(feature.can_enable!==false||feature.enabled)?"":"disabled"}>
+              ${feature.id==="proxy"&&!feature.available?"No disponible":feature.enabled?"Activada":"Desactivada"}
             </button>
           </div>
         </div>

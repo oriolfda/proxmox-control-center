@@ -342,10 +342,14 @@ def merge_feature_states(technical_states: dict[str, Any], config=None):
             technical_status != "unsupported" or definition["optional"]
         )
 
+        if feature_id == "proxy":
+            navigation_visible = visible and bool(technical.get("available"))
+
         merged[feature_id] = {
             "id": feature_id,
             "label": definition["label"],
             "enabled": enabled,
+            "can_enable": feature_id != "proxy" or bool(technical.get("available")),
             "optional": bool(definition["optional"]),
             "configured": bool(technical.get("configured")),
             "available": bool(technical.get("available")),
@@ -357,6 +361,7 @@ def merge_feature_states(technical_states: dict[str, Any], config=None):
             "guidance_skipped": bool(pref.setup_skipped) if (pref := config.features.get(feature_id)) else False,
             "polling_eligible": bool(
                 enabled
+                and (feature_id != "proxy" or bool(technical.get("available")))
                 and definition["polling"]
                 and technical_status in {
                     "available",

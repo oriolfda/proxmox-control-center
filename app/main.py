@@ -438,7 +438,7 @@ def technical_feature_statuses():
             status=network["status"],
             provider="network",
         ),
-        "projects": provider_state(configured=True, available=False, status="unsupported"),
+        "projects": provider_state(configured=True, available=True, status="available"),
     }
 
 
@@ -731,6 +731,8 @@ def onboarding_journey_payload():
         if not metadata:
             continue
         feature = features[feature_id]
+        if feature_id == "proxy" and not feature.get("available"):
+            continue
         core_discovery_feature = feature_id in {"containers", "disks"}
         feature_ready = bool(feature.get("available"))
         if core_discovery_feature:
@@ -1573,6 +1575,8 @@ async def features():
 async def set_feature_enabled(feature_id: str, request: Request):
     body = await request.json()
     try:
+        if feature_id == "proxy" and body.get("enabled") and not (await asyncio.to_thread(npm_status)).get("available"):
+            raise ValueError("Nginx Proxy Manager no disponible")
         updated = feature_config_store.FEATURE_CONFIG.with_enabled(
             feature_id,
             bool(body.get("enabled")),

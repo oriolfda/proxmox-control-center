@@ -23,7 +23,7 @@ def enrich(result, block):
         filesystems = [n for n in nodes if n.get("fsused") is not None and n.get("size") and n.get("type") in ("disk", "part")]
         if len(filesystems) == 1 and not roles:
             fs = filesystems[0]
-            disk.update(usage_bytes=fs["fsused"], usage_total=fs["size"], usage_pct=round(100*fs["fsused"]/fs["size"],1), role="Sistema de fitxers")
+            disk.update(usage_bytes=fs["fsused"], usage_total=fs["size"], usage_pct=round(100*int(fs["fsused"])/int(fs["size"]),1), role="Sistema de fitxers")
 
 def owners(result, block):
     mapping = {}
@@ -70,3 +70,31 @@ def associate_lvm(result, block, report):
                 total = int(float(pv["pv_size"]))
                 free = int(float(pv["pv_free"]))
                 add_storage(disk, pv.get("vg_name") or "LVM", "LVM · assignat", total-free, total)
+
+def associate_api_pool(result, pool, detail):
+    import re
+    def leaves(node):
+        if isinstance(node, list):
+            for item in node:
+                yield from leaves(item)
+        elif isinstance(node, dict):
+            children = node.get("children") or node.get("devices")
+            if children:
+                yield from leaves(children)
+            elif node.get("name"):
+                yield str(node["name"])
+    names = list(leaves(detail.get("children") or detail.get("devices") or []))
+    matched = {}
+    for name in names:
+        for disk in result["disks"]:
+            path = disk.get("devpath") or ""
+            serial = disk.get("serial") or ""
+            base = path.rsplit("/", 1)[-1]
+            leaf = name.rsplit("/", 1)[-1]
+            if base and (leaf == base or re.fullmatch(re.escape(base)+r"p?\d+", leaf)) or serial and serial in leaf:
+                matched[name] = disk
+    for disk in matched.values():
+        add_storage(disk, pool["name"], "ZFS", pool["alloc"], pool["size"])
+    if names and len(matched) == len(names) and len({d["devpath"] for d in matched.values()}) == 1 and pool["size"]:
+        disk = next(iter(matched.values()))
+        disk.update(role=pool["name"]+" · ZFS", usage_pct=pool["usage"], usage_bytes=pool["alloc"], usage_total=pool["size"])

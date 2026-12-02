@@ -5344,7 +5344,7 @@ async def get_storage():
     # Map actual block-device ancestry; never attribute shared pool usage to a disk.
     try:
         from app.disk_topology import enrich
-        block = json.loads(await asyncio.to_thread(_pve_network_command, "lsblk -J -b -o PATH,TYPE,FSTYPE,MOUNTPOINTS,SIZE,FSUSED,PKNAME", 10))
+        block = json.loads(await asyncio.to_thread(_pve_network_command, "lsblk -J -b -o NAME,PATH,TYPE,FSTYPE,MOUNTPOINTS,SIZE,FSUSED,PKNAME", 10))
         enrich(result, block)
         try:
             zfs = await asyncio.to_thread(_pve_network_command, "zpool status -P -L", 10)
@@ -5358,8 +5358,19 @@ async def get_storage():
             associate_lvm(result, block, lvm)
         except Exception:
             pass
-    except Exception:
+    except Exception as exc:
         result["topology_unavailable"] = True
+        result["topology_error"] = str(exc)
+    # Native API fallback also works without host SSH.
+    from app.disk_topology import associate_zfs
+    for pool in result["pools"]:
+        try:
+            import urllib.parse
+            detail = await pve_get(f"/nodes/{node}/disks/zfs/{urllib.parse.quote(pool['name'], safe='')}")
+            from app.disk_topology import associate_api_pool
+            associate_api_pool(result, pool, detail)
+        except Exception:
+            pass
 
     # TrueNAS pools and physical RAID members
     result["truenas_pools"] = []

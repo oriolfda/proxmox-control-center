@@ -11995,7 +11995,7 @@ async function loadDisks(){
         color:inherit;opacity:${storageView==="pools"?"1":".72"}">Pools i storage</button>
     </div>
 
-    ${[data.disk_error,data.pool_error,data.storage_error,data.truenas_error].filter(Boolean).map(e=>`<div class="card" style="margin-bottom:8px">${storageEsc(e)}</div>`).join("")}
+    ${[data.disk_error,data.pool_error,data.storage_error,data.truenas_error,data.topology_error].filter(Boolean).map(e=>`<div class="card" style="margin-bottom:8px">${storageEsc(e)}</div>`).join("")}
     <div id="disk-hardware" style="display:${storageView==="hardware"?"":"none"}">
       <section>
         <div style="

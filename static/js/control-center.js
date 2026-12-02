@@ -9489,12 +9489,14 @@ function orchestratorLifecycleHtml(item){
 function settingsOrchestratorsHtml(data){
   const items=Array.isArray(data?.items)?data.items:[];
   const existing=items.some(item=>item.adapter_kind==="existing-projects");
-  const nativeCount=items.filter(item=>item.adapter_kind==="native-v1").length;
+  const nativeCount=items.filter(item=>item.adapter_kind==="native-v1"&&!item.integrated).length;
   const status=data?.status||"unavailable";
   const hint=status==="invalid_configuration"
     ?"El registre d'orquestradors natius no és vàlid."
     :status==="unavailable"
       ?"No s'ha pogut consultar l'inventari."
+      :items.some(item=>item.integrated)
+        ?"El motor natiu es comprova localment. Els orquestradors externs tenen una connexió independent."
       :nativeCount>0
         ?"Orquestradors natius registrats: "+nativeCount+". Comprova manualment la connexió per veure'n l'estat."
         :existing
@@ -9508,10 +9510,16 @@ function settingsOrchestratorsHtml(data){
     <p class="overview-muted">Inventari i comprovació de lectura. Sense accions de desplegament ni canvis de configuració.</p>
     <p class="overview-muted">${esc(hint)}</p>
     <div class="settings-list">
-      ${items.map(item=>`
+      ${items.map(item=>item.integrated?`
+        <div class="settings-row">
+          <div><strong>Default Orchestrator</strong><span>Natiu · Integrat a PCC</span>
+          <small>Actualització i versió: amb PCC · Commit: ${esc(String(item.commit||"unknown").slice(0,12))}</small>
+          <small>Desplegament QA · Validació · Promoció · Desplegament PROD</small></div>
+          <div class="settings-integration-actions"><span class="badge">${esc(item.status==="reachable"?"Disponible · "+item.project_count+" projectes":"No disponible")}</span></div>
+        </div>`:`
         <div class="settings-row">
           <div>
-            <strong>${esc(item.adapter_kind==="existing-projects"?"Orquestrador de Projectes · existent":item.id)}</strong>
+            <strong>${esc(item.adapter_kind==="existing-projects"?"Orquestrador de Projectes · extern":item.id)}</strong>
             <span>${esc(item.endpoint)} · ${esc(item.adapter_kind==="existing-projects"?"Integració de lliuraments existent":item.adapter_kind)}</span>
             ${item.adapter_kind==="existing-projects" ? '<small>Protocol natiu v1 pendent de comprovar</small>' + (check && check.endpoint===item.endpoint ? ' <small>Última comprovació (anterior): ' + esc(new Date(check.checkedAt).toLocaleTimeString("ca-ES")) + '</small>' : "") : (nativeOrchestratorChecks.get(item.id)?.endpoint===item.endpoint ? '<small>Última comprovació (anterior): ' + esc(new Date(nativeOrchestratorChecks.get(item.id).checkedAt).toLocaleTimeString("ca-ES")) + '</small>' : "")}
             ${item.adapter_kind==="native-v1"&&nativeOrchestratorChecks.get(item.id)?.endpoint===item.endpoint&&nativeOrchestratorChecks.get(item.id)?.discoveryVerified===true

@@ -32,7 +32,7 @@ def check_native_orchestrator(orchestrator_id: str):
             bindings = inventory(os.environ["PCC_DEPLOYER_CONFIG_FILE"])
         except (OSError, ValueError, KeyError, TypeError):
             return JSONResponse(status_code=503, headers=headers, content={"ok": False, "id": orchestrator_id, "status": "unavailable", "stage": "local_inventory"})
-        return JSONResponse(headers=headers, content={"ok": True, "id": orchestrator_id, "status": "reachable", "integrated": True, "project_count": len(bindings), "read_only": True, "runtime_identity_verified": True, "native_v1_compatible": False})
+        return JSONResponse(headers=headers, content={"ok": True, "id": orchestrator_id, "status": "reachable", "integrated": True, "project_count": len({b["project_id"] for b in bindings}), "binding_count": len(bindings), "read_only": True, "runtime_identity_verified": True, "native_v1_compatible": False})
     path = os.environ.get(
         "PCC_ORCHESTRATOR_REGISTRY_FILE",
         "/app/data/orchestrators/registry.json",

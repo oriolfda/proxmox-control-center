@@ -109,6 +109,13 @@ def read_settings_inventory(site_config, path=None):
         result["items"] = [item for item in result["items"] if item["id"] != "default"]
         item = {"id": "default", "adapter_kind": "native-v1", "endpoint": "internal",
                 "enabled": True, "status": "not_checked", "integrated": True, "actions_available": []}
+        from app.orchestration.lifecycle import inventory
+        try:
+            bindings = inventory(os.environ["PCC_DEPLOYER_CONFIG_FILE"])
+            item.update(status="reachable", project_count=len({b["project_id"] for b in bindings}), binding_count=len(bindings))
+        except (OSError, ValueError, KeyError, TypeError):
+            item.update(status="unavailable", project_count=None)
+        item["commit"] = os.environ.get("PCC_SOURCE_COMMIT", "unknown")
         item["lifecycle"] = public_lifecycle_readiness(item)
         result["items"].insert(0, item)
     provider = existing_projects_provider(site_config)

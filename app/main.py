@@ -326,7 +326,7 @@ def npm_status():
     )
 
 
-def network_status():
+def network_status(*, probe=True):
     proxmox_config = site_config_store.SITE_CONFIG.provider_config("proxmox")
     network_ssh = proxmox_config.get("network_ssh") or {}
     configured = bool(
@@ -335,10 +335,18 @@ def network_status():
         and network_ssh.get("credential_ref")
     )
 
+    available = False
+    if configured and probe:
+        try:
+            _pve_network_command("test -d /sys/class/net && command -v ip && command -v pveversion", timeout=5)
+            available = True
+        except Exception:
+            pass
+
     return provider_state(
         configured=configured,
-        available=False,
-        status="unavailable" if configured else "not_configured",
+        available=available,
+        status="available" if available else "unavailable" if configured else "not_configured",
         host=network_ssh.get("host"),
     )
 
@@ -6643,7 +6651,7 @@ async def generic_update_progress(session_id: str):
     }
 
 def _pve_network_discovery():
-    network = network_status()
+    network = network_status(probe=False)
     if not network.get("configured"):
         raise RuntimeError("Proxmox network SSH no està configurat")
 
@@ -6870,7 +6878,7 @@ PYREMOTE'''
 
 @app.get("/api/network")
 async def get_network():
-    network = network_status()
+    network = network_status(probe=False)
     if not network.get("configured"):
         return unavailable_response(
             "network",
@@ -6904,7 +6912,7 @@ async def get_network():
         }
 
 def _pve_network_command(command, timeout=20):
-    network = network_status()
+    network = network_status(probe=False)
     if not network.get("configured"):
         raise RuntimeError("Proxmox network SSH no està configurat")
 

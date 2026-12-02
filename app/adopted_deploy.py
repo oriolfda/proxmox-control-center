@@ -45,6 +45,17 @@ rollback() {
 if dc config --quiet && dc build && dc up -d --wait --wait-timeout 90; then
     git branch -f "$branch" "$commit"
     git checkout "$branch"
+    # Retire only the former PCC sidecar, never arbitrary Compose orphans.
+    if dc config --services | grep -Fxq control-center &&
+       dc config --services | grep -Fxq renderer &&
+       test -f app/orchestration/lifecycle.py &&
+       grep -Fq 'coordinate(os.environ["PCC_DEPLOYER_CONFIG_FILE"], intent)' app/orchestration/lifecycle.py &&
+       ! dc config --services | grep -Fxq default-orchestrator; then
+        retired=$(docker ps -aq --filter "label=com.docker.compose.project=$name" --filter "label=com.docker.compose.service=default-orchestrator")
+        for id in $retired; do
+            docker rm -f "$id" >/dev/null || echo "Warning: retired PCC sidecar cleanup failed" >&2
+        done
+    fi
     printf '\nPCC_DEPLOYED=%s\n' "$commit"
 else
     rollback || { echo "Rollback failed; manual recovery required" >&2; exit 74; }

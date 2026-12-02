@@ -7046,7 +7046,7 @@ def _network_speedtest_worker(test_id, interface):
     network_ssh = proxmox_config.get("network_ssh") or {}
 
     remote_cmd = (
-        "script -q -c "
+        "timeout -k 5s 120s script -e -q -c "
         f"'speedtest -I {interface} --accept-license --accept-gdpr' "
         "/dev/null"
     )
@@ -7063,6 +7063,7 @@ def _network_speedtest_worker(test_id, interface):
     ]
 
     ssh_context = None
+    last_error = None
     try:
         if network_ssh.get("host_key_records"):
             ssh_context = shared_ssh_command(ssh_settings.network_host(network_ssh), remote_cmd)
@@ -7098,6 +7099,9 @@ def _network_speedtest_worker(test_id, interface):
 
             if not line:
                 continue
+
+            if re.search(r"error|failed|unable|timed out|unreachable|no route", line, re.I):
+                last_error = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", line)[:500]
 
             update = {}
 
@@ -7183,7 +7187,8 @@ def _network_speedtest_worker(test_id, interface):
         with _network_speedtests_lock:
             test = _network_speedtests[test_id]
 
-            if rc == 0:
+            success = rc == 0 and test.get("download_mbps") is not None and test.get("upload_mbps") is not None
+            if success:
                 test["status"] = "complete"
                 test["phase"] = "complete"
                 test["progress"] = 100
@@ -7191,10 +7196,10 @@ def _network_speedtest_worker(test_id, interface):
             else:
                 test["status"] = "error"
                 test["phase"] = "error"
-                test["error"] = f"speedtest ha acabat amb codi {rc}"
+                test["error"] = last_error or ("Temps d’espera esgotat: comprova la connectivitat de la interfície" if rc in (124, 137) else f"Speedtest sense mesures vàlides (codi {rc})")
 
             test["finished_at"] = time.time()
-            completed_test = dict(test) if rc == 0 else None
+            completed_test = dict(test) if success else None
 
         if completed_test:
             _network_save_last_speedtest(completed_test)

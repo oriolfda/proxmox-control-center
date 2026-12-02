@@ -47,7 +47,7 @@ function paintRowResult(row,result){
 function recordRowResult(mount,key,success,message){
  const id=key.split(" / ")[0],result={id,success,message};
  rowResults.set(id,result);const row=projectRow(mount,id);if(row&&!success){row.dataset.status="red";row.hidden=!projectMatches(row);}paintRowResult(row,result);
- if(success)setTimeout(()=>{if(rowResults.get(id)===result){rowResults.delete(id);render();}},5000);
+ if(success)setTimeout(()=>{if(rowResults.get(id)===result){rowResults.delete(id);void render();}},5000);
 }
 
 function paintProjectProgress(row,label){
@@ -86,7 +86,7 @@ async function pollOperations(){
  const rowFor=id=>Array.from(mount.querySelectorAll("tr[data-key]")).find(r=>r.dataset.key===id||r.dataset.key===id.replace(/^test-/,""));
  for(const [key,op] of adoptedTracking){
   try{
-   const status=await get(endpoint(op.project,op.target)+"/adopted-operation",{signal:AbortSignal.timeout(8000)});
+   const status=await get(endpoint(op.project,op.target)+"/adopted-operation",{signal:AbortSignal.timeout(25000)});
    if(status.commit===op.commit&&["succeeded","manual_recovery","rolled_back"].includes(status.state)){
     adoptedTracking.delete(key);defaultInFlight.delete(key);refreshAfterOperation=true;
     recordRowResult(mount,key,status.state==="succeeded",(status.state==="succeeded"? "Desplegament completat · ":status.state==="rolled_back"?"Error · versió anterior restaurada · ":"Recuperació pendent · ")+op.target.replace(/^(test|prod)-/,"").toUpperCase());
@@ -97,7 +97,7 @@ async function pollOperations(){
  for(const [id,op] of Object.entries(pending)){
   try{const status=await operationState(op.operation_id);if(["succeeded","failed","unknown"].includes(status.status)){delete pending[id];writePending(pending);recordRowResult(mount,id,status.status==="succeeded",status.status==="succeeded"?"Operació completada · T01":"Operació no confirmada · "+status.status);refreshAfterOperation=true;}else paintProjectProgress(rowFor(id),id+" · Operació en curs");}catch(_){paintProjectProgress(rowFor(id),id+" · Connexió temporalment no disponible…");}
  }
- if(refreshAfterOperation&&!adoptedTracking.size&&!Object.keys(readPending()).length){await render();}
+ if(refreshAfterOperation&&!adoptedTracking.size&&!Object.keys(readPending()).length){void render();}
  scheduleOperationRefresh();
 }
 async function operationState(id){return get("/api/projects/operations/"+encodeURIComponent(id));}
@@ -168,15 +168,14 @@ async function render(){
   const add=document.createElement("button");add.textContent="+ Nou projecte";add.type="button";add.disabled=!defaultConfigured;toolbar.appendChild(styledButton(add));
   add.onclick=async()=>{try{const hosts=(await get("/api/deployer/hosts")).hosts;if(!hosts.length){notice(mount,"Configura primer un entorn Default",true);return;}const services=(await get("/api/deployer/git-services")).services;if(!services.length){notice(mount,"Configura primer un servei Git a Settings → Infraestructura",true);return;}const values=await dialog("Afegir projecte Default","Selecciona el servei Git i els entorns QA i producció. El registre no desplega res.",{confirmLabel:"Registrar",fields:[{name:"host_id",label:"Entorn QA (branca qa)",options:hosts},{name:"production_host_id",label:"Entorn producció",options:hosts},{name:"production_branch",label:"Branca producció",value:"main"},{name:"id",label:"Identificador del projecte"},{name:"repository",label:"URL SSH o HTTPS del repositori"},{name:"git_service",label:"Servei Git",options:services.map(x=>({id:x.id,name:x.id+" · "+x.url}))}]});if(!values)return;if(values.host_id===values.production_host_id)throw Error("Selecciona entorns QA i producció diferents");await get("/api/deployer/register",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(values)});lastOperationMessage="Projecte registrat";lastOperationError=false;await render();}catch(error){notice(mount,error.message,true);}};
 
-  let versions=[];
-  try{versions=(await get("/api/deployer/git-qa?include_production=true")).versions||[];}catch(_){/* Git may be temporarily unavailable */}
-  const statuses=await Promise.all((inventory.bindings||[]).map(async b=>{
-   try{return {binding:b,status:await get(endpoint(b.project_id,b.target_id))};}
+  const versionsTask=get("/api/deployer/git-qa?include_production=true",{signal:AbortSignal.timeout(20000)}).then(x=>x.versions||[]).catch(()=>[]);
+  const discoveryTask=(async()=>{try{const source=await get("/api/projects/source",{signal:AbortSignal.timeout(5000)});if(!source.source?.configured)return {projects:[]};const data=await get("/api/projects",{signal:AbortSignal.timeout(10000)});return {projects:Array.isArray(data.projects)?data.projects:[]};}catch(error){return {projects:[],error:error.message};}})();
+  const statusesTask=Promise.all((inventory.bindings||[]).map(async b=>{
+   try{return {binding:b,status:await get(endpoint(b.project_id,b.target_id),{signal:AbortSignal.timeout(10000)})};}
    catch(error){return {binding:b,error:error.message};}
   }));
-  let discovered=[], discoveryError=null;
-  try{const data=await get("/api/projects");discovered=Array.isArray(data.projects)?data.projects:[];}
-  catch(error){discoveryError=error.message;}
+  const [versions,statuses,discovery]=await Promise.all([versionsTask,statusesTask,discoveryTask]);
+  const discovered=discovery.projects,discoveryError=discovery.error;
   const pending=readPending();
   const operationStates={};
   await Promise.all(Object.entries(pending).map(async ([id,operation])=>{
@@ -421,7 +420,7 @@ async function render(){
    if(busy){const active=routes.find(x=>x.b?.adoption?.pending_operation);if(active){const b=active.b;adoptedTracking.set(b.project_id+" / "+b.target_id,{project:b.project_id,target:b.target_id,commit:b.adoption.pending_operation.commit});}const local=[...defaultInFlight.entries()].find(([k])=>routes.some(x=>k.startsWith((x.b?.project_id||id)+" / ")));paintProjectProgress(row,id+" · "+(local?.[1].action|| (active?"Desplegant a "+targetLabel(active.b):"Operació en curs")));}
   }
   table.appendChild(body);wrapper.appendChild(table);
-  const layout=document.createElement("div");layout.style.cssText="display:grid;grid-template-columns:minmax(0,1.4fr) minmax(300px,1fr);gap:14px;align-items:start";layout.append(wrapper,detail);draft.appendChild(layout);choose(selectedProject);
+  const layout=document.createElement("div");layout.style.cssText="display:grid;grid-template-columns:minmax(0,1.4fr) minmax(300px,1fr);gap:14px;align-items:start";layout.append(wrapper);if(unified.size){layout.appendChild(detail);choose(selectedProject);}else{layout.style.gridTemplateColumns="minmax(0,1fr)";}draft.appendChild(layout);
   if(Object.keys(pending).length){const refreshPending=document.createElement("button");refreshPending.type="button";refreshPending.textContent="Actualitzar operacions";refreshPending.onclick=render;draft.appendChild(refreshPending);}
   scheduleOperationRefresh();
   const note=document.createElement("p");note.className="pj-muted";note.textContent="Accions segons l'orquestrador assignat i els permisos retornats pel backend. Sense promoció automàtica.";draft.appendChild(note);

@@ -11599,13 +11599,15 @@ async function loadDisks(){
       Number(d.write_errors||0)===0 &&
       Number(d.checksum_errors||0)===0;
 
-    const accent=!d.health?"rgb(130,150,180)":healthy?"rgb(35,210,130)":"rgb(255,80,90)";
+    const inactive=(d.storage_associations||[]).some(st=>String(st.type).startsWith("ZFS · No importat"));
+    const healthAccent=!d.health?"rgb(130,150,180)":healthy?"rgb(35,210,130)":"rgb(255,80,90)";
+    const accent=inactive&&(!d.health||healthy)?"rgb(245,158,11)":healthAccent;
     const name=d.name||String(d.devpath||"").replace("/dev/","");
     const usage=nvme||d.poolName?diskUsage(d):null;
 
     return `<div class="card" style="
       position:relative;overflow:hidden;padding:13px 14px 11px 17px;
-      border:1px solid rgba(130,150,180,.18);min-width:0;height:100%;box-sizing:border-box">
+      border:1px solid ${inactive?"rgba(245,158,11,.55)":"rgba(130,150,180,.18)"};min-width:0;height:100%;box-sizing:border-box">
 
       <div style="
         position:absolute;left:0;top:0;bottom:0;width:4px;
@@ -11625,6 +11627,7 @@ async function loadDisks(){
         </div>
       </div>
 
+      ${inactive?`<div style="margin-top:10px;color:rgb(245,158,11);font-size:11px;font-weight:750">● POOL NO IMPORTAT</div>`:""}
       ${usage?gauge(
         usage.pct,
         usage.used!=null
@@ -11654,7 +11657,7 @@ async function loadDisks(){
           </div>
           <div>
             <div style="font-size:12px;opacity:.78">SMART</div>
-            <strong style="color:${accent}">${storageEsc(d.health||"-")}</strong>
+            <strong style="color:${healthAccent}">${storageEsc(d.health||"-")}</strong>
           </div>
         `:`
           <div>

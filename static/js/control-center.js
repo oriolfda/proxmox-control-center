@@ -13642,4 +13642,4 @@ showDiscoverInstallProgress=function(session){
 };
 
 // Display the revision baked into the running image, never the remote branch tip.
-fetch("/api/health",{cache:"no-store"}).then(r=>r.json()).then(h=>{const el=document.querySelector(".ui-build");if(el&&/^[a-f0-9]{40}$/.test(h.source_commit||"")){el.textContent+=" · "+h.source_commit.slice(0,12);el.title=h.source_commit;}}).catch(()=>{});
+fetch("/api/health",{cache:"no-store"}).then(r=>r.json()).then(h=>{const el=document.querySelector(".ui-build");if(el){const known=/^[a-f0-9]{40}$/.test(h.source_commit||"");el.textContent+=" · "+(known?h.source_commit.slice(0,12):"Commit no identificat");el.title=known?h.source_commit:"La imatge no conté la revisió de construcció";}}).catch(()=>{});

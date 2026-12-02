@@ -153,3 +153,24 @@ def associate_guests(result, block, raw):
                     add_storage(disk, "VM "+vm, "Disc assignat")
                     if not disk.get("usage_total"):
                         disk["role"] = "VM "+vm+" · Disc assignat"
+
+def associate_guest_config(result, guest, config):
+    import re
+    for key, value in config.items():
+        if not re.fullmatch(r"(scsi|sata|virtio|ide)\d+", key) or not isinstance(value, str):
+            continue
+        device = value.split(",")[0].removeprefix("file=")
+        if not device.startswith("/dev/"):
+            continue
+        for disk in result["disks"]:
+            serial = disk.get("serial") or ""
+            path = disk.get("devpath") or ""
+            partitions = {p.get("path") for p in disk.get("partitions", [])}
+            if device == path or device in partitions or (device.startswith("/dev/disk/by-id/") and serial and serial in device):
+                name = str(guest.get("name") or config.get("name") or guest["vmid"])
+                status = guest.get("status")
+                state = {"stopped": "Aturada", "running": "En execució"}.get(status, "Estat desconegut")
+                add_storage(disk, "VM "+str(guest["vmid"])+" · "+name, state)
+                disk["guest_status"] = status
+                if disk.get("usage_pct") is None:
+                    disk["role"] = name+" · "+state

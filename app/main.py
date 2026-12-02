@@ -5359,14 +5359,23 @@ async def get_storage():
             configs = await pve_get("/storage")
             from app.disk_topology import associate_logical
             associate_logical(result, block, configs)
-            raw = await asyncio.to_thread(_pve_network_command, "for f in /etc/pve/qemu-server/*.conf; do test -f \"$f\" || continue; printf \"\\nVM %s\\n\" \"${f##*/}\"; grep -E \"^(name|scsi[0-9]+|sata[0-9]+|virtio[0-9]+|ide[0-9]+):\" \"$f\" || true; done", 10)
-            from app.disk_topology import associate_guests
-            associate_guests(result, block, raw)
+
         except Exception:
             pass
     except Exception as exc:
         result["topology_unavailable"] = True
         result["topology_error"] = str(exc)
+    try:
+        from app.disk_topology import associate_guest_config
+        guests = await pve_get(f"/nodes/{node}/qemu")
+        for guest in guests:
+            try:
+                config = await pve_get(f"/nodes/{node}/qemu/{int(guest['vmid'])}/config")
+                associate_guest_config(result, guest, config)
+            except Exception:
+                continue
+    except Exception:
+        pass
     # Native API fallback also works without host SSH.
     from app.disk_topology import associate_zfs
     for pool in result["pools"]:

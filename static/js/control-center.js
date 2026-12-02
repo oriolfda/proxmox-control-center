@@ -11629,7 +11629,7 @@ async function loadDisks(){
         usage.pct,
         usage.used!=null
           ? storageBytes(usage.used)+" / "+storageBytes(usage.total)
-          : "Capacitat "+storageBytes(usage.total),
+          : (d.guest_status==="stopped"?"Ocupació no disponible · VM aturada":"Capacitat "+storageBytes(usage.total)),
         usage.label
       ):""}
 

@@ -11490,7 +11490,6 @@ async function loadDisks(){
     : null;
 
   const nvmes=[...(data.disks||[])]
-    .filter(d=>String(d.type||"").toLowerCase()==="nvme")
     .sort((a,b)=>String(a.devpath||"").localeCompare(
       String(b.devpath||""),undefined,{numeric:true}
     ));
@@ -11523,38 +11522,7 @@ async function loadDisks(){
   const storageByName=Object.fromEntries((storages||[]).map(st=>[st.name,st]));
 
   function diskUsage(d){
-    const dev=String(d.devpath||"");
-
-    if(d.used==="ZFS" && pvePoolByName.nvme_2){
-      const p=pvePoolByName.nvme_2;
-      return {
-        pct:Number(p.usage||0),
-        used:Number(p.alloc||0),
-        total:Number(p.size||0),
-        label:"nvme_2"
-      };
-    }
-
-    if(dev==="/dev/nvme2n1"){
-      const local=storageByName.local;
-      const lvm=storageByName["local-lvm"];
-      const used=Number(local?.used||0)+Number(lvm?.used||0);
-      const total=Number(d.size||0);
-
-      return {
-        pct:total ? used/total*100 : 0,
-        used,
-        total,
-        label:"Proxmox system"
-      };
-    }
-
-    return {
-      pct:null,
-      used:null,
-      total:Number(d.size||0),
-      label:"Sense storage actiu"
-    };
+    return {pct:null,used:null,total:Number(d.size||0),label:d.used||"Ús físic no disponible"};
   }
 
   function gauge(pct,mainText,subText){
@@ -11631,8 +11599,8 @@ async function loadDisks(){
       Number(d.write_errors||0)===0 &&
       Number(d.checksum_errors||0)===0;
 
-    const accent=healthy?"rgb(35,210,130)":"rgb(255,80,90)";
-    const name=nvme?String(d.devpath||"").replace("/dev/",""):d.name;
+    const accent=!d.health?"rgb(130,150,180)":healthy?"rgb(35,210,130)":"rgb(255,80,90)";
+    const name=d.name||String(d.devpath||"").replace("/dev/","");
     const usage=nvme?diskUsage(d):null;
 
     return `<div class="card" style="
@@ -11679,9 +11647,9 @@ async function loadDisks(){
           <strong style="font-size:16px;font-weight:650">${d.temperature!=null?storageEsc(d.temperature)+" °C":"—"}</strong>
         </div>
 
-        ${nvme?`
+        ${d.source==="Proxmox"||nvme?`
           <div>
-            <div style="font-size:12px;opacity:.78">VIDA SSD</div>
+            <div style="font-size:12px;opacity:.78">VIDA SSD / NVMe</div>
             <strong style="font-size:16px;font-weight:650">${d.wearout!=null?storageEsc(d.wearout)+"%":"—"}</strong>
           </div>
           <div>
@@ -11779,6 +11747,7 @@ async function loadDisks(){
     const accent=healthy?"rgb(35,210,130)":"rgb(255,80,90)";
 
     const temperatures=members
+      .filter(d=>d.temperature!=null)
       .map(d=>Number(d.temperature))
       .filter(t=>Number.isFinite(t));
 
@@ -11794,7 +11763,7 @@ async function loadDisks(){
 
       if(!zfsOk) return "rgb(255,80,90)";
 
-      const t=Number(d.temperature);
+      const t=d.temperature==null?NaN:Number(d.temperature);
       if(!Number.isFinite(t)) return "rgb(130,150,180)";
       if(t>=55) return "rgb(255,80,90)";
       if(t>=45) return "rgb(245,180,55)";
@@ -11803,7 +11772,7 @@ async function loadDisks(){
 
     const memberStatus=members.map(d=>{
       const color=memberColor(d);
-      const temp=Number(d.temperature);
+      const temp=d.temperature==null?NaN:Number(d.temperature);
       const tempText=Number.isFinite(temp)?`${temp} °C`:"sense temperatura";
 
       return `<span
@@ -11853,7 +11822,7 @@ async function loadDisks(){
           <div style="
             font-size:10px;opacity:.65;white-space:nowrap;
             overflow:hidden;text-overflow:ellipsis">
-            POOL ZFS · ${storageEsc(p.raid||"ZFS")} · ${members.length} HDD
+            POOL ZFS · ${storageEsc(p.raid||"ZFS")} · ${members.length} discos
           </div>
         </div>
 
@@ -11904,7 +11873,7 @@ async function loadDisks(){
         <div style="
           font-size:10px;opacity:.62;margin-bottom:6px;
           text-transform:uppercase">
-          ${members.length}/${members.length} membres
+          ${members.length} membres detectats
         </div>
 
         <div style="
@@ -11920,7 +11889,7 @@ async function loadDisks(){
       String(a.name||"").localeCompare(String(b.name||""),undefined,{numeric:true})
     );
 
-    return `<section id="raid-details" style="
+    return `<section class="raid-details" style="
       display:${storageRaidExpanded?"":"none"};
       margin-top:14px">
 
@@ -11956,9 +11925,8 @@ async function loadDisks(){
     </section>`;
   }
 
-  const primaryRaid=tnPools[0]||null;
-  const raidHardware=primaryRaid?raidSummaryCard(primaryRaid):"";
-  const raidHardwareDetails=primaryRaid?raidDetails(primaryRaid):"";
+  const raidHardware=tnPools.map(raidSummaryCard).join("");
+  const raidHardwareDetails=tnPools.map(raidDetails).join("");
 
   const tnLogical=tnPools.map(p=>
     poolCard(p,"TrueNAS",`${p.raid} · ${p.members.length} HDD · RAW`)
@@ -12020,6 +11988,7 @@ async function loadDisks(){
         color:inherit;opacity:${storageView==="pools"?"1":".72"}">Pools i storage</button>
     </div>
 
+    ${[data.disk_error,data.pool_error,data.storage_error,data.truenas_error].filter(Boolean).map(e=>`<div class="card" style="margin-bottom:8px">${storageEsc(e)}</div>`).join("")}
     <div id="disk-hardware" style="display:${storageView==="hardware"?"":"none"}">
       <section>
         <div style="
@@ -12028,7 +11997,7 @@ async function loadDisks(){
 
         <div style="
           display:grid;
-          grid-template-columns:repeat(4,minmax(250px,1fr));
+          grid-template-columns:repeat(auto-fit,minmax(230px,1fr));
           gap:10px;align-items:stretch">
           ${nvmes.map(d=>`
             <div style="
@@ -12038,7 +12007,7 @@ async function loadDisks(){
                 ?"filter:blur(1.5px);opacity:.35;transform:scale(.992);"
                 :"filter:none;opacity:1;transform:none;"}
             ">
-              ${diskCard(d,"nvme")}
+              ${diskCard(d,String(d.type||"").toLowerCase())}
             </div>
           `).join("")}
           ${raidHardware}
@@ -12089,7 +12058,7 @@ async function loadDisks(){
   bh.onclick=()=>selectView("hardware");
   bp.onclick=()=>selectView("pools");
 
-  if(primaryRaid){
+  for(const primaryRaid of tnPools){
     const raidCard=document.getElementById(
       "raid-summary-"+primaryRaid.name
     );

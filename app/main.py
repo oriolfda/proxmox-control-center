@@ -5206,6 +5206,9 @@ app.mount(
 
 @app.get("/api/storage")
 async def get_storage():
+    import asyncio
+    import json
+    import subprocess
     proxmox = proxmox_status()
     truenas = truenas_status()
     node = site_config_store.SITE_CONFIG.provider_config("proxmox").get(
@@ -5295,7 +5298,7 @@ async def get_storage():
             health = disk.get("health")
             wearout = disk.get("wearout")
 
-            if str(disk.get("type") or "").lower() == "nvme" and devpath:
+            if devpath:
                 try:
                     import re
                     import urllib.parse
@@ -5315,6 +5318,11 @@ async def get_storage():
                     )
                     if match:
                         temperature = int(match.group(1))
+                    for attribute in smart.get("attributes") or []:
+                        if str(attribute.get("id")) in ("190", "194") and temperature is None:
+                            raw = str(attribute.get("raw") or "").split()
+                            if raw and raw[0].isdigit():
+                                temperature = int(raw[0])
                 except Exception:
                     pass
 
@@ -5327,7 +5335,8 @@ async def get_storage():
                 "health": health,
                 "wearout": wearout,
                 "temperature": temperature,
-                "used": disk.get("used")
+                "used": disk.get("used"),
+                "source": "Proxmox"
             })
     except Exception as e:
         result["disk_error"] = str(e)
@@ -5343,9 +5352,6 @@ async def get_storage():
         return result
 
     try:
-        import asyncio
-        import json
-        import subprocess
 
         remote_cmd = (
             "python3 -c '"
@@ -5391,11 +5397,18 @@ async def get_storage():
             members = []
             raid_types = []
 
+            def leaves(vdev):
+                if vdev.get("children"):
+                    for child in vdev["children"]:
+                        yield from leaves(child)
+                else:
+                    yield vdev
+
             for vdev in topology.get("data") or []:
                 if vdev.get("type"):
                     raid_types.append(vdev.get("type"))
 
-                for child in vdev.get("children") or []:
+                for child in leaves(vdev):
                     disk_name = child.get("disk")
                     if not disk_name:
                         continue
@@ -5419,7 +5432,7 @@ async def get_storage():
                         "checksum_errors": int(stats.get("checksum_errors") or 0)
                     })
 
-            if members:
+            if pool.get("name"):
                 result["truenas_pools"].append({
                     "name": pool.get("name"),
                     "health": pool.get("status"),

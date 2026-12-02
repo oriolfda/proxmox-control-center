@@ -9358,12 +9358,15 @@ async function renderSettings(){
         <button class="${overviewSettingsTab==="features"?"active":""}" data-settings-tab="features">Features</button>
         <button class="${overviewSettingsTab==="integrations"?"active":""}" data-settings-tab="integrations">Integrations</button>
         <button class="${overviewSettingsTab==="infrastructure"?"active":""}" data-settings-tab="infrastructure">Infraestructura</button>
+        <button class="${overviewSettingsTab==="ssh"?"active":""}" data-settings-tab="ssh">Seguretat / SSH</button>
         <button class="${overviewSettingsTab==="orchestrators"?"active":""}" data-settings-tab="orchestrators">Orquestradors</button>
         <button class="${overviewSettingsTab==="overview"?"active":""}" data-settings-tab="overview">Overview</button>
       </aside>
       <div class="settings-panel">
         ${overviewSettingsTab==="system"
           ? `${settingsAttentionHtml(attention)}${systemSetupHtml(journey,{embedded:false,focus:systemSetupFocus})}`
+          : overviewSettingsTab==="ssh"
+          ? `<div id="sshSettings"></div>`
           : overviewSettingsTab==="infrastructure"
           ? `<div id="deploymentInfrastructure"></div>`
           : overviewSettingsTab==="integrations"
@@ -9376,6 +9379,7 @@ async function renderSettings(){
       </div>
     </section>`;
 
+  if(overviewSettingsTab==="ssh")renderSshSettings();
   if(overviewSettingsTab==="infrastructure")window.renderDeploymentInfrastructure?.();
   document.querySelectorAll("[data-settings-tab]").forEach(button=>{
     button.onclick=()=>{
@@ -10060,7 +10064,7 @@ function systemSetupHtml(journey,{embedded=false,focus=null}={}){
                 : ""}
               ${item.action==="managed_app_host"?managedAppHostSetupAction({inSetup:true}):""}
               ${item.action && item.action!=="managed_app_host" && item.id!=="proxmox" && item.state!=="ready"
-                ? `<button class="action-btn" disabled>Configurar <small>Pendent</small></button>`
+                ? (item.id==="network"?`<button class="action-btn" data-settings-tab="ssh">Configurar accés SSH</button>`:`<button class="action-btn" disabled>Configurar <small>Pendent</small></button>`)
                 : ""}
               ${item.optional && item.state==="setup_required" && !item.guidance_skipped
                 ? `<button class="mini-btn" data-skip-guidance="${esc(item.id)}">Ara no</button>`
@@ -13651,3 +13655,18 @@ showDiscoverInstallProgress=function(session){
 
 // Display the revision baked into the running image, never the remote branch tip.
 fetch("/api/health",{cache:"no-store"}).then(r=>r.json()).then(h=>{const el=document.querySelector(".ui-build");if(el){const known=/^[a-f0-9]{40}$/.test(h.source_commit||"");el.textContent+=" · "+(known?h.source_commit.slice(0,12):"Commit no identificat");el.title=known?h.source_commit:"La imatge no conté la revisió de construcció";}}).catch(()=>{});
+
+async function renderSshSettings(){
+ const root=document.getElementById("sshSettings"); if(!root)return;
+ const api=async(path,body)=>{const response=await fetch("/api/security/ssh"+path,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{cache:"no-store"});if(!response.ok)throw Error("Error HTTP "+response.status);return response.json();};
+ try{
+ const data=await api("");
+ root.innerHTML=`<h2>Seguretat / SSH</h2><p>Identitats i connexions existents</p>${data.connections.map(x=>`<div class="settings-row">${esc(x.host||"")} · ${esc(x.user||"")} · ${esc(x.module)} · ${esc(x.ref||"")}</div>`).join("")}<h3>Configurar accés a Proxmox</h3><label>Host <input id="sshHost"></label><label>Usuari <input id="sshUser" value="root"></label><label>Identitat <select id="sshIdentity">${data.identities.map(x=>`<option value="${esc(x.ref)}">${esc(x.ref)}</option>`).join("")}</select></label><button id="sshGenerate">Nova identitat</button><p>Si cal, autoritza aquesta clau pública al servidor amb el teu usuari.</p><textarea id="sshPublic" readonly></textarea><button id="sshCopy">Copiar instruccions</button><p>Enganxa la clau pública del servidor en format known_hosts, obtinguda per un canal de confiança.</p><textarea id="sshHostKey"></textarea><button id="sshVerify">Verificar i desar</button><p id="sshResult"></p>`;
+ const el=id=>root.querySelector("#"+id);
+ const update=()=>{el("sshPublic").value=data.identities.find(x=>x.ref===el("sshIdentity").value)?.public_key||"";};
+ el("sshIdentity").onchange=update;update();
+ el("sshGenerate").onclick=async()=>{try{const x=await api("/identity",{});data.identities.push(x);el("sshIdentity").add(new Option(x.ref,x.ref));el("sshIdentity").value=x.ref;update();}catch(e){el("sshResult").textContent=e.message;}};
+ el("sshCopy").onclick=async()=>{const key=el("sshPublic").value.trim();if(!key)return;await navigator.clipboard.writeText("umask 077; mkdir -p ~/.ssh; printf '%s\\n' "+ "'"+key.replace(/'/g,"'\\''")+"' >> ~/.ssh/authorized_keys");};
+ el("sshVerify").onclick=async()=>{try{const x=await api("/network",{host:el("sshHost").value,user:el("sshUser").value,ref:el("sshIdentity").value,host_key_records:el("sshHostKey").value});el("sshResult").textContent=x.ok?"Connexió verificada i desada":x.error;}catch(e){el("sshResult").textContent=e.message;}};
+ }catch(e){root.textContent=e.message;}
+}

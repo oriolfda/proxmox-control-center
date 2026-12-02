@@ -1440,6 +1440,24 @@ app = FastAPI(
     lifespan=lifespan
 )
 
+from app import ssh_settings
+from app.remote import run as ssh_run, _ssh_command as shared_ssh_command
+
+@app.get("/api/security/ssh")
+def ssh_inventory():
+    return ssh_settings.inventory()
+
+@app.post("/api/security/ssh/identity")
+def ssh_generate():
+    return ssh_settings.generate()
+
+@app.post("/api/security/ssh/network")
+async def ssh_configure(request: Request):
+    try:
+        return await asyncio.to_thread(ssh_settings.configure, await request.json())
+    except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
+        return {"ok": False, "error": str(exc)}
+
 app.include_router(projects_router)
 app.include_router(deployer_capabilities_router)
 app.include_router(orchestrator_check_router)
@@ -6800,6 +6818,8 @@ print(json.dumps({
 }))
 PYREMOTE'''
 
+    if network_ssh.get("host_key_records"):
+        return json.loads(ssh_run(ssh_settings.network_host(network_ssh), script, timeout=15))
     cmd = [
         "ssh",
         "-i", network_ssh.get("ssh_key_path", SSH_KEY),
@@ -6868,6 +6888,8 @@ def _pve_network_command(command, timeout=20):
     proxmox_config = site_config_store.SITE_CONFIG.provider_config("proxmox")
     network_ssh = proxmox_config.get("network_ssh") or {}
 
+    if network_ssh.get("host_key_records"):
+        return ssh_run(ssh_settings.network_host(network_ssh), command, timeout=timeout)
     cmd = [
         "ssh",
         "-i", network_ssh.get("ssh_key_path", SSH_KEY),
@@ -7033,13 +7055,19 @@ def _network_speedtest_worker(test_id, interface):
         remote_cmd
     ]
 
+    ssh_context = None
     try:
-        process = subprocess.Popen(
-            ssh_cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            bufsize=0
-        )
+        if network_ssh.get("host_key_records"):
+            ssh_context = shared_ssh_command(ssh_settings.network_host(network_ssh), remote_cmd)
+            shared_cmd = ssh_context.__enter__()
+            process = subprocess.Popen([shared_cmd[0], "-tt", *shared_cmd[1:]], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=0)
+        else:
+            process = subprocess.Popen(
+                ssh_cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                bufsize=0
+            )
 
         with _network_speedtests_lock:
             _network_speedtests[test_id]["status"] = "running"
@@ -7172,6 +7200,10 @@ def _network_speedtest_worker(test_id, interface):
                 test["phase"] = "error"
                 test["error"] = str(exc)
                 test["finished_at"] = time.time()
+
+    finally:
+        if ssh_context is not None:
+            ssh_context.__exit__(None, None, None)
 
 
 @app.post("/api/network/{interface}/speedtest/start")

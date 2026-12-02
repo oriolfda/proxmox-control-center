@@ -7858,3 +7858,14 @@ body.proxmox-connection-required .header-settings:disabled{opacity:.35;cursor:no
 .discover-install-target-option span{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .discover-install-target-option em{font-size:9px;font-style:normal;color:var(--green);text-transform:uppercase}
 .discover-install-target-option small{color:var(--muted)}
+
+/* Settings uses document-height content inside the fixed application shell. */
+#content:has(> .settings-shell){
+  min-height:0;
+  overflow-y:auto;
+  overflow-x:auto;
+}
+#content > .settings-shell{
+  flex:0 0 auto;
+  min-width:0;
+}

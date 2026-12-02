@@ -1451,6 +1451,13 @@ def ssh_inventory():
 def ssh_generate():
     return ssh_settings.generate()
 
+@app.post("/api/security/ssh/prepare")
+async def ssh_prepare(request: Request):
+    try:
+        return await asyncio.to_thread(ssh_settings.prepare, await request.json())
+    except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
+        return {"ok": False, "error": str(exc)}
+
 @app.post("/api/security/ssh/network")
 async def ssh_configure(request: Request):
     try:

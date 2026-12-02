@@ -5346,6 +5346,18 @@ async def get_storage():
         from app.disk_topology import enrich
         block = json.loads(await asyncio.to_thread(_pve_network_command, "lsblk -J -b -o PATH,TYPE,FSTYPE,MOUNTPOINTS,SIZE,FSUSED,PKNAME", 10))
         enrich(result, block)
+        try:
+            zfs = await asyncio.to_thread(_pve_network_command, "zpool status -P -L", 10)
+            from app.disk_topology import associate_zfs
+            associate_zfs(result, block, zfs)
+        except Exception:
+            pass
+        try:
+            lvm = json.loads(await asyncio.to_thread(_pve_network_command, "pvs --reportformat json --units b --nosuffix -o pv_name,vg_name,pv_size,pv_free", 10))
+            from app.disk_topology import associate_lvm
+            associate_lvm(result, block, lvm)
+        except Exception:
+            pass
     except Exception:
         result["topology_unavailable"] = True
 

@@ -24,3 +24,49 @@ def enrich(result, block):
         if len(filesystems) == 1 and not roles:
             fs = filesystems[0]
             disk.update(usage_bytes=fs["fsused"], usage_total=fs["size"], usage_pct=round(100*fs["fsused"]/fs["size"],1), role="Sistema de fitxers")
+
+def owners(result, block):
+    mapping = {}
+    def walk(node, disk):
+        if node.get("path"):
+            mapping.setdefault(node["path"], []).append(disk)
+        for child in node.get("children") or []:
+            walk(child, disk)
+    disks = {d.get("devpath"): d for d in result["disks"]}
+    for root in block.get("blockdevices", []):
+        if root.get("path") in disks:
+            walk(root, disks[root["path"]])
+    return mapping
+
+def add_storage(disk, name, kind, used=None, total=None):
+    entry = {"name": name, "type": kind, "used": used, "total": total}
+    if entry not in disk.setdefault("storage_associations", []):
+        disk["storage_associations"].append(entry)
+
+def associate_zfs(result, block, status):
+    mapping = owners(result, block)
+    pools = {p["name"]: p for p in result["pools"]}
+    pool = None
+    members = {}
+    for line in status.splitlines():
+        fields = line.strip().split()
+        if len(fields) >= 2 and fields[0] == "pool:":
+            pool = fields[1]
+        elif pool in pools and fields and fields[0].startswith("/dev/"):
+            for disk in mapping.get(fields[0], []):
+                members.setdefault(pool, {})[disk["devpath"]] = disk
+    for name, disks in members.items():
+        p = pools[name]
+        for disk in disks.values():
+            add_storage(disk, name, "ZFS", p["alloc"], p["size"])
+            if len(disks) == 1 and p["size"]:
+                disk.update(role=name+" · ZFS", usage_pct=p["usage"], usage_bytes=p["alloc"], usage_total=p["size"])
+
+def associate_lvm(result, block, report):
+    mapping = owners(result, block)
+    for section in report.get("report", []):
+        for pv in section.get("pv", []):
+            for disk in mapping.get(pv.get("pv_name"), []):
+                total = int(float(pv["pv_size"]))
+                free = int(float(pv["pv_free"]))
+                add_storage(disk, pv.get("vg_name") or "LVM", "LVM · assignat", total-free, total)

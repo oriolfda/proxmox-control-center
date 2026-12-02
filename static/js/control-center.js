@@ -11673,7 +11673,7 @@ async function loadDisks(){
         border-top:1px solid rgba(130,150,180,.09);
         font-size:9px;opacity:.52;white-space:nowrap;
         overflow:hidden;text-overflow:ellipsis">
-        S/N ${storageEsc(d.serial||"-")}
+        ${(d.storage_associations||[]).map(st=>`<div style="white-space:normal;margin-bottom:4px">${storageEsc(st.name)} · ${storageEsc(st.type)}${st.total?` · ${storageBytes(st.used)} / ${storageBytes(st.total)}`:""}</div>`).join("")}S/N ${storageEsc(d.serial||"-")}
       </div>
     </div>`;
   }

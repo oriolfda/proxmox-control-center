@@ -34,6 +34,9 @@ def inventory():
     network = site.SITE_CONFIG.provider_config("proxmox").get("network_ssh") or {}
     if network.get("host"):
         connections.append({"host": network["host"], "user": network.get("user"), "ref": network.get("credential_ref"), "module": "Xarxa"})
+    tn = site.SITE_CONFIG.provider_config("truenas")
+    if tn.get("host"):
+        connections.append({"host": tn["host"], "user": tn.get("user") or tn.get("ssh_user"), "ref": tn.get("credential_ref"), "module": "TrueNAS / Discos"})
     for identity in identities:
         usages = [c for c in connections if c["ref"] == identity["ref"]]
         identity["label"] = identity["label"] or (", ".join(f"{c['user']}@{c['host']}" for c in usages) if usages else "SSH " + identity["ref"].split("/")[-1][:8])
@@ -51,9 +54,18 @@ def fingerprint(record):
         raise ValueError("Clau ED25519 no vàlida")
     return "SHA256:" + base64.b64encode(hashlib.sha256(base64.b64decode(fields[2], validate=True)).digest()).decode().rstrip("=")
 
+def target_provider(data):
+    target = data.get("target", "proxmox")
+    if target not in ("proxmox", "truenas"):
+        raise ValueError("Tipus de servidor no vàlid")
+    return target
+
+def valid_target(data, host):
+    return bool(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.-]*", host)) and (target_provider(data) == "truenas" or host == inventory()["proxmox_host"])
+
 def prepare(data):
     host, user, ref = (str(data.get(k, "")).strip() for k in ("host", "user", "ref"))
-    if host != inventory()["proxmox_host"] or not host or not re.fullmatch(r"[a-z_][a-z0-9_-]*", user):
+    if not valid_target(data, host) or not re.fullmatch(r"[a-z_][a-z0-9_-]*", user):
         raise ValueError("Host o usuari no vàlid")
     if not ref.startswith("credential:ssh/"):
         raise ValueError("Identitat no vàlida")
@@ -78,10 +90,18 @@ def configure(data):
     records = str(data.get("host_key_records", "")).strip()
     if not records or "\n" in records or not records.startswith(host + " "):
         raise ValueError("Cal la clau pública del servidor, verificada independentment")
-    if host != inventory()["proxmox_host"] or not ref.startswith("credential:ssh/") or fingerprint(records) != str(data.get("confirmed_fingerprint", "")).strip():
+    if not valid_target(data, host) or not ref.startswith("credential:ssh/") or fingerprint(records) != str(data.get("confirmed_fingerprint", "")).strip():
         raise ValueError("El fingerprint confirmat no coincideix")
     endpoint = {"user": user, "host_key_records": records}
-    run({"ip": host, "endpoints": {"ssh": endpoint}, "credential_refs": {"ssh": ref}}, "test -d /sys/class/net && command -v ip && command -v pveversion", timeout=15)
+    target = target_provider(data)
+    probe = "midclt call pool.query >/dev/null && midclt call disk.query >/dev/null" if target == "truenas" else "test -d /sys/class/net && command -v ip && command -v pveversion"
+    run({"ip": host, "endpoints": {"ssh": endpoint}, "credential_refs": {"ssh": ref}}, probe, timeout=15)
+    if target == "truenas":
+        config = site.SITE_CONFIG.provider_config("truenas")
+        updated = site.SITE_CONFIG.with_provider_config("truenas", {**config, "host": host, "user": user, "ssh_user": user, "credential_ref": ref, "host_key_records": records})
+        path = site.save_site_config(updated)
+        site.activate_site_config(updated, path=path)
+        return {"ok": True}
     config = site.SITE_CONFIG.provider_config("proxmox")
     updated = site.SITE_CONFIG.with_provider_config("proxmox", {**config, "network_ssh": {"host": host, "user": user, "credential_ref": ref, "host_key_records": records}})
     path = site.save_site_config(updated)
@@ -129,10 +149,10 @@ def import_identity(data):
 
 def reuse_network(data):
     host, user, ref = (str(data.get(k, "")).strip() for k in ("host", "user", "ref"))
-    if not host or host != inventory()["proxmox_host"]:
+    if not valid_target(data, host):
         raise ValueError("Host no vàlid")
     config = site.SITE_CONFIG.provider_config("proxmox")
-    existing = config.get("network_ssh") or {}
+    existing = site.SITE_CONFIG.provider_config("truenas") if target_provider(data) == "truenas" else config.get("network_ssh") or {}
     candidates = []
     if (existing.get("host"), existing.get("user"), existing.get("credential_ref")) == (host, user, ref):
         candidates.append(existing.get("host_key_records"))

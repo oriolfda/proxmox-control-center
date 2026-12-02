@@ -5341,6 +5341,14 @@ async def get_storage():
     except Exception as e:
         result["disk_error"] = str(e)
 
+    # Map actual block-device ancestry; never attribute shared pool usage to a disk.
+    try:
+        from app.disk_topology import enrich
+        block = json.loads(await asyncio.to_thread(_pve_network_command, "lsblk -J -b -o PATH,TYPE,FSTYPE,MOUNTPOINTS,SIZE,FSUSED,PKNAME", 10))
+        enrich(result, block)
+    except Exception:
+        result["topology_unavailable"] = True
+
     # TrueNAS pools and physical RAID members
     result["truenas_pools"] = []
     result["truenas_error"] = None
@@ -5348,7 +5356,7 @@ async def get_storage():
     truenas_config = site_config_store.SITE_CONFIG.provider_config("truenas")
 
     if not truenas_config:
-        result["truenas_error"] = "TrueNAS no està configurat."
+        result["truenas_configured"] = False
         return result
 
     try:
@@ -5366,9 +5374,12 @@ async def get_storage():
             "}))'"
         )
 
-        proc = await asyncio.to_thread(
-            subprocess.run,
-            [
+        if truenas_config.get("credential_ref") and truenas_config.get("host_key_records"):
+            tn = json.loads(await asyncio.to_thread(ssh_run, ssh_settings.network_host(truenas_config), remote_cmd, timeout=20))
+        else:
+            proc = await asyncio.to_thread(
+                subprocess.run,
+                [
                 "ssh",
                 "-i", truenas_config.get("ssh_key_path", SSH_KEY),
                 "-o", "BatchMode=yes",
@@ -5381,10 +5392,10 @@ async def get_storage():
             timeout=15
         )
 
-        if proc.returncode != 0:
-            raise RuntimeError(proc.stderr.strip() or "TrueNAS SSH failed")
+            if proc.returncode != 0:
+                raise RuntimeError(proc.stderr.strip() or "TrueNAS SSH failed")
 
-        tn = json.loads(proc.stdout)
+            tn = json.loads(proc.stdout)
         disk_by_name = {
             d.get("name"): d
             for d in tn.get("disks", [])

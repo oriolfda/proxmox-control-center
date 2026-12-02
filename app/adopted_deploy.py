@@ -39,10 +39,28 @@ done
 export PCC_SOURCE_COMMIT="$commit"
 dc() { docker compose -p "$name" -f "$compose" "$@"; }
 git checkout --no-overwrite-ignore "$commit"
-rollback() {
-    git checkout --no-overwrite-ignore "$branch" && PCC_SOURCE_COMMIT="$old" dc up -d --build --wait --wait-timeout 90
+prepare_runtime() {
+    # Only the PCC renderer's explicitly declared bind mount.
+    config=$(dc config --format json) || return 1
+    runtime=$(printf '%s' "$config" | python3 -c 'import json,sys; s=json.load(sys.stdin).get("services",{}); r=s.get("renderer",{}); print(next((v.get("source","") for v in r.get("volumes",[]) if isinstance(v,dict) and v.get("type")=="bind" and v.get("target")=="/run/renderer"),"") if "control-center" in s else "")') || return 1
+    test -n "$runtime" || return 0
+    test "$runtime" = "$PWD/data/renderer-run" || return 1
+    test ! -L data && test ! -L "$runtime" || return 1
+    mkdir -p "$runtime" && chown 65534:65534 "$runtime" && chmod 750 "$runtime"
 }
-if dc config --quiet && dc build && dc up -d --wait --wait-timeout 90; then
+verify_runtime() {
+    if dc config --services | grep -Fxq renderer && dc config --services | grep -Fxq control-center; then
+        for attempt in $(seq 1 15); do
+            if dc exec -T renderer test -S /run/renderer/renderer.sock; then return 0; fi
+            sleep 2
+        done
+        return 1
+    fi
+}
+rollback() {
+    git checkout --no-overwrite-ignore "$branch" && prepare_runtime && PCC_SOURCE_COMMIT="$old" dc up -d --build --wait --wait-timeout 90 && verify_runtime
+}
+if dc config --quiet && prepare_runtime && dc build && dc up -d --wait --wait-timeout 90 && verify_runtime; then
     git branch -f "$branch" "$commit"
     git checkout "$branch"
     # Retire only the former PCC sidecar, never arbitrary Compose orphans.

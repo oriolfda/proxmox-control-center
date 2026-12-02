@@ -408,7 +408,8 @@ async function render(){
    const prodBusy=!!prod?.b?.adoption?.pending_operation||prodState==="Desplegament en curs";
    const prodError=prod?.b?.adoption?.last_operation?.state==="manual_recovery"||/Error|Recuperació pendent/i.test(prodState||"");
    row.cells[2].textContent=prodError?"Error de desplegament":prodBusy?"Desplegament en curs":!prod?(productionPlans[id]?"Pendent d’instal·lació":"No verificat"):knownProdTip&&knownProdCommit&&prodTip!==prodFull.slice(0,12)?"Pendent de desplegament":productionCurrent&&!newer?"Al dia":qaValidated&&!newer&&knownProdCommit&&/^[a-f0-9]{40}$/.test(qaFull||"")&&qaFull!==prodFull?"Pendent de promoció":prodState==="Desplegat a producció"?"Versió desplegada":prodState||"No verificat";
-   const available=buttons.filter(x=>!x.disabled&&!busy&&!recovery);
+   const qaRecovery=routes.some(x=>!x.b?.target_id?.startsWith("prod-")&&x.b?.adoption?.last_operation?.state==="manual_recovery");
+   const available=buttons.filter(x=>!x.disabled&&!busy&&(!recovery||(!qaRecovery&&(/^(Desplegar|Validar)/.test(x.textContent)&&!/producció|PROD/i.test(x.textContent)))));
    const main=newer?available.find(x=>/^Desplegar/.test(x.textContent)&&!/producció|PROD/i.test(x.textContent)):productionCurrent?null:qaValidated?available.find(x=>/^Promocionar/.test(x.textContent)):available.find(x=>/^Validar/.test(x.textContent));
    if(!main&&engine==="Default"&&qaValidated&&!newer&&!prod&&!busy&&!recovery&&qa?.b?.adoption&&productionPlans[id]){
     const install=document.createElement("button");install.textContent="Instal·lar a "+productionPlans[id].host.toUpperCase();
@@ -416,7 +417,7 @@ async function render(){
     actions.appendChild(install);
    }else if(main){const btn=main.cloneNode(true);btn.onclick=e=>{e.stopPropagation();main.click();};actions.appendChild(btn);}else actions.textContent=recovery?"Recuperació pendent":busy?"En curs":productionCurrent&&!newer?"Al dia":"Sense acció disponible";
    row.onclick=()=>choose(id);body.appendChild(row);
-   const result=rowResults.get(id)||routes.map(x=>rowResults.get(x.b?.project_id)).find(Boolean);const error=recovery||result?.success===false||routes.some(x=>/Error|Recuperació pendent|Estat no disponible/i.test(x.row.cells[4]?.textContent||""));const status=error?"red":busy||newer||!qaValidated||!productionCurrent||actions.querySelector("button")?"yellow":"green";row.dataset.projectStatus="true";row.dataset.status=status;row.dataset.qaValidated=String(qaValidated);row.cells[0].prepend(projectLed(status));row.hidden=!projectMatches(row);if(result&&!busy)paintRowResult(row,result);
+   const result=rowResults.get(id)||routes.map(x=>rowResults.get(x.b?.project_id)).find(Boolean);const error=recovery||result?.success===false||routes.some(x=>/Error|Recuperació pendent|Estat no disponible/i.test(x.row.cells[4]?.textContent||""));const status=error?"red":busy||newer||!qaValidated||!productionCurrent||actions.querySelector("button")?"yellow":"green";row.dataset.projectStatus="true";row.dataset.status=status;row.dataset.qaValidated=String(qaValidated);row.cells[0].prepend(projectLed(status));row.hidden=!projectMatches(row);if(result&&!busy&&!actions.querySelector("button"))paintRowResult(row,result);
    if(busy){const active=routes.find(x=>x.b?.adoption?.pending_operation);if(active){const b=active.b;adoptedTracking.set(b.project_id+" / "+b.target_id,{project:b.project_id,target:b.target_id,commit:b.adoption.pending_operation.commit});}const local=[...defaultInFlight.entries()].find(([k])=>routes.some(x=>k.startsWith((x.b?.project_id||id)+" / ")));paintProjectProgress(row,id+" · "+(local?.[1].action|| (active?"Desplegant a "+targetLabel(active.b):"Operació en curs")));}
   }
   table.appendChild(body);wrapper.appendChild(table);

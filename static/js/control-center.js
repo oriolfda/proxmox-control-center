@@ -9348,6 +9348,7 @@ async function renderSettings(){
   const journey=await loadSystemSetupJourney();
   const attention=await loadAttentionAlerts();
 
+  if(overviewSettingsTab==="ssh" && document.getElementById("sshWizard")?.hidden===false)return;
   document.getElementById("content").innerHTML=`
     <section class="settings-shell">
       <aside class="settings-tabs">
@@ -12790,6 +12791,9 @@ render();
 refreshTimer=setInterval(()=>{
   if(document.visibilityState!=="visible")return;
   if(onboardingActive)return;
+  // Keep the SSH wizard DOM intact while the user is editing.
+  const sshWizard=document.getElementById("sshWizard");
+  if(sshWizard && !sshWizard.hidden)return;
 
   if(currentPage==="proxy"){
     updateProxyHealth();

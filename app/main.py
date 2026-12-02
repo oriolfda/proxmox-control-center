@@ -1482,6 +1482,7 @@ async def orchestrator_inventory():
 @app.get("/api/health")
 async def health():
     return {
+        "source_commit": __import__("os").environ.get("PCC_SOURCE_COMMIT", "unknown"),
         "status": "ok",
         "last_refresh": state["last_refresh"],
         "hosts": state["hosts"],

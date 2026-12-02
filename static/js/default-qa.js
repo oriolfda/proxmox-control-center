@@ -87,9 +87,9 @@ async function pollOperations(){
  for(const [key,op] of adoptedTracking){
   try{
    const status=await get(endpoint(op.project,op.target)+"/adopted-operation",{signal:AbortSignal.timeout(8000)});
-   if(status.commit===op.commit&&["succeeded","manual_recovery"].includes(status.state)){
+   if(status.commit===op.commit&&["succeeded","manual_recovery","rolled_back"].includes(status.state)){
     adoptedTracking.delete(key);defaultInFlight.delete(key);refreshAfterOperation=true;
-    recordRowResult(mount,key,status.state==="succeeded",(status.state==="succeeded"?"Desplegament completat · ":"Recuperació pendent · ")+op.target.replace(/^(test|prod)-/,"").toUpperCase());
+    recordRowResult(mount,key,status.state==="succeeded",(status.state==="succeeded"? "Desplegament completat · ":status.state==="rolled_back"?"Error · versió anterior restaurada · ":"Recuperació pendent · ")+op.target.replace(/^(test|prod)-/,"").toUpperCase());
    }else paintProjectProgress(rowFor(op.project),op.project+" · Desplegant a "+op.target.replace(/^(test|prod)-/,"").toUpperCase());
   }catch(_){paintProjectProgress(rowFor(op.project),op.project+" · Connexió temporalment no disponible…");}
  }

@@ -171,6 +171,21 @@ def reconcile_adopted_operation(project, adoption, path):
             adoption.pop("pending_operation", None)
             _atomic_json(path, adoption)
             return adoption
+    if result == "73" and not late:
+        # Worker explicitly completed rollback; verify checkout and service state.
+        try:
+            head = run(host, shlex.join(["git","-C",adoption["path"],"rev-parse","HEAD"]), timeout=15)
+            command = shlex.join(["docker","compose","--project-directory",adoption["path"],"-p",adoption["name"],"-f",str(Path(adoption["path"])/adoption["compose"]),"ps","--format","json"])
+            import json
+            raw = run(host,command,timeout=15)
+            rows = json.loads(raw) if raw.startswith("[") else [json.loads(line) for line in raw.splitlines()]
+            if head == adoption.get("last_successful_deployment") and rows and all(row.get("State")=="running" and row.get("Health","") in ("","healthy") for row in rows):
+                adoption["last_operation"]={**pending,"state":"rolled_back","exit_code":result}
+                adoption.pop("pending_operation",None)
+                _atomic_json(path,adoption)
+                return adoption
+        except (ValueError,RuntimeError,OSError,TypeError):
+            pass
     if late:
         return adoption
     adoption["last_operation"] = {**pending,"state":"manual_recovery","exit_code":result}

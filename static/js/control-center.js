@@ -13640,3 +13640,6 @@ showDiscoverInstallProgress=function(session){
   setLifecycleConsoleTitle("Consola d'instal·lació");
   makeLifecycleConsoleDraggable();
 };
+
+// Display the revision baked into the running image, never the remote branch tip.
+fetch("/api/health",{cache:"no-store"}).then(r=>r.json()).then(h=>{const el=document.querySelector(".ui-build");if(el&&/^[a-f0-9]{40}$/.test(h.source_commit||"")){el.textContent+=" · "+h.source_commit.slice(0,12);el.title=h.source_commit;}}).catch(()=>{});

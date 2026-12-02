@@ -11601,11 +11601,11 @@ async function loadDisks(){
 
     const accent=!d.health?"rgb(130,150,180)":healthy?"rgb(35,210,130)":"rgb(255,80,90)";
     const name=d.name||String(d.devpath||"").replace("/dev/","");
-    const usage=nvme?diskUsage(d):null;
+    const usage=nvme||d.poolName?diskUsage(d):null;
 
     return `<div class="card" style="
       position:relative;overflow:hidden;padding:13px 14px 11px 17px;
-      border:1px solid rgba(130,150,180,.18);min-width:0">
+      border:1px solid rgba(130,150,180,.18);min-width:0;height:100%;box-sizing:border-box">
 
       <div style="
         position:absolute;left:0;top:0;bottom:0;width:4px;
@@ -11625,7 +11625,7 @@ async function loadDisks(){
         </div>
       </div>
 
-      ${nvme?gauge(
+      ${usage?gauge(
         usage.pct,
         usage.used!=null
           ? storageBytes(usage.used)+" / "+storageBytes(usage.total)
@@ -11635,7 +11635,7 @@ async function loadDisks(){
 
       <div style="
         display:grid;grid-template-columns:1fr 1fr;
-        gap:12px 18px;margin-top:${nvme?"4px":"15px"}">
+        gap:12px 18px;margin-top:${usage?"4px":"15px"}">
 
         <div>
           <div style="font-size:12px;opacity:.78">CAPACITAT</div>
@@ -11795,7 +11795,7 @@ async function loadDisks(){
       border:1px solid ${expanded
         ?"rgba(80,180,220,.60)"
         :"rgba(130,150,180,.18)"};
-      min-width:0;cursor:pointer">
+      min-width:0;cursor:pointer;height:100%;box-sizing:border-box">
 
       <div style="
         position:absolute;left:0;top:0;bottom:0;width:4px;
@@ -11929,7 +11929,7 @@ async function loadDisks(){
   const groupedPools=tnPools.filter(p=>(p.members||[]).length!==1);
   const singlePools=tnPools.filter(p=>(p.members||[]).length===1);
   const dimStyle=storageRaidExpanded.size?"filter:blur(1.5px);opacity:.35;":"filter:none;opacity:1;";
-  const raidHardware=groupedPools.map(p=>`<div style="min-width:0;${storageRaidExpanded.size&&!storageRaidExpanded.has(p.name)?dimStyle:""}">${raidSummaryCard(p)}</div>`).join("")+singlePools.map(p=>`<div data-disk-individual style="min-width:0;cursor:pointer;${dimStyle}">${diskCard({...p.members[0],poolName:p.name},"hdd")}</div>`).join("");
+  const raidHardware=groupedPools.map(p=>`<div style="min-width:0;${storageRaidExpanded.size&&!storageRaidExpanded.has(p.name)?dimStyle:""}">${raidSummaryCard(p)}</div>`).join("")+singlePools.map(p=>`<div data-disk-individual style="min-width:0;cursor:pointer;${dimStyle}">${diskCard({...p.members[0],poolName:p.name,usage_pct:p.usage,usage_bytes:p.alloc,usage_total:p.size,role:"Ús ZFS · RAW"},"hdd")}</div>`).join("");
   const raidHardwareDetails=groupedPools.map(raidDetails).join("");
 
   const tnLogical=tnPools.map(p=>

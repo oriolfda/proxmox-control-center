@@ -5367,11 +5367,26 @@ async def get_storage():
         result["topology_error"] = str(exc)
     try:
         from app.disk_topology import associate_guest_config
+        pci_paths = ""
+        try:
+            pci_paths = await asyncio.to_thread(_pve_network_command, "for d in /sys/class/block/*; do printf '%s %s\\n' \"${d##*/}\" \"$(readlink -f \"$d\")\"; done", 10)
+        except Exception:
+            pass
         guests = await pve_get(f"/nodes/{node}/qemu")
         for guest in guests:
             try:
                 config = await pve_get(f"/nodes/{node}/qemu/{int(guest['vmid'])}/config")
                 associate_guest_config(result, guest, config)
+                # PCI passthrough exposes the controller rather than a raw disk path.
+                import re
+                for key, value in config.items():
+                    if not re.fullmatch(r"hostpci\d+", key) or not isinstance(value, str):
+                        continue
+                    for address in re.findall(r"(?:[0-9a-fA-F]{4}:)?[0-9a-fA-F]{2}:[0-9a-fA-F]{2}(?:\.[0-7])?", value.split(",")[0]):
+                        if not address.startswith("0000:") and address.count(":")==1:
+                            address = "0000:"+address
+                        from app.disk_topology import associate_pci_guest
+                        associate_pci_guest(result, guest, address, pci_paths)
             except Exception:
                 continue
     except Exception:

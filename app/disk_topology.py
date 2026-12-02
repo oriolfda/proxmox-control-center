@@ -174,3 +174,23 @@ def associate_guest_config(result, guest, config):
                 disk["guest_status"] = status
                 if disk.get("usage_pct") is None:
                     disk["role"] = name+" · "+state
+
+def associate_pci_guest(result, guest, address, paths):
+    import re
+    for line in paths.splitlines():
+        fields = line.split(None, 1)
+        if len(fields) != 2:
+            continue
+        name, path = fields
+        if not any(part == address or ("." not in address and part.startswith(address+".")) for part in path.split("/")):
+            continue
+        for disk in result["disks"]:
+            if disk.get("devpath") != "/dev/"+name:
+                continue
+            status = guest.get("status")
+            state = {"stopped":"Aturada","running":"En execució"}.get(status,"Estat desconegut")
+            label = str(guest.get("name") or guest["vmid"])
+            add_storage(disk, "VM "+str(guest["vmid"])+" · "+label, state)
+            disk["guest_status"] = status
+            if disk.get("usage_pct") is None:
+                disk["role"] = label+" · "+state

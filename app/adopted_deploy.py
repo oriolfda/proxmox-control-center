@@ -177,7 +177,7 @@ def reconcile_adopted_operation(project, adoption, path):
     """Called under the binding lock; never starts or retries a transaction."""
     pending = adoption.get("pending_operation")
     previous = adoption.get("last_operation", {})
-    late = not pending and previous.get("state") == "manual_recovery" and previous.get("exit_code") == "interrupted"
+    late = not pending and previous.get("state") == "manual_recovery" and previous.get("exit_code") in ("interrupted", "73", "74")
     if late:
         pending = previous
     if not pending:
@@ -186,7 +186,7 @@ def reconcile_adopted_operation(project, adoption, path):
     host = host_for(project.target_id)
     directory = pending["directory"]
     result = remote_transaction_result(host, directory)
-    if result == "running" or (late and result != "0"):
+    if result == "running" or (late and result not in ("0", "73", "74")):
         return adoption
     commit = pending["commit"]
     if result == "0":
@@ -200,15 +200,22 @@ def reconcile_adopted_operation(project, adoption, path):
             adoption.pop("pending_operation", None)
             _atomic_json(path, adoption)
             return adoption
-    if result == "73" and not late:
-        # Worker explicitly completed rollback; verify checkout and service state.
+    if result in ("73", "74"):
+        # A terminated worker may have left a recoverable previous checkout. Verify it independently.
         try:
             head = run(host, shlex.join(["git","-C",adoption["path"],"rev-parse","HEAD"]), timeout=15)
             command = shlex.join(["docker","compose","--project-directory",adoption["path"],"-p",adoption["name"],"-f",str(Path(adoption["path"])/adoption["compose"]),"ps","--format","json"])
             import json
             raw = run(host,command,timeout=15)
             rows = json.loads(raw) if raw.startswith("[") else [json.loads(line) for line in raw.splitlines()]
-            if head == adoption.get("last_successful_deployment") and rows and all(row.get("State")=="running" and row.get("Health","") in ("","healthy") for row in rows):
+            base = ["docker","compose","--project-directory",adoption["path"],"-p",adoption["name"],"-f",str(Path(adoption["path"])/adoption["compose"])]
+            expected = set(run(host,shlex.join(base+["config","--services"]),timeout=15).splitlines())
+            clean = not run(host,shlex.join(["git","-C",adoption["path"],"status","--porcelain"]),timeout=15).strip()
+            branch = run(host,shlex.join(["git","-C",adoption["path"],"branch","--show-current"]),timeout=15).strip()
+            if head == adoption.get("last_successful_deployment") and clean and branch == project.branch and expected and {row.get("Service") for row in rows} == expected and all(row.get("State")=="running" and row.get("Health","") in ("","healthy") for row in rows):
+                if {"renderer","control-center"} <= expected:
+                    run(host,shlex.join(base+["exec","-T","renderer","test","-S","/run/renderer/renderer.sock"]),timeout=15)
+                    run(host,shlex.join(base+["exec","-T","control-center","python","-c","import socket; s=socket.socket(socket.AF_UNIX); s.settimeout(3); s.connect('/run/renderer/renderer.sock'); s.close()"]),timeout=15)
                 adoption["last_operation"]={**pending,"state":"rolled_back","exit_code":result}
                 adoption.pop("pending_operation",None)
                 _atomic_json(path,adoption)

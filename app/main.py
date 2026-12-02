@@ -308,21 +308,14 @@ def truenas_status():
 
 
 def npm_status():
-    config = site_config_store.SITE_CONFIG.provider_config("npm")
-    path = config.get("sqlite_path") or NPM_DB_PATH
-    configured = bool(config)
-    exists = bool(path and os.path.exists(path))
-
+    from app.npm_discovery import snapshot
+    result = snapshot(site_config_store.SITE_CONFIG)
     return provider_state(
-        configured=configured,
-        available=configured and exists,
-        status=(
-            "available" if configured and exists
-            else "unavailable" if configured
-            else "not_configured"
-        ),
-        path=path if configured else None,
-        reason=None if exists else "sqlite_missing",
+        configured=result["configured"],
+        available=result["available"],
+        status="available" if result["available"] else "unavailable" if result["configured"] else "not_configured",
+        reason=result.get("reason"),
+        source=result.get("source"),
     )
 
 
@@ -5080,7 +5073,7 @@ async def proxy_health():
     import json
     import time
 
-    npm = npm_status()
+    npm = await asyncio.to_thread(npm_status)
     if not npm.get("available"):
         return unavailable_response(
             "proxy",
@@ -5102,24 +5095,8 @@ async def proxy_health():
             "checks": _proxy_health_cache["data"]
         }
 
-    con=sqlite3.connect(
-        f"file:{NPM_DB_PATH}?mode=ro",
-        uri=True
-    )
-    con.row_factory=sqlite3.Row
-
-    rows=con.execute("""
-        SELECT
-            domain_names,
-            forward_scheme,
-            forward_host,
-            forward_port,
-            enabled
-        FROM proxy_host
-        WHERE enabled=1
-    """).fetchall()
-
-    con.close()
+    from app.npm_discovery import snapshot
+    rows = (await asyncio.to_thread(snapshot, site_config_store.SITE_CONFIG))["rows"]
 
     domains={}
     targets={}
@@ -5169,7 +5146,7 @@ async def proxy_hosts():
     import sqlite3
     import json
 
-    npm = npm_status()
+    npm = await asyncio.to_thread(npm_status)
     if not npm.get("available"):
         return unavailable_response(
             "proxy",
@@ -5181,24 +5158,8 @@ async def proxy_hosts():
         )
 
     try:
-        con = sqlite3.connect(
-            f"file:{NPM_DB_PATH}?mode=ro",
-            uri=True
-        )
-        con.row_factory = sqlite3.Row
-
-        rows = con.execute("""
-            SELECT
-                id,
-                domain_names,
-                forward_scheme,
-                forward_host,
-                forward_port,
-                enabled,
-                certificate_id
-            FROM proxy_host
-            ORDER BY id
-        """).fetchall()
+        from app.npm_discovery import snapshot
+        rows = (await asyncio.to_thread(snapshot, site_config_store.SITE_CONFIG))["rows"]
 
         result = []
 
@@ -5217,8 +5178,6 @@ async def proxy_hosts():
                 "enabled": bool(row["enabled"]),
                 "certificate_id": row["certificate_id"]
             })
-
-        con.close()
 
         return {
             "ok": True,

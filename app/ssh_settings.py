@@ -1,6 +1,8 @@
 """Shared SSH identity inventory and verified connection setup."""
 import re
 import uuid
+from urllib.parse import urlsplit
+from app.proxmox_provider import public_proxmox_status
 from pathlib import Path
 from app import site_config as site
 from app.credential_store import credential_root, load_credential_secret, set_credential
@@ -13,7 +15,7 @@ def inventory():
         ref = "credential:" + "/".join(path.parts[-3:-1])
         try:
             secret = load_credential_secret(ref)
-            if secret.get("private_key"):
+            if secret.get("private_key") and ref.startswith("credential:ssh/"):
                 identities.append({"ref": ref, "public_key": secret.get("public_key", "")})
         except (ValueError, RuntimeError, OSError):
             continue
@@ -25,7 +27,7 @@ def inventory():
     network = site.SITE_CONFIG.provider_config("proxmox").get("network_ssh") or {}
     if network.get("host"):
         connections.append({"host": network["host"], "user": network.get("user"), "ref": network.get("credential_ref"), "module": "Xarxa"})
-    return {"identities": identities, "connections": connections}
+    return {"identities": identities, "connections": connections, "proxmox_host": urlsplit(public_proxmox_status(site.SITE_CONFIG).get("url") or "").hostname or ""}
 
 def generate():
     private, public = generate_ssh_keypair()

@@ -6,6 +6,10 @@ No network, secret access, or mutation takes place here.
 """
 
 def public_lifecycle_readiness(item):
+    if item.get("integrated") is True:
+        return {"management_mode": "integrated", "adoption": "not_applicable",
+                "upgrade": "with_pcc", "blockers": [], "actions_available": [],
+                "execution_authorized": False}
     kind = item.get("adapter_kind")
     if kind == "existing-projects":
         return {

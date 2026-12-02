@@ -1,8 +1,6 @@
 """Live lifecycle policy for the built-in orchestrator, using PCC-owned inventory."""
 import json
 import os
-import ssl
-import urllib.request
 from pathlib import Path
 from default_deployer.core import load_config, identifier, SHA
 
@@ -41,13 +39,8 @@ def require_coordination(project_id, target_id, action, commit):
         return
     intent = dict(project_id=project_id, target_id=target_id, action=action, commit=commit)
     try:
-        token = Path("/app/data/orchestration/default-token").read_text().strip()
-        context = ssl.create_default_context(cafile=os.environ["PCC_ORCHESTRATOR_CA_FILE"])
-        request = urllib.request.Request("https://default-orchestrator:8789/v1/coordinate",
-            data=json.dumps(intent).encode(), headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"}, method="POST")
-        with urllib.request.urlopen(request, context=context, timeout=5) as response:
-            result = json.load(response)
+        result = coordinate(os.environ["PCC_DEPLOYER_CONFIG_FILE"], intent)
         if result != {"accepted": True, **intent}:
             raise ValueError("Coordination denied")
-    except (OSError, ValueError, KeyError) as exc:
+    except (OSError, ValueError, KeyError, TypeError) as exc:
         raise RuntimeError("Default Orchestrator coordination unavailable") from exc

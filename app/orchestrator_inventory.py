@@ -10,8 +10,6 @@ from urllib.parse import urlsplit
 
 from app.orchestration.readiness import public_lifecycle_readiness
 
-from app.orchestration.readiness import public_lifecycle_readiness
-
 DEFAULT_REGISTRY_PATH = "/app/data/orchestrators/registry.json"
 _ID = re.compile(r"^[a-z][a-z0-9-]{0,62}$")
 _REF = re.compile(r"^credential:orchestrator/[a-z0-9][a-z0-9_.-]*$")
@@ -65,8 +63,6 @@ def read_inventory(path=None):
             })
         for item in items:
             item["lifecycle"] = public_lifecycle_readiness(item)
-        for item in items:
-            item["lifecycle"] = public_lifecycle_readiness(item)
         return {"schema_version": 1, "read_only": True,
                 "items": sorted(items, key=lambda row: row["id"]), "status": "configured"}
     except (TypeError, ValueError, KeyError):
@@ -109,11 +105,16 @@ def existing_projects_provider(site_config):
 def read_settings_inventory(site_config, path=None):
     """Combine native registry and existing provider without network calls."""
     result = read_inventory(path)
+    if os.environ.get("PCC_NATIVE_COORDINATION") == "1":
+        result["items"] = [item for item in result["items"] if item["id"] != "default"]
+        item = {"id": "default", "adapter_kind": "native-v1", "endpoint": "internal",
+                "enabled": True, "status": "not_checked", "integrated": True, "actions_available": []}
+        item["lifecycle"] = public_lifecycle_readiness(item)
+        result["items"].insert(0, item)
     provider = existing_projects_provider(site_config)
     if provider is None:
         return result
     # Keep the existing provider distinct from a native-v1 registration.
-    provider["lifecycle"] = public_lifecycle_readiness(provider)
     provider["lifecycle"] = public_lifecycle_readiness(provider)
     result["items"] = sorted(
         [*result["items"], provider],

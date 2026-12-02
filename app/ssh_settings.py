@@ -5,11 +5,13 @@ import subprocess
 import base64
 import hashlib
 import shlex
+import tempfile
+import threading
 from urllib.parse import urlsplit
 from app.proxmox_provider import public_proxmox_status
 from pathlib import Path
 from app import site_config as site
-from app.credential_store import credential_root, load_credential_secret, set_credential
+from app.credential_store import credential_root, load_credential_secret, set_credential, load_credential_metadata
 from app.managed_host_runtime import generate_ssh_keypair
 from app.remote import run
 
@@ -20,7 +22,8 @@ def inventory():
         try:
             secret = load_credential_secret(ref)
             if secret.get("private_key") and ref.startswith("credential:ssh/"):
-                identities.append({"ref": ref, "public_key": secret.get("public_key", "")})
+                public = secret.get("public_key", "")
+                identities.append({"ref": ref, "public_key": public, "label": load_credential_metadata(ref).get("label"), "fingerprint": identity_fingerprint(public)})
         except (ValueError, RuntimeError, OSError):
             continue
     connections = []
@@ -31,13 +34,16 @@ def inventory():
     network = site.SITE_CONFIG.provider_config("proxmox").get("network_ssh") or {}
     if network.get("host"):
         connections.append({"host": network["host"], "user": network.get("user"), "ref": network.get("credential_ref"), "module": "Xarxa"})
+    for identity in identities:
+        usages = [c for c in connections if c["ref"] == identity["ref"]]
+        identity["label"] = identity["label"] or (", ".join(f"{c['user']}@{c['host']}" for c in usages) if usages else "SSH " + identity["ref"].split("/")[-1][:8])
     return {"identities": identities, "connections": connections, "proxmox_host": urlsplit(public_proxmox_status(site.SITE_CONFIG).get("url") or "").hostname or ""}
 
-def generate():
+def generate(label=None):
     private, public = generate_ssh_keypair()
     ref = "credential:ssh/" + uuid.uuid4().hex
-    set_credential(ref, {"private_key": private, "public_key": public}, kind="ssh")
-    return {"ref": ref, "public_key": public}
+    set_credential(ref, {"private_key": private, "public_key": public}, kind="ssh", label=clean_label(label))
+    return {"ok": True, "ref": ref, "public_key": public, "label": clean_label(label) or "SSH " + ref.split("/")[-1][:8]}
 
 def fingerprint(record):
     fields = record.split()
@@ -84,3 +90,57 @@ def configure(data):
 
 def network_host(config):
     return {"ip": config["host"], "endpoints": {"ssh": {"user": config["user"], "host_key_records": config.get("host_key_records", "")}}, "credential_refs": {"ssh": config["credential_ref"]}}
+
+_import_lock = threading.Lock()
+
+def clean_label(value):
+    return str(value or "").strip()[:100] or None
+
+def identity_fingerprint(public):
+    try:
+        fields = public.split()
+        return "SHA256:" + base64.b64encode(hashlib.sha256(base64.b64decode(fields[1], validate=True)).digest()).decode().rstrip("=")
+    except (ValueError, IndexError, TypeError):
+        return None
+
+def import_identity(data):
+    private = str(data.get("private_key") or "").strip() + "\n"
+    if len(private) > 65536 or not private.startswith("-----BEGIN "):
+        raise ValueError("Clau privada no vàlida")
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "key"
+        path.write_text(private)
+        path.chmod(0o600)
+        result = subprocess.run(["ssh-keygen", "-y", "-P", "", "-f", str(path)], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10)
+        if result.returncode:
+            raise ValueError("Clau no vàlida o protegida amb contrasenya")
+        public = result.stdout.strip()
+    fp = identity_fingerprint(public)
+    if not fp:
+        raise ValueError("Clau pública no vàlida")
+    with _import_lock:
+        for identity in inventory()["identities"]:
+            if identity["fingerprint"] == fp:
+                return {**identity, "ok": True, "reused": True}
+        ref = "credential:ssh/" + uuid.uuid4().hex
+        label = clean_label(data.get("label")) or "SSH " + ref.split("/")[-1][:8]
+        set_credential(ref, {"private_key": private, "public_key": public}, kind="ssh", label=label)
+        return {"ok": True, "ref": ref, "label": label, "fingerprint": fp}
+
+def reuse_network(data):
+    host, user, ref = (str(data.get(k, "")).strip() for k in ("host", "user", "ref"))
+    if not host or host != inventory()["proxmox_host"]:
+        raise ValueError("Host no vàlid")
+    config = site.SITE_CONFIG.provider_config("proxmox")
+    existing = config.get("network_ssh") or {}
+    candidates = []
+    if (existing.get("host"), existing.get("user"), existing.get("credential_ref")) == (host, user, ref):
+        candidates.append(existing.get("host_key_records"))
+    for entry in site.SITE_CONFIG.hosts:
+        endpoint = entry.endpoints.get("ssh") or {}
+        if (entry.primary_address, endpoint.get("user"), entry.credential_refs.get("ssh")) == (host, user, ref):
+            candidates.append(endpoint.get("host_key_records"))
+    for records in candidates:
+        if records:
+            return {**configure({**data, "host_key_records": records, "confirmed_fingerprint": fingerprint(records)}), "reused": True}
+    return {"ok": True, "reused": False}

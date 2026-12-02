@@ -1448,8 +1448,24 @@ def ssh_inventory():
     return ssh_settings.inventory()
 
 @app.post("/api/security/ssh/identity")
-def ssh_generate():
-    return ssh_settings.generate()
+async def ssh_generate(request: Request):
+    return ssh_settings.generate((await request.json()).get("label"))
+
+@app.post("/api/security/ssh/import")
+async def ssh_import(request: Request):
+    if request.url.scheme != "https":
+        return {"ok": False, "error": "La importació de claus requereix HTTPS."}
+    try:
+        return await asyncio.to_thread(ssh_settings.import_identity, await request.json())
+    except (ValueError, RuntimeError, OSError, subprocess.SubprocessError):
+        return {"ok": False, "error": "No s’ha pogut importar la clau. Comprova que sigui vàlida i sense contrasenya."}
+
+@app.post("/api/security/ssh/reuse")
+async def ssh_reuse(request: Request):
+    try:
+        return await asyncio.to_thread(ssh_settings.reuse_network, await request.json())
+    except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
+        return {"ok": False, "error": str(exc)}
 
 @app.post("/api/security/ssh/prepare")
 async def ssh_prepare(request: Request):

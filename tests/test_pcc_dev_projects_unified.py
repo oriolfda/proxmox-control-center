@@ -4,7 +4,9 @@ from pathlib import Path
 JS=(Path(__file__).resolve().parents[1]/"static/js/default-qa.js").read_text()
 class ProjectFirstTests(unittest.TestCase):
     def test_unified_inventory(self):
-        self.assertIn('get("/api/projects")',JS)
+        self.assertIn('get("/api/projects/source",',JS)
+        self.assertIn('if(!source.source?.configured)return {projects:[]}',JS)
+        self.assertIn('get("/api/projects",',JS)
         self.assertIn('discovered.map(project=>({project,engine:"O01",configured:null}))',JS)
         self.assertIn('item.engine==="Default"&&item.project.id===entry.binding.project_id&&item.configured?.binding.target_id===entry.binding.target_id',JS)
         self.assertIn('engine+(b&&engine==="Default"?" · "+b.target_id:"")',JS)

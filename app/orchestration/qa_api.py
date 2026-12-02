@@ -378,7 +378,7 @@ def promote_adopted(project_id: str, target_id: str, payload: dict, request: Req
         with binding_lock(state,project_id,qa.target_id), binding_lock(state,project_id,target_id):
             a = _adoption(project_id,target_id)
             q = _adoption(project_id,qa.target_id)
-            if any(x and (x.get("pending_operation") or x.get("last_operation",{}).get("state")=="manual_recovery") for x in (a,q)):
+            if any(x and x.get("pending_operation") for x in (a,q)) or (q and q.get("last_operation",{}).get("state")=="manual_recovery"):
                 raise ValueError("Unresolved deployment operation")
             if not a or not q or q.get("validated_commit") != commit or q.get("last_successful_deployment") != commit:
                 raise ValueError("Matching QA approval required")
@@ -391,6 +391,13 @@ def promote_adopted(project_id: str, target_id: str, payload: dict, request: Req
             old = head(prod,a)
             if not SHA.fullmatch(old):
                 raise ValueError("Production checkout unavailable")
+            if a.get("last_operation",{}).get("state") == "manual_recovery":
+                from app.adopted_deploy import remote_transaction_result
+                previous = a["last_operation"]
+                if remote_transaction_result(host_for(target_id),previous["directory"]) not in ("0","73","74"):
+                    raise ValueError("Previous production worker not confirmed stopped")
+                command = shlex.join(["flock","-n",a["lock"],"sh","-ec",'cd "$1"; test "$(git branch --show-current)" = "$2"; test -z "$(git status --porcelain)"; test -f .env',"pcc-retry",a["path"],prod.branch])
+                run(host_for(target_id),command,timeout=15)
             from app.deployer_git_services import promotion_credentials
             with tempfile.TemporaryDirectory() as tmp, git_session(prod.repository,promotion_credentials(prod.repository)) as env:
                 def git(*args):
@@ -418,6 +425,8 @@ def promote_adopted(project_id: str, target_id: str, payload: dict, request: Req
                 promoted = True
             path = Path(os.environ["PCC_DEPLOYER_CONFIG_FILE"]).parent / "adoptions" / (project_id+"--"+target_id+".json")
             def remember(directory):
+                if a.get("last_operation"):
+                    a.setdefault("operation_history",[]).append(a["last_operation"])
                 a["pending_operation"]={"directory":directory,"commit":commit}
                 _atomic_json(path,a)
             directory=deploy_adopted(prod,a,commit,before_launch=remember)

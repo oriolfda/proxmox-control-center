@@ -11477,7 +11477,7 @@ function storageEsc(value){
 }
 
 let storageView="hardware";
-let storageRaidExpanded=false;
+const storageRaidExpanded=new Set();
 
 async function loadDisks(){
   setHead("Discos","Hardware físic i emmagatzematge");
@@ -11616,7 +11616,7 @@ async function loadDisks(){
           ${nvme?nvmeIcon:hddIcon}
         </div>
         <div style="min-width:0">
-          <div style="font-size:17px;font-weight:750">${storageEsc(name)}</div>
+          <div style="font-size:17px;font-weight:750">${storageEsc(name)}${d.poolName?" · "+storageEsc(d.poolName):""}</div>
           <div style="
             font-size:10px;opacity:.585;white-space:nowrap;
             overflow:hidden;text-overflow:ellipsis">
@@ -11735,6 +11735,7 @@ async function loadDisks(){
   }
 
   function raidSummaryCard(p){
+    const expanded=storageRaidExpanded.has(p.name);
     const members=[...(p.members||[])].sort((a,b)=>
       String(a.name||"").localeCompare(String(b.name||""),undefined,{numeric:true})
     );
@@ -11791,7 +11792,7 @@ async function loadDisks(){
     return `<div id="raid-summary-${storageEsc(p.name)}"
       class="card" style="
       position:relative;overflow:hidden;padding:13px 14px 11px 17px;
-      border:1px solid ${storageRaidExpanded
+      border:1px solid ${expanded
         ?"rgba(80,180,220,.60)"
         :"rgba(130,150,180,.18)"};
       min-width:0;cursor:pointer">
@@ -11828,7 +11829,7 @@ async function loadDisks(){
 
         <div style="
           font-size:18px;opacity:.55;line-height:1;
-          transform:rotate(${storageRaidExpanded?"180":"0"}deg);
+          transform:rotate(${expanded?"180":"0"}deg);
           transition:transform .15s">⌄</div>
       </div>
 
@@ -11890,7 +11891,7 @@ async function loadDisks(){
     );
 
     return `<section class="raid-details" style="
-      display:${storageRaidExpanded?"":"none"};
+      display:${storageRaidExpanded.has(p.name)?"":"none"};
       margin-top:14px">
 
       <div class="card" style="
@@ -11925,8 +11926,10 @@ async function loadDisks(){
     </section>`;
   }
 
-  const raidHardware=tnPools.map(raidSummaryCard).join("");
-  const raidHardwareDetails=tnPools.map(raidDetails).join("");
+  const groupedPools=tnPools.filter(p=>(p.members||[]).length!==1);
+  const singlePools=tnPools.filter(p=>(p.members||[]).length===1);
+  const raidHardware=groupedPools.map(raidSummaryCard).join("")+singlePools.map(p=>diskCard({...p.members[0],poolName:p.name},"hdd")).join("");
+  const raidHardwareDetails=groupedPools.map(raidDetails).join("");
 
   const tnLogical=tnPools.map(p=>
     poolCard(p,"TrueNAS",`${p.raid} · ${p.members.length} HDD · RAW`)
@@ -11970,7 +11973,10 @@ async function loadDisks(){
       </div>`;
     }).join("");
 
-  document.getElementById("content").innerHTML=`
+  const content=document.getElementById("content");
+  const previousScroll=content.querySelector("#disk-scroll")?.scrollTop||0;
+  content.innerHTML=`
+    <div id="disk-scroll" style="overflow-y:auto;overflow-x:hidden;min-height:0;max-height:calc(100dvh - 220px);padding-bottom:16px;box-sizing:border-box">
     <div style="
       display:inline-flex;padding:3px;
       border:1px solid rgba(130,150,180,.16);
@@ -12003,9 +12009,7 @@ async function loadDisks(){
             <div style="
               min-width:0;
               transition:filter .22s ease,opacity .22s ease,transform .22s ease;
-              ${storageRaidExpanded
-                ?"filter:blur(1.5px);opacity:.35;transform:scale(.992);"
-                :"filter:none;opacity:1;transform:none;"}
+              filter:none;opacity:1;transform:none;
             ">
               ${diskCard(d,String(d.type||"").toLowerCase())}
             </div>
@@ -12023,7 +12027,7 @@ async function loadDisks(){
         letter-spacing:.1em;margin-bottom:7px">POOLS ZFS</div>
 
       <div style="
-        display:grid;grid-template-columns:repeat(2,minmax(320px,1fr));
+        display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));
         gap:10px">
         ${pveLogical}
         ${tnLogical}
@@ -12037,7 +12041,10 @@ async function loadDisks(){
         padding:0 10px;border:1px solid rgba(130,150,180,.18)">
         ${storageRows}
       </div>
-    </div>`;
+    </div></div>`;
+  const scroll=content.querySelector("#disk-scroll");
+  scroll.style.maxHeight=Math.max(100,window.innerHeight-scroll.getBoundingClientRect().top-16)+"px";
+  scroll.scrollTop=previousScroll;
 
   const hw=document.getElementById("disk-hardware");
   const pv=document.getElementById("disk-pools");
@@ -12058,13 +12065,13 @@ async function loadDisks(){
   bh.onclick=()=>selectView("hardware");
   bp.onclick=()=>selectView("pools");
 
-  for(const primaryRaid of tnPools){
+  for(const primaryRaid of groupedPools){
     const raidCard=document.getElementById(
       "raid-summary-"+primaryRaid.name
     );
     if(raidCard){
       raidCard.onclick=()=>{
-        storageRaidExpanded=!storageRaidExpanded;
+        if(storageRaidExpanded.has(primaryRaid.name))storageRaidExpanded.delete(primaryRaid.name);else storageRaidExpanded.add(primaryRaid.name);
         loadDisks();
       };
     }

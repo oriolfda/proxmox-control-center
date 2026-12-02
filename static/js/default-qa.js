@@ -116,9 +116,22 @@ function dialog(title,message,{confirmLabel="Continuar",fields=[]}={}){
   const cancel=document.createElement("button");cancel.textContent="Cancel·lar";cancel.type="button";
   const confirm=document.createElement("button");confirm.textContent=confirmLabel;confirm.type="button";
   controls.append(cancel,confirm);d.appendChild(controls);document.body.appendChild(d);
-  const close=value=>{d.close();d.remove();resolve(value);};
+  const projectTable=document.querySelector("#pcc-default-qa table.pj-table");
+  const anchor=projectTable?.parentElement;
+  const reposition=()=>{
+   if(!anchor||!anchor.isConnected||!anchor.getClientRects().length)return;
+   const r=anchor.getBoundingClientRect(),vw=document.documentElement.clientWidth,vh=document.documentElement.clientHeight;
+   const left=Math.max(0,r.left),right=Math.min(vw,r.right),top=Math.max(0,r.top),bottom=Math.min(vh,r.bottom);
+   if(right<=left||bottom<=top)return;
+   Object.assign(d.style,{position:"fixed",inset:"auto",margin:"0",boxSizing:"border-box",width:"min(520px, calc(100vw - 32px), "+Math.max(1,right-left-16)+"px)",maxHeight:"calc(100dvh - 32px)",overflowY:"auto"});
+   const w=d.offsetWidth,h=d.offsetHeight;
+   d.style.left=Math.max(16,Math.min(vw-w-16,(left+right-w)/2))+"px";
+   d.style.top=Math.max(16,Math.min(vh-h-16,(top+bottom-h)/2))+"px";
+  };
+  const observer=anchor&&typeof ResizeObserver!=="undefined"?new ResizeObserver(reposition):null;
+  const close=value=>{observer?.disconnect();window.removeEventListener("resize",reposition);window.removeEventListener("scroll",reposition,true);d.close();d.remove();resolve(value);};
   cancel.onclick=()=>close(null);confirm.onclick=()=>{for(const field of fields){if(field.required&&!inputs[field.name].value.trim()){inputs[field.name].focus();return;}}close(Object.fromEntries(Object.entries(inputs).map(([name,input])=>[name,input.value])));};
-  d.oncancel=e=>{e.preventDefault();close(null);};d.showModal();
+  d.oncancel=e=>{e.preventDefault();close(null);};d.showModal();if(anchor){reposition();observer?.observe(anchor);observer?.observe(d);window.addEventListener("resize",reposition);window.addEventListener("scroll",reposition,true);}
  });
 }
 function notice(mount,message,error=false){

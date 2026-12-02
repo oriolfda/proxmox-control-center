@@ -5356,6 +5356,12 @@ async def get_storage():
             lvm = json.loads(await asyncio.to_thread(_pve_network_command, "pvs --reportformat json --units b --nosuffix -o pv_name,vg_name,pv_size,pv_free", 10))
             from app.disk_topology import associate_lvm
             associate_lvm(result, block, lvm)
+            configs = await pve_get("/storage")
+            from app.disk_topology import associate_logical
+            associate_logical(result, block, configs)
+            raw = await asyncio.to_thread(_pve_network_command, "for f in /etc/pve/qemu-server/*.conf; do test -f \"$f\" || continue; printf \"\\nVM %s\\n\" \"${f##*/}\"; grep -E \"^(name|scsi[0-9]+|sata[0-9]+|virtio[0-9]+|ide[0-9]+):\" \"$f\" || true; done", 10)
+            from app.disk_topology import associate_guests
+            associate_guests(result, block, raw)
         except Exception:
             pass
     except Exception as exc:

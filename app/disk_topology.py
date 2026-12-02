@@ -98,3 +98,58 @@ def associate_api_pool(result, pool, detail):
     if names and len(matched) == len(names) and len({d["devpath"] for d in matched.values()}) == 1 and pool["size"]:
         disk = next(iter(matched.values()))
         disk.update(role=pool["name"]+" · ZFS", usage_pct=pool["usage"], usage_bytes=pool["alloc"], usage_total=pool["size"])
+
+def associate_logical(result, block, configs):
+    mapping = owners(result, block)
+    active = {s["name"]: s for s in result["storages"] if s.get("active")}
+    for disk in result["disks"]:
+        groups = {s["name"] for s in disk.get("storage_associations", []) if s["type"].startswith("LVM")}
+        candidates = []
+        for config in configs:
+            st = active.get(config.get("storage"))
+            if not st or not st.get("total"):
+                continue
+            if config.get("type") == "lvmthin" and config.get("vgname") in groups:
+                candidates.append(st)
+            elif config.get("type") == "dir" and config.get("path"):
+                path = config["path"]
+                mounts = []
+                for root in block.get("blockdevices", []):
+                    stack = [root]
+                    while stack:
+                        n = stack.pop()
+                        stack.extend(n.get("children") or [])
+                        for mount in n.get("mountpoints") or []:
+                            if mount and (path == mount or path.startswith(mount.rstrip("/")+"/")):
+                                mounts.append((len(mount), n.get("path")))
+                if mounts:
+                    device = max(mounts)[1]
+                    if any(x is disk for x in mapping.get(device, [])):
+                        candidates.append(st)
+        for st in candidates:
+            add_storage(disk, st["name"], st["type"], st["used"], st["total"])
+        if candidates and not any(s["type"]=="ZFS" for s in disk.get("storage_associations", [])):
+            # Use the largest logical storage, not a sum of possibly overlapping filesystems.
+            st = max(candidates, key=lambda x:x["total"])
+            disk.update(role=st["name"]+" · "+st["type"], usage_pct=st["usage"], usage_bytes=st["used"], usage_total=st["total"])
+
+def associate_guests(result, block, raw):
+    import re
+    mapping = owners(result, block)
+    vm = name = ""
+    for line in raw.splitlines():
+        if line.startswith("VM "):
+            vm = line[3:].removesuffix(".conf")
+            name = ""
+        elif line.startswith("name:"):
+            name = line.split(":",1)[1].strip()
+        elif re.match(r"^(scsi|sata|virtio|ide)\d+:", line):
+            device = line.split(":",1)[1].strip().split(",")[0]
+            if not device.startswith("/dev/"):
+                continue
+            for disk in result["disks"]:
+                serial = disk.get("serial") or ""
+                if any(x is disk for x in mapping.get(device, [])) or (device.startswith("/dev/disk/by-id/") and serial and serial in device):
+                    add_storage(disk, "VM "+vm, "Disc assignat")
+                    if not disk.get("usage_total"):
+                        disk["role"] = "VM "+vm+" · Disc assignat"

@@ -28,7 +28,10 @@ class ProjectsPanelTests(unittest.TestCase):
     def test_empty_state_explains_configuration(self):
         js=(ROOT/"static/js/default-qa.js").read_text()
         self.assertIn("Gestió del cicle de desplegament",js)
-        self.assertIn("get(\"/api/projects\")",js)
+        self.assertIn('get("/api/projects/source",',js)
+        self.assertIn("if(!source.source?.configured)return {projects:[]}",js)
+        self.assertIn('get("/api/projects",',js)
+        self.assertIn("if(unified.size){layout.appendChild(detail)",js)
         self.assertIn("if(!projects.length)",js)
 
 if __name__=="__main__":

@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from default_deployer.core import ConfigError, SHA, identifier, load_config
 from default_deployer.recovery import RecoveryError, assess_recovery, _read_rows, _operations_path
 from default_deployer.safety import safe_state_root, binding_lock
+from .lifecycle import require_coordination
 from .qa_approval_store import approve_qa, read_qa_approval
 
 router = APIRouter(prefix="/api/orchestrators/default/qa", tags=["orchestrator-qa"])
@@ -100,6 +101,7 @@ def qa_approve(project_id: str, target_id: str, payload: dict,
                 or payload["commit"] != snapshot["commit"]):
             return JSONResponse(status_code=409, headers=HEADERS,
                                 content={"ok": False, "status": "not_approvable"})
+        require_coordination(project_id, target_id, "approve", payload["commit"])
         approve_qa(root, project_id, target_id, payload["operation_id"],
                    payload["commit"], approved=True)
         return JSONResponse(headers=HEADERS, content=_snapshot(root, project_id, target_id))
@@ -155,6 +157,8 @@ def _deploy(project_id, target_id, payload, x_pcc_qa_approval_token, request, *,
             raise ConfigError("Exact commit SHA required")
         if project.branch != ("main" if production else "qa"):
             raise ConfigError("Only QA branch permitted")
+        if not production:
+            require_coordination(project_id, target_id, "deploy", commit)
         prepare(os.environ["PCC_DEPLOYER_CONFIG_FILE"], root, project_id,
                 target_id, commit, execute=True)
         source = Path(root) / (project_id + "--" + target_id + ".source")
@@ -231,6 +235,7 @@ def promote_deploy(project_id: str, target_id: str, payload: dict, request: Requ
             raise ValueError("Production recovery required")
         if host_for(qa.target_id)["ip"] == host_for(target_id)["ip"]:
             raise ValueError("Distinct hosts required")
+        require_coordination(project_id, target_id, "promote", commit)
         service = next(s for s in services().values() if s["url"] == origin(prod.repository))
         identity = payload["identity"]
         from app.deployer_git_services import promotion_credentials
@@ -301,6 +306,7 @@ def deploy_adopted_qa(project_id: str, target_id: str, payload: dict, request: R
             a = reconcile_adopted_operation(project,a,path)
             if a.get("pending_operation") or a.get("last_operation",{}).get("state")=="manual_recovery":
                 raise ValueError("Previous operation requires reconciliation")
+            require_coordination(project_id, target_id, "deploy", commit)
             def remember(directory):
                 a["pending_operation"]={"directory":directory,"commit":commit}
                 _atomic_json(path,a)
@@ -332,6 +338,7 @@ def approve_adopted(project_id: str, target_id: str, payload: dict, request: Req
             command = shlex.join(["flock","-n",a["lock"],"git","-C",a["path"],"rev-parse","HEAD"])
             if run(host_for(target_id),command,timeout=15) != commit:
                 raise ValueError("Checkout changed")
+            require_coordination(project_id, target_id, "approve", commit)
             a["validated_commit"] = commit
             a["last_successful_deployment"] = commit
             path = Path(os.environ["PCC_DEPLOYER_CONFIG_FILE"]).parent / "adoptions" / (project_id+"--"+target_id+".json")
@@ -375,6 +382,7 @@ def promote_adopted(project_id: str, target_id: str, payload: dict, request: Req
                 raise ValueError("Unresolved deployment operation")
             if not a or not q or q.get("validated_commit") != commit or q.get("last_successful_deployment") != commit:
                 raise ValueError("Matching QA approval required")
+            require_coordination(project_id, target_id, "promote", commit)
             assert_independent_executor(prod,a)
             def head(project, adoption):
                 return run(host_for(project.target_id),shlex.join(["flock","-n",adoption["lock"],"git","-C",adoption["path"],"rev-parse","HEAD"]),timeout=15)

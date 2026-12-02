@@ -4,6 +4,7 @@ This module never imports the legacy O01 runtime and performs no deployment.
 The caller supplies validated Settings, project inventory and an API token.
 Use a TLS-terminating reverse proxy; do not expose the WSGI listener publicly.
 """
+import os
 import hmac
 import json
 import ssl
@@ -47,6 +48,25 @@ def make_app(settings, project_inventory, token):
             return respond("401 Unauthorized", {"error": "unauthorized"})
         method = environ.get("REQUEST_METHOD")
         path = environ.get("PATH_INFO", "")
+        config = os.environ.get("PCC_DEPLOYER_CONFIG_FILE")
+        if config and path == "/v1/projects" and method == "GET":
+            from app.orchestration.lifecycle import inventory
+            try:
+                return respond("200 OK", {"schema_version": 1, "bindings": inventory(config)})
+            except (ValueError, OSError, KeyError, TypeError):
+                return respond("503 Service Unavailable", {"error": "inventory_unavailable"})
+        if config and path == "/v1/coordinate":
+            if method != "POST":
+                return respond("405 Method Not Allowed", {"error": "method_not_allowed"})
+            from app.orchestration.lifecycle import coordinate
+            try:
+                length = int(environ.get("CONTENT_LENGTH", "0"))
+                if not 1 <= length <= 4096:
+                    raise ValueError("Invalid length")
+                payload = json.loads(environ["wsgi.input"].read(length))
+                return respond("200 OK", coordinate(config, payload))
+            except (ValueError, OSError, KeyError, TypeError):
+                return respond("409 Conflict", {"error": "coordination_denied"})
         if path == "/v1/plan":
             if method != "POST":
                 return respond("405 Method Not Allowed", {"error": "method_not_allowed"})

@@ -136,6 +136,8 @@ def install(payload, secure_transport):
         plan=json.loads((config.parent/"production-plans.json").read_text())[pid]
         target="prod-"+identifier(plan["host"],"production host")
         branch=plan["branch"]
+        from app.orchestration.lifecycle import require_coordination
+        require_coordination(pid, target, "install", commit)
         qa=[p for p in projects.values() if p.id==pid and p.target_id.startswith("test-")]
         if len(qa)!=1 or any(p.id==pid and p.target_id.startswith("prod-") for p in projects.values()):
             raise ValueError("Exactly one QA and no existing production binding required")

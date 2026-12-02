@@ -11980,7 +11980,7 @@ async function loadDisks(){
   const content=document.getElementById("content");
   const previousScroll=content.querySelector("#disk-scroll")?.scrollTop||0;
   content.innerHTML=`
-    <div id="disk-scroll" style="overflow-y:auto;overflow-x:hidden;min-height:0;max-height:calc(100dvh - 220px);padding-bottom:16px;box-sizing:border-box">
+    <div id="disk-scroll" style="overflow-y:auto;overflow-x:hidden;min-height:0;max-height:calc(100dvh - 220px);padding-bottom:0;box-sizing:border-box;scrollbar-width:thin">
     <div style="
       display:inline-flex;padding:3px;
       border:1px solid rgba(130,150,180,.16);
@@ -12047,7 +12047,7 @@ async function loadDisks(){
       </div>
     </div></div>`;
   const scroll=content.querySelector("#disk-scroll");
-  scroll.style.maxHeight=Math.max(100,window.innerHeight-scroll.getBoundingClientRect().top-16)+"px";
+  scroll.style.maxHeight=Math.max(100,window.innerHeight-scroll.getBoundingClientRect().top-2)+"px";
   scroll.scrollTop=previousScroll;
 
   const hw=document.getElementById("disk-hardware");

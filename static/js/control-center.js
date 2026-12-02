@@ -11928,7 +11928,8 @@ async function loadDisks(){
 
   const groupedPools=tnPools.filter(p=>(p.members||[]).length!==1);
   const singlePools=tnPools.filter(p=>(p.members||[]).length===1);
-  const raidHardware=groupedPools.map(raidSummaryCard).join("")+singlePools.map(p=>diskCard({...p.members[0],poolName:p.name},"hdd")).join("");
+  const dimStyle=storageRaidExpanded.size?"filter:blur(1.5px);opacity:.35;":"filter:none;opacity:1;";
+  const raidHardware=groupedPools.map(p=>`<div style="min-width:0;${storageRaidExpanded.size&&!storageRaidExpanded.has(p.name)?dimStyle:""}">${raidSummaryCard(p)}</div>`).join("")+singlePools.map(p=>`<div data-disk-individual style="min-width:0;cursor:pointer;${dimStyle}">${diskCard({...p.members[0],poolName:p.name},"hdd")}</div>`).join("");
   const raidHardwareDetails=groupedPools.map(raidDetails).join("");
 
   const tnLogical=tnPools.map(p=>
@@ -12006,10 +12007,10 @@ async function loadDisks(){
           grid-template-columns:repeat(auto-fit,minmax(230px,1fr));
           gap:10px;align-items:stretch">
           ${nvmes.map(d=>`
-            <div style="
+            <div data-disk-individual style="cursor:pointer;
               min-width:0;
               transition:filter .22s ease,opacity .22s ease,transform .22s ease;
-              filter:none;opacity:1;transform:none;
+              ${dimStyle}
             ">
               ${diskCard(d,String(d.type||"").toLowerCase())}
             </div>
@@ -12065,13 +12066,16 @@ async function loadDisks(){
   bh.onclick=()=>selectView("hardware");
   bp.onclick=()=>selectView("pools");
 
+  hw.querySelectorAll("[data-disk-individual]").forEach(card=>{card.onclick=()=>{if(storageRaidExpanded.size){storageRaidExpanded.clear();loadDisks();}};});
   for(const primaryRaid of groupedPools){
     const raidCard=document.getElementById(
       "raid-summary-"+primaryRaid.name
     );
     if(raidCard){
       raidCard.onclick=()=>{
-        if(storageRaidExpanded.has(primaryRaid.name))storageRaidExpanded.delete(primaryRaid.name);else storageRaidExpanded.add(primaryRaid.name);
+        const wasExpanded=storageRaidExpanded.has(primaryRaid.name);
+        storageRaidExpanded.clear();
+        if(!wasExpanded)storageRaidExpanded.add(primaryRaid.name);
         loadDisks();
       };
     }

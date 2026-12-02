@@ -194,3 +194,27 @@ def associate_pci_guest(result, guest, address, paths):
             disk["guest_status"] = status
             if disk.get("usage_pct") is None:
                 disk["role"] = label+" · "+state
+
+def associate_unimported(result, block, output):
+    mapping = owners(result, block)
+    pool = state = None
+    in_config = False
+    for line in output.splitlines():
+        fields = line.strip().split()
+        if not fields:
+            continue
+        if fields[0] == "pool:":
+            pool, state, in_config = fields[1], None, False
+        elif fields[0] == "state:":
+            state = fields[1]
+        elif fields[0] == "config:":
+            in_config = True
+        elif in_config and pool and state and len(fields) >= 2:
+            path = fields[0] if fields[0].startswith("/dev/") else "/dev/"+fields[0]
+            for disk in mapping.get(path, []):
+                if not any(p.get("path")==path and p.get("fstype")=="zfs_member" for p in disk.get("partitions", [])) and path != disk.get("devpath"):
+                    continue
+                label = "No importat" if state in ("ONLINE","DEGRADED") else "No importat · "+state
+                add_storage(disk, pool, "ZFS · "+label)
+                if disk.get("usage_pct") is None:
+                    disk["role"] = pool+" · "+label

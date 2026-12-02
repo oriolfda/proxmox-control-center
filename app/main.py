@@ -5347,6 +5347,12 @@ async def get_storage():
         block = json.loads(await asyncio.to_thread(_pve_network_command, "lsblk -J -b -o NAME,PATH,TYPE,FSTYPE,MOUNTPOINTS,SIZE,FSUSED,PKNAME", 10))
         enrich(result, block)
         try:
+            from app.disk_topology import associate_unimported
+            inactive = await asyncio.to_thread(_pve_network_command, "LC_ALL=C zpool import", 20)
+            associate_unimported(result, block, inactive)
+        except Exception:
+            pass
+        try:
             zfs = await asyncio.to_thread(_pve_network_command, "zpool status -P -L", 10)
             from app.disk_topology import associate_zfs
             associate_zfs(result, block, zfs)

@@ -9,3 +9,5 @@ This preview uses a single portable JSON file; ZIP packaging and typed multi-cap
 Official Apps and disk temperature widgets ship HTML/CSS/JS. Rows add structured fields: Apps ct/name/status; disks name/source/temperature/usage_percent/pool/health. Missing usage is null. pcc.navigate(id) opens a matching installed app from an Apps widget. Select up to three apps using the official widget editor.
 
 The Overview design sidebar now includes Explorar dades / SDK. It lists registered providers, official definitions and actual snapshots from saved widget instances. Exportar kit SDK per a IA downloads a JSON development kit with instructions, example and snapshots. Snapshots can contain local inventory names; review before sharing externally. The kit is documentation, not itself an importable widget. Providers without a saved instance have no sample.
+
+Live refresh: pcc.subscribe(callback) receives changed row snapshots without recreating the iframe. Call pcc.data() once for initial rendering, then subscribe. Older custom widgets that only read once must opt in to live updates. Official Apps and temperature widgets subscribe automatically.

@@ -8494,7 +8494,7 @@ function renderOverview(){
           <div class="zone-library-list">
             <h3>Widgets</h3>
             ${(overviewCache?.widget_catalog||[]).map(widget=>`<button class="zone-library-item" data-widget-add="${esc(widget.id)}">${esc(widget.title)}</button>`).join("")}
-            <button class="action-btn" id="overviewWidgetImport">Importar / crear widget</button><button class="action-btn" id="overviewWidgetExample">Exportar exemple SDK</button>
+            <button class="action-btn" id="overviewWidgetImport">Importar / crear widget</button><button class="action-btn" id="overviewWidgetExample">Exportar exemple SDK</button><button class="action-btn" id="overviewCapabilityExplorer">Explorar dades / SDK</button>
             <h3>Zones</h3>
             ${
               overviewAvailableZones(data).length
@@ -8663,6 +8663,26 @@ function wireOverviewWidgetEditor(){
   document.querySelectorAll("[data-widget-edit]").forEach(b=>b.onclick=()=>edit(overviewWidgetDefinition(overviewDraft.zones.find(z=>z.id===b.dataset.widgetEdit)),b.dataset.widgetEdit));
   const example={schema_version:1,id:"custom.apps",title:"Apps · Widget extern",provider:"apps.status",selection:[],html:"<main id='items'></main>",css:"main{display:grid;gap:8px}article{padding:8px;background:#243348;border-radius:6px}",js:"pcc.data().then(rows=>{for(const row of rows.slice(0,3)){const el=document.createElement('article');el.textContent=row.label+' · '+row.value;document.querySelector('#items').append(el)}})"};
   document.getElementById("overviewWidgetImport")?.addEventListener("click",()=>edit(example));
+  document.getElementById("overviewCapabilityExplorer")?.addEventListener("click",()=>{
+    const dialog=document.createElement("dialog");dialog.className="ow-detail-dialog";
+    dialog.style.cssText="background:#111b2b;color:#e5edf8;border:1px solid #34465c;width:min(760px,90vw);max-height:85vh;overflow:auto";
+    const title=document.createElement("h2");title.textContent="Capacitats dels widgets";dialog.append(title);
+    const description=document.createElement("p");description.textContent="Selecciona un proveïdor. Les dades reals corresponen als widgets presents a l’Overview; afegeix-ne un i desa per consultar-ne les dades.";dialog.append(description);
+    const catalog=overviewCache?.widget_catalog||[];
+    const select=document.createElement("select");
+    for(const w of catalog){const option=document.createElement("option");option.value=w.provider;option.textContent=w.provider+" · "+w.title;select.append(option)}
+    dialog.append(select);
+    const pre=document.createElement("pre");pre.style.cssText="white-space:pre-wrap;overflow-wrap:anywhere;max-height:45vh;overflow:auto";dialog.append(pre);
+    const snapshot=()=>{const zones=overviewCache?.zones||[];return catalog.map(w=>({provider:w.provider,definition:w,samples:zones.filter(z=>z.config?.widget?.provider===w.provider).map(z=>({selection:z.config.widget.selection||[],rows:z.widgets||[]}))}))};
+    const show=()=>{const item=snapshot().find(x=>x.provider===select.value);pre.textContent=JSON.stringify(item||{},null,2)};
+    select.onchange=show;show();
+    const download=document.createElement("button");download.className="action-btn";download.textContent="Exportar kit SDK per a IA";
+    download.onclick=()=>{
+      const kit={sdk_version:1,instructions:"Create a single portable JSON widget using schema_version, id, title, provider, selection, html, css, js. Import it in PCC Overview. Use native HTML/CSS/JS. pcc.data() returns a Promise of provider rows; pcc.settings() returns selection and thresholds; pcc.provider identifies the provider; pcc.navigate(id) opens a matching installed app. No external network or direct server access. Render text using textContent. Missing values are unknown, not zero. Samples may be filtered or absent; do not assume unavailable providers are implemented. Output only the widget definition, not the SDK kit.",example,capabilities:snapshot()};
+      const url=URL.createObjectURL(new Blob([JSON.stringify(kit,null,2)],{type:"application/json"}));const link=document.createElement("a");link.href=url;link.download="pcc-widget-sdk.json";link.click();URL.revokeObjectURL(url);
+    };dialog.append(download);
+    const close=document.createElement("button");close.className="action-btn";close.textContent="Tancar";close.onclick=()=>dialog.close();dialog.append(close);dialog.addEventListener("close",()=>dialog.remove());document.body.append(dialog);dialog.showModal();
+  });
   document.getElementById("overviewWidgetExample")?.addEventListener("click",()=>{
     const url=URL.createObjectURL(new Blob([JSON.stringify(example,null,2)],{type:"application/json"}));
     const link=document.createElement("a");link.href=url;link.download="pcc-widget-example.json";link.click();URL.revokeObjectURL(url);

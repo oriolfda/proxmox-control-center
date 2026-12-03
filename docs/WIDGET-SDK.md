@@ -7,3 +7,5 @@ HTML, CSS and JavaScript execute in an iframe without same-origin access. No ext
 This preview uses a single portable JSON file; ZIP packaging and typed multi-capability data are future increments.
 
 Official Apps and disk temperature widgets ship HTML/CSS/JS. Rows add structured fields: Apps ct/name/status; disks name/source/temperature/usage_percent/pool/health. Missing usage is null. pcc.navigate(id) opens a matching installed app from an Apps widget. Select up to three apps using the official widget editor.
+
+The Overview design sidebar now includes Explorar dades / SDK. It lists registered providers, official definitions and actual snapshots from saved widget instances. Exportar kit SDK per a IA downloads a JSON development kit with instructions, example and snapshots. Snapshots can contain local inventory names; review before sharing externally. The kit is documentation, not itself an importable widget. Providers without a saved instance have no sample.

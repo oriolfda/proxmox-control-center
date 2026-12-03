@@ -8519,13 +8519,19 @@ function renderOverview(){
 }
 
 
+function overviewWidgetInstanceId(){
+  const bytes=new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return "widget-"+Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");
+}
+
 function wireOverviewWidgetEditor(){
   if(!overviewCustomize)return;
   const catalog=overviewCache?.widget_catalog||[];
   async function edit(initial,zoneId){
     const dialog=document.createElement("dialog");
-    dialog.style.cssText="max-width:min(680px,90vw);width:100%;padding:20px";
-    dialog.innerHTML='<h2>Definició del widget</h2><p>Modifica o importa el JSON. Els canvis es desen amb l’Overview.</p><textarea aria-label="JSON del widget" rows="14" style="width:100%;box-sizing:border-box"></textarea><p role="alert"></p><button class="action-btn" data-save>Aplicar</button> <button class="action-btn" data-export>Exportar JSON</button> <button class="action-btn" data-cancel>Cancel·lar</button>';
+    dialog.style.cssText="max-width:min(680px,90vw);width:100%;padding:20px;background:#111b2b;color:#e5edf8;border:1px solid #35465e;border-radius:12px;color-scheme:dark";
+    dialog.innerHTML='<h2>Definició del widget</h2><p>Modifica o importa el JSON. Els canvis es desen amb l’Overview.</p><textarea aria-label="JSON del widget" rows="14" style="width:100%;box-sizing:border-box;background:#0d1421;color:#e5edf8;border:1px solid #35465e;padding:10px"></textarea><p role="alert"></p><button class="action-btn" data-save>Aplicar</button> <button class="action-btn" data-export>Exportar JSON</button> <button class="action-btn" data-cancel>Cancel·lar</button>';
     const input=dialog.querySelector("textarea"), error=dialog.querySelector("[role=alert]");
     input.value=initial?JSON.stringify(initial,null,2):"";
     document.body.append(dialog);
@@ -8560,14 +8566,17 @@ function wireOverviewWidgetEditor(){
             if(overviewWithinCanvasBounds(candidate)&&!overviewRectViolatesCanvasMargin(candidate)&&!rects.some(r=>overviewRectsOverlap(r,candidate)))rect=candidate;
           }
           if(!rect)throw Error("No hi ha espai lliure al llenç. Mou o redimensiona les zones.");
-          zones.push({id:"widget-"+crypto.randomUUID(),type:"widget",feature_id:feature,section_id:"main",size:"medium",visible:true,config:{widget},...rect,label:widget.title,feature:overviewCache.feature_states?.[feature],widgets:[]});
+          zones.push({id:overviewWidgetInstanceId(),type:"widget",feature_id:feature,section_id:"main",size:"medium",visible:true,config:{widget},...rect,label:widget.title,feature:overviewCache.feature_states?.[feature],widgets:[]});
         }
         overviewApplyDraftLayout(overviewDraft);overviewMarkDraftDirty();dialog.close();renderOverview();
       }catch(e){error.textContent=e.message;}
     };
     dialog.showModal();
   }
-  document.querySelectorAll("[data-widget-add]").forEach(b=>b.onclick=()=>edit(catalog.find(w=>w.id===b.dataset.widgetAdd)));
+  document.querySelectorAll("[data-widget-add]").forEach(b=>{
+    b.addEventListener("pointerdown",event=>startOverviewDrag(event,b.dataset.widgetAdd,true));
+    b.onclick=event=>{if(event.detail===0)edit(catalog.find(w=>w.id===b.dataset.widgetAdd));};
+  });
   document.querySelectorAll("[data-widget-edit]").forEach(b=>b.onclick=()=>edit(overviewDraft.zones.find(z=>z.id===b.dataset.widgetEdit)?.config?.widget,b.dataset.widgetEdit));
   document.getElementById("overviewWidgetImport")?.addEventListener("click",()=>edit(null));
 }
@@ -8793,6 +8802,8 @@ function overviewConnectionExists(connections,connection){
 function overviewZoneDraft(id,fromLibrary){
   if(!fromLibrary)
     return overviewActiveModel()?.zones?.find(zone=>zone.id===id)||null;
+  const widget=(overviewCache?.widget_catalog||[]).find(w=>w.id===id);
+  if(widget)return {id:overviewWidgetInstanceId(),type:"widget",feature_id:widget.provider.split(".")[0],section_id:"main",size:"medium",visible:true,config:{widget},label:widget.title,widgets:[]};
   return {
     id:`zone-${id}`,
     type:"feature",
@@ -8865,7 +8876,7 @@ function overviewCreateGhost(event,drag){
     <i class="zone-connector left" data-side="left"></i>
     <header class="overview-zone-head">
       <div>
-        <h2>${esc(featureLabel(drag.id))}</h2>
+        <h2>${esc(draft.label||featureLabel(drag.id))}</h2>
         <span>Feature → Zone → Widgets</span>
       </div>
       ${overviewBadge("not_configured")}
@@ -9106,8 +9117,10 @@ async function persistOverviewDrop(drag){
   let zoneId=drag.zoneId||drag.id;
 
   if(drag.fromLibrary){
-    zoneId=`zone-${drag.id}`;
-    if(!model.zones.some(zone=>zone.id===zoneId)){
+    zoneId=drag.zoneId||`zone-${drag.id}`;
+    if(drag.zone?.type==="widget"){
+      model.zones.push({...drag.zone,x:finalRect.x,y:finalRect.y});
+    }else if(!model.zones.some(zone=>zone.id===zoneId)){
       model.zones.push({
         id:zoneId,
         type:"feature",
@@ -9341,7 +9354,9 @@ window.addEventListener("pointerup",async ()=>{
   }
   if(!overviewDrag)return;
   const drag=overviewDrag;
+  const click=drag.fromLibrary && drag.zone?.type==="widget" && Math.hypot((drag.currentX??drag.startX)-drag.startX,(drag.currentY??drag.startY)-drag.startY)<5;
   cancelOverviewDrag();
+  if(click){document.querySelector(`[data-widget-add="${CSS.escape(drag.id)}"]`)?.click();return;}
   await persistOverviewDrop(drag);
 });
 

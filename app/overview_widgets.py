@@ -12,7 +12,7 @@ PROVIDERS = {
     "projects.pending": ("projects", "Accions pendents"),
 }
 FIELDS = {"schema_version", "id", "title", "provider", "selection",
-          "only_problems", "warning", "critical", "refresh_seconds"}
+          "only_problems", "warning", "critical", "refresh_seconds", "html", "css", "js"}
 ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}\Z")
 
 
@@ -51,6 +51,11 @@ def validate_widget(value):
             result[key] = number
     if result.get("warning", 0) > result.get("critical", 100):
         raise ValueError("Thresholds out of order")
+    for key in ("html", "css", "js"):
+        if key in value:
+            if not isinstance(value[key], str) or len(value[key].encode("utf-8")) > 20000:
+                raise ValueError("Invalid widget source: " + key)
+            result[key] = value[key]
     return result
 
 

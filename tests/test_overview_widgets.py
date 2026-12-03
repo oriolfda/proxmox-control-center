@@ -51,3 +51,14 @@ class WidgetContractTests(unittest.TestCase):
         self.assertEqual(len(rows), 2)
         self.assertIn("Crític", rows[0]["value"])
         self.assertEqual(rows[1]["value"], "Desconegut")
+
+    def test_pool_temperature_summary(self):
+        from app.overview_widgets import disk_widget_rows
+        widget = widget_catalog()[2]
+        storage = {"truenas_pools": [{"name": "tank", "raid": "RAIDZ1", "health": "ONLINE", "usage": 28, "members": [{"serial": "A", "temperature": 25}, {"serial": "B", "temperature": 32}]}], "disks": [{"serial": "A", "temperature": 25}, {"serial": "C", "temperature": 34}]}
+        rows = disk_widget_rows(widget, storage)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["temperature"], 32)
+        self.assertEqual(rows[0]["usage_percent"], 28)
+        self.assertEqual(rows[0]["member_count"], 2)
+        self.assertEqual(disk_widget_rows({**widget, "selection": ["B"]}, storage)[0]["id"], "TrueNAS/pool/tank")

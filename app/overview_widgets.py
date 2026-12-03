@@ -71,7 +71,7 @@ def export_widget(value):
     return json.dumps(validate_widget(value), ensure_ascii=False, indent=2, allow_nan=False)
 
 
-OFFICIAL_WIDGETS = json.loads("{\"apps.status\":{\"html\":\"<main></main>\",\"css\":\"main{display:grid;gap:8px;padding:4px}article{background:#1b2b40;border-radius:8px;padding:9px}small{display:block;color:#aabbd0}.good{color:#65d6a0}.warn{color:#f4c56a}.bad{color:#f87171}button{background:#243348;color:inherit;border:0;border-radius:6px;padding:8px;cursor:pointer}\",\"js\":\"function renderRows(rows){const root=document.querySelector('main');root.replaceChildren();const selected=pcc.settings().selection||[];if(!selected.length){root.textContent='Selecciona fins a 3 aplicacions a Configurar.';return;}for(const id of selected.slice(0,3)){const r=rows.find(x=>x.id===id||x.label===id)||{label:id,value:'Desconegut'};const el=document.createElement('button');const name=document.createElement('strong');name.textContent=r.label;const status=document.createElement('small');status.textContent='● '+r.value;status.className=r.value==='En execució'?'good':r.value==='Aturada'||r.value==='No saludable'?'bad':'warn';el.append(name,status);el.onclick=()=>pcc.navigate(r.id||id);root.append(el)}}pcc.data().then(renderRows);pcc.subscribe(renderRows);\"},\"disks.temperature\":{\"html\":\"<main></main>\",\"css\":\"main{display:grid;gap:8px;padding:4px}article{background:#1b2b40;border-radius:8px;padding:9px}small{display:block;color:#aabbd0}.good{color:#65d6a0}.warn{color:#f4c56a}.bad{color:#f87171}button{background:#243348;color:inherit;border:0;border-radius:6px;padding:8px;cursor:pointer}main{grid-template-columns:repeat(auto-fit,minmax(115px,1fr))}strong{font-size:11px;overflow-wrap:anywhere}.disk{margin:8px auto;width:65px;height:80px;border:2px solid #63758a;border-radius:7px;background:radial-gradient(circle at 50% 35%,#52667e 0 8%,#26364a 9% 29%,#8192a5 30% 32%,#142031 33%);display:flex;align-items:end;justify-content:center;padding-bottom:5px;box-sizing:border-box}progress{width:100%;height:8px;accent-color:#60a5fa}\",\"js\":\"function renderRows(rows){const root=document.querySelector('main');root.replaceChildren();for(const r of rows){const el=document.createElement('article');const name=document.createElement('strong');name.textContent=r.label;const disk=document.createElement('div');disk.className='disk';const temp=document.createElement('b');temp.textContent=r.temperature==null?'— °C':r.temperature+' °C';temp.className=r.temperature==null?'warn':r.temperature>=(pcc.settings().critical??55)?'bad':r.temperature>=(pcc.settings().warning??45)?'warn':'good';disk.append(temp);const usage=document.createElement('small');usage.textContent=r.usage_percent==null?(r.pool?'Ús compartit · '+r.pool:'Ocupació no disponible'):r.usage_percent+'% ocupat';el.append(name,disk,usage);if(r.usage_percent!=null){const bar=document.createElement('progress');bar.max=100;bar.value=r.usage_percent;el.append(bar)}root.append(el)}}pcc.data().then(renderRows);pcc.subscribe(renderRows);\"}}")
+OFFICIAL_WIDGETS = json.loads("{\"apps.status\":{\"html\":\"<main></main>\",\"css\":\"main{display:grid;gap:8px;padding:4px}article{background:#1b2b40;border-radius:8px;padding:9px}small{display:block;color:#aabbd0}.good{color:#65d6a0}.warn{color:#f4c56a}.bad{color:#f87171}button{background:#243348;color:inherit;border:0;border-radius:6px;padding:8px;cursor:pointer}\",\"js\":\"function renderRows(rows){const root=document.querySelector('main');root.replaceChildren();const selected=pcc.settings().selection||[];if(!selected.length){root.textContent='Selecciona fins a 3 aplicacions a Configurar.';return;}for(const id of selected.slice(0,3)){const r=rows.find(x=>x.id===id||x.label===id)||{label:id,value:'Desconegut'};const el=document.createElement('button');const name=document.createElement('strong');name.textContent=r.label;const status=document.createElement('small');status.textContent='● '+r.value;status.className=r.value==='En execució'?'good':r.value==='Aturada'||r.value==='No saludable'?'bad':'warn';el.append(name,status);el.onclick=()=>pcc.navigate(r.id||id);root.append(el)}}pcc.data().then(renderRows);pcc.subscribe(renderRows);\"},\"disks.temperature\":{\"html\":\"<main></main>\",\"css\":\"main{display:grid;gap:8px;padding:4px}article{background:#1b2b40;border-radius:8px;padding:9px}small{display:block;color:#aabbd0}.good{color:#65d6a0}.warn{color:#f4c56a}.bad{color:#f87171}button{background:#243348;color:inherit;border:0;border-radius:6px;padding:8px;cursor:pointer}main{grid-template-columns:repeat(auto-fit,minmax(115px,1fr))}strong{font-size:11px;overflow-wrap:anywhere}.disk{margin:8px auto;width:65px;height:80px;border:2px solid #63758a;border-radius:7px;background:radial-gradient(circle at 50% 35%,#52667e 0 8%,#26364a 9% 29%,#8192a5 30% 32%,#142031 33%);display:flex;align-items:end;justify-content:center;padding-bottom:5px;box-sizing:border-box}progress{width:100%;height:8px;accent-color:#60a5fa}\",\"js\":\"function renderRows(rows){const root=document.querySelector('main');root.replaceChildren();for(const r of rows){const el=document.createElement('article');const name=document.createElement('strong');name.textContent=r.label;const disk=document.createElement('div');disk.className='disk';const temp=document.createElement('b');temp.textContent=r.temperature==null?'— °C':r.temperature+' °C';temp.className=r.temperature==null?'warn':r.temperature>=(pcc.settings().critical??55)?'bad':r.temperature>=(pcc.settings().warning??45)?'warn':'good';disk.append(temp);const usage=document.createElement('small');if(r.kind==='pool'){const meta=document.createElement('small');meta.textContent=r.raid+' · '+r.member_count+' discos · '+r.health;meta.className=r.status==='Crític'?'bad':r.status==='Avís'||r.status==='Desconegut'?'warn':'good';el.append(name,meta);temp.title='Temperatura màxima dels membres';}usage.textContent=r.usage_percent==null?(r.pool?'Ús compartit · '+r.pool:'Ocupació no disponible'):r.usage_percent+'% ocupat'+(r.kind==='pool'?' · RAW':'');if(r.kind!=='pool')el.append(name);el.append(disk,usage);if(r.usage_percent!=null){const bar=document.createElement('progress');bar.max=100;bar.value=r.usage_percent;el.append(bar)}root.append(el)}}pcc.data().then(renderRows);pcc.subscribe(renderRows);\"}}")
 
 
 def widget_catalog():
@@ -144,7 +144,37 @@ def disk_widget_rows(widget, storage):
     selection = set(widget.get("selection", []))
     rows = []
     seen = set()
-    disks = [("TrueNAS", d) for p in storage.get("truenas_pools", []) for d in p.get("members", [])]
+    disks = []
+    for pool in storage.get("truenas_pools", []):
+        members = pool.get("members", [])
+        if not temperature or not pool.get("name"):
+            disks.extend(("TrueNAS", d) for d in members)
+            continue
+        keys = {str(d.get("serial") or f"TrueNAS/{d.get('name') or d.get('devpath') or d.get('model') or '?'}") for d in members}
+        seen.update(keys)
+        name = pool["name"]
+        key = "TrueNAS/pool/" + name
+        aliases = keys | {key, name} | {str(d.get("name")) for d in members}
+        if selection and not selection.intersection(aliases):
+            continue
+        temps = []
+        for d in members:
+            try:
+                temp = float(d.get("temperature"))
+                if -20 <= temp <= 150:
+                    temps.append(temp)
+            except (TypeError, ValueError):
+                pass
+        temp = max(temps) if temps else None
+        health = str(pool.get("health") or "UNKNOWN").upper()
+        status = "Crític" if health in {"FAULTED", "OFFLINE", "UNAVAIL", "FAILED"} or (temp is not None and temp >= widget.get("critical", 55)) else "Avís" if health == "DEGRADED" or (temp is not None and temp >= widget.get("warning", 45)) or any(d.get("health") and str(d["health"]).upper() not in {"ONLINE", "PASSED", "OK"} or any(d.get(k) for k in ("read_errors", "write_errors", "checksum_errors")) for d in members) else "Desconegut" if temp is None or health not in {"ONLINE", "PASSED", "OK"} else "OK"
+        if widget.get("only_problems") and status == "OK":
+            continue
+        rows.append(dict(id=key, label=name, name=name, source="TrueNAS", pool=name,
+                         kind="pool", member_count=len(members), raid=pool.get("raid") or "ZFS",
+                         temperature=temp, temperature_average=round(sum(temps)/len(temps), 1) if temps else None,
+                         usage_percent=pool.get("usage"), usage_bytes=pool.get("alloc"), usage_total=pool.get("size"),
+                         health=health, status=status, value=status + (f" · {temp:g} °C" if temp is not None else "")))
     disks += [("Proxmox", d) for d in storage.get("disks", [])]
     for source, disk in disks:
         name = str(disk.get("name") or disk.get("devpath") or disk.get("model") or "?")

@@ -8069,6 +8069,7 @@ async function overviewSaveDesignMode(){
   overviewDraftDirty=false;
   overviewCustomize=false;
   renderOverview();
+  refreshOverviewDiskWidgets();
 }
 
 async function overviewConfirmDiscardChanges(){
@@ -8130,7 +8131,7 @@ function overviewWidgetContent(zone){
   const healthy=r=>r.value==="En execució"||String(r.value).startsWith("OK ·");
   const problems=valid.filter(r=>!healthy(r));
   const tone=r=>healthy(r)?"good":/Crític|Aturada|No saludable/.test(r.value)?"bad":"warn";
-  if(!["apps.status","containers.pressure"].includes(provider)||!valid.length)
+  if(!["apps.status","containers.pressure","disks.temperature","disks.health"].includes(provider)||!valid.length)
     return rows.map(r=>`<div class="overview-widget"><span>${esc(r.label)}</span><strong>${esc(overviewMetricValue(r))}</strong></div>`).join("");
   const detail=valid.map(r=>`<div class="ow-detail-row"><i class="ow-dot ${tone(r)}"></i><span>${esc(r.label)}</span><strong>${esc(r.value)}</strong></div>`).join("");
   return `<div class="ow-summary"><div><strong>${valid.length}</strong><small>${zone.config.widget.only_problems?"Resultats":"Monitoritzats"}</small></div><div class="ow-good"><strong>${valid.length-problems.length}</strong><small>Correctes</small></div><div class="${problems.length?"ow-warn":""}"><strong>${problems.length}</strong><small>Revisar</small></div></div>
@@ -8400,6 +8401,19 @@ async function loadOverview(){
   onboardingJourneyCache=overviewCache.onboarding||onboardingJourneyCache;
   updateSystemSetupIndicator(onboardingJourneyCache);
   renderOverview();
+  refreshOverviewDiskWidgets();
+}
+
+async function refreshOverviewDiskWidgets(){
+  const model=overviewCache;
+  if(!model?.zones?.some(z=>z.type==="widget"&&z.visible!==false&&z.config?.widget?.provider?.startsWith("disks.")))return;
+  try{
+    const response=await fetch("/api/overview/widgets/disks",{cache:"no-store"});
+    const data=await response.json();
+    if(!response.ok||!data.ok||overviewCache!==model)return;
+    for(const zone of model.zones)if(data.zones[zone.id])zone.widgets=data.zones[zone.id];
+    if(!overviewCustomize&&document.getElementById("overviewCanvas"))renderOverview();
+  }catch(error){console.warn("Overview disks",error);}
 }
 
 function renderOverview(){

@@ -39,3 +39,15 @@ class WidgetContractTests(unittest.TestCase):
         self.assertEqual(runtime_widget_rows(apps, inventory, feature)[0]["value"], "En execució")
         self.assertIn("Crític", runtime_widget_rows(pressure, inventory, feature)[0]["value"])
         self.assertEqual(runtime_widget_rows(apps, inventory, {"available": False})[0]["id"], "unknown")
+
+
+    def test_disk_widgets_deduplicate_and_report_unknown(self):
+        from app.overview_widgets import disk_widget_rows
+        widget = widget_catalog()[2]
+        storage = {"disks": [{"serial": "A", "devpath": "/dev/sda", "temperature": 30},
+                             {"serial": "B", "devpath": "/dev/sdb"}],
+                   "truenas_pools": [{"members": [{"serial": "A", "name": "sda", "temperature": 56}]}]}
+        rows = disk_widget_rows(widget, storage)
+        self.assertEqual(len(rows), 2)
+        self.assertIn("Crític", rows[0]["value"])
+        self.assertEqual(rows[1]["value"], "Desconegut")

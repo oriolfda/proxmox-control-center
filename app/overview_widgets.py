@@ -127,3 +127,41 @@ def runtime_widget_rows(widget, inventory, feature):
             detail = " · ".join(f"{label} {v:.0f}%" for label, v in values)
             rows.append({"id": key, "label": f"{key} · {name}", "value": f"{status} · {detail}" if detail else status})
     return rows or [{"id": "empty", "label": "Selecció", "value": "Sense coincidències"}]
+
+
+def disk_widget_rows(widget, storage):
+    temperature = widget["provider"] == "disks.temperature"
+    selection = set(widget.get("selection", []))
+    rows = []
+    seen = set()
+    disks = [("TrueNAS", d) for p in storage.get("truenas_pools", []) for d in p.get("members", [])]
+    disks += [("Proxmox", d) for d in storage.get("disks", [])]
+    for source, disk in disks:
+        name = str(disk.get("name") or disk.get("devpath") or disk.get("model") or "?")
+        key = str(disk.get("serial") or f"{source}/{name}")
+        if key in seen:
+            continue
+        seen.add(key)
+        if selection and not selection.intersection({key, name, f"{source}/{name}"}):
+            continue
+        if temperature:
+            try:
+                temp = float(disk.get("temperature"))
+                if not -20 <= temp <= 150:
+                    raise ValueError()
+                status = "Crític" if temp >= widget.get("critical", 55) else "Avís" if temp >= widget.get("warning", 45) else "OK"
+                value = f"{status} · {temp:g} °C"
+            except (TypeError, ValueError):
+                status = value = "Desconegut"
+        else:
+            health = str(disk.get("health") or "").upper()
+            errors = sum(int(disk.get(k) or 0) for k in ("read_errors", "write_errors", "checksum_errors"))
+            status = "Crític" if health in {"FAILED", "FAULTED", "OFFLINE", "UNAVAIL"} else "Avís" if errors else "OK" if health in {"PASSED", "ONLINE", "OK"} else "Desconegut" if health in {"", "UNKNOWN", "N/A"} else "Avís"
+            value = f"{status} · {health or 'Sense dades'}" + (f" · {errors} errors" if errors else "")
+        if widget.get("only_problems") and status == "OK":
+            continue
+        rows.append({"id": key, "label": f"{source} · {name}", "value": value})
+    for source, field in (("Proxmox", "disk_error"), ("TrueNAS", "truenas_error")):
+        if storage.get(field):
+            rows.append({"id": source + "-error", "label": source, "value": "Desconegut · Font no disponible"})
+    return rows or [{"id": "empty", "label": "Discos", "value": "Sense coincidències"}]

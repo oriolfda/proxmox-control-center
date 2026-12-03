@@ -18,7 +18,7 @@ from dotenv import load_dotenv
 import app.site_config as site_config_store
 import app.feature_config as feature_config_store
 import app.overview_config as overview_config_store
-from app.overview_widgets import widget_catalog, validate_widget, PROVIDERS, app_runtime_status, runtime_widget_rows
+from app.overview_widgets import widget_catalog, validate_widget, PROVIDERS, app_runtime_status, runtime_widget_rows, disk_widget_rows
 from app.credential_store import (
     delete_credential,
     make_secret_ref,
@@ -1621,6 +1621,27 @@ async def set_feature_guidance(feature_id: str, request: Request):
 @app.get("/api/overview")
 async def overview():
     return overview_payload()
+
+
+import asyncio as _overview_asyncio
+_overview_disk_lock = _overview_asyncio.Lock()
+_overview_disk_cache = None
+
+
+@app.get("/api/overview/widgets/disks")
+async def overview_disk_widgets():
+    global _overview_disk_cache
+    async with _overview_disk_lock:
+        now = time.monotonic()
+        if not _overview_disk_cache or now - _overview_disk_cache[0] >= 60:
+            storage = await get_storage()
+            _overview_disk_cache = (time.monotonic(), storage)
+        storage = _overview_disk_cache[1]
+    return {"ok": True, "zones": {
+        zone.id: disk_widget_rows(zone.config["widget"], storage)
+        for zone in overview_config_store.OVERVIEW_CONFIG.zones
+        if zone.type == "widget" and zone.visible and zone.config["widget"]["provider"] in {"disks.temperature", "disks.health"}
+    }}
 
 
 @app.get("/api/overview/widgets/catalog")

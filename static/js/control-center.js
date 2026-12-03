@@ -8123,6 +8123,23 @@ function overviewVisibleLayout(zones){
   });
 }
 
+function overviewWidgetContent(zone){
+  const rows=zone.widgets||[];
+  const provider=zone.config?.widget?.provider;
+  const valid=rows.filter(r=>!["pending","unknown","empty"].includes(r.id));
+  const healthy=r=>r.value==="En execució"||String(r.value).startsWith("OK ·");
+  const problems=valid.filter(r=>!healthy(r));
+  const tone=r=>healthy(r)?"good":/Crític|Aturada|No saludable/.test(r.value)?"bad":"warn";
+  if(!["apps.status","containers.pressure"].includes(provider)||!valid.length)
+    return rows.map(r=>`<div class="overview-widget"><span>${esc(r.label)}</span><strong>${esc(overviewMetricValue(r))}</strong></div>`).join("");
+  const detail=valid.map(r=>`<div class="ow-detail-row"><i class="ow-dot ${tone(r)}"></i><span>${esc(r.label)}</span><strong>${esc(r.value)}</strong></div>`).join("");
+  return `<div class="ow-summary"><div><strong>${valid.length}</strong><small>${zone.config.widget.only_problems?"Resultats":"Monitoritzats"}</small></div><div class="ow-good"><strong>${valid.length-problems.length}</strong><small>Correctes</small></div><div class="${problems.length?"ow-warn":""}"><strong>${problems.length}</strong><small>Revisar</small></div></div>
+    <div class="ow-track"><i style="width:${100*(valid.length-problems.length)/valid.length}%"></i></div>
+    <div class="ow-issues">${problems.slice(0,2).map(r=>`<div class="ow-detail-row"><i class="ow-dot ${tone(r)}"></i><span>${esc(r.label)}</span><strong>${esc(String(r.value).split(" · ")[0])}</strong></div>`).join("")||'<span class="ow-good">Cap incidència detectada</span>'}</div>
+    <button class="mini-btn ow-detail-button" data-widget-detail="${esc(zone.id)}">Veure detall · ${valid.length}</button>
+    <template data-widget-detail-content="${esc(zone.id)}">${detail}</template>`;
+}
+
 function overviewZoneHtml(zone,journey){
   const layout=zone.layout||{x:0,y:0,w:2,h:1};
   const viewport=zone.viewport||{
@@ -8142,7 +8159,7 @@ function overviewZoneHtml(zone,journey){
   const setupLabel=setupItem?.action_label||`Configurar ${zone.label||featureLabel(zone.feature_id)}`;
 
   return `
-    <article class="overview-zone ${esc(zone.size)}"
+    <article class="overview-zone ${esc(zone.size)} ${zone.type==="widget"?"ow-card":""}"
              data-zone="${esc(zone.id)}"
              data-feature="${esc(zone.feature_id)}"
              data-outside-margin="${overviewRectViolatesCanvasMargin(layout) ? "true" : "false"}"
@@ -8155,14 +8172,14 @@ function overviewZoneHtml(zone,journey){
       <header class="overview-zone-head">
         <div>
           <h2>${esc(zone.config?.widget?.title||zone.label||featureLabel(zone.feature_id))}</h2>
-          <span>${esc(featureLabel(zone.feature_id))} → Zone → Widgets</span>
+          <span>${esc(featureLabel(zone.feature_id))}</span>
         </div>
         ${overviewBadge(status)}
       </header>
 
       <div class="overview-zone-body">
         ${
-          widgets.length
+          zone.type==="widget" ? overviewWidgetContent(zone) : widgets.length
             ? widgets.map(widget=>`
                 <div class="overview-widget">
                   <span>${esc(widget.label)}</span>
@@ -8526,6 +8543,16 @@ function overviewWidgetInstanceId(){
 }
 
 function wireOverviewWidgetEditor(){
+  document.querySelectorAll("[data-widget-detail]").forEach(button=>button.onclick=()=>{
+    const zone=overviewActiveModel()?.zones?.find(z=>z.id===button.dataset.widgetDetail);
+    const template=document.querySelector(`[data-widget-detail-content="${CSS.escape(button.dataset.widgetDetail)}"]`);
+    if(!zone||!template)return;
+    const dialog=document.createElement("dialog");dialog.className="ow-detail-dialog";
+    const title=document.createElement("h2");title.textContent=zone.config.widget.title;dialog.append(title);
+    const body=document.createElement("div");body.className="ow-detail-list";body.append(template.content.cloneNode(true));dialog.append(body);
+    const close=document.createElement("button");close.className="action-btn";close.textContent="Tancar";close.onclick=()=>dialog.close();dialog.append(close);
+    document.body.append(dialog);dialog.addEventListener("close",()=>dialog.remove(),{once:true});dialog.showModal();
+  });
   if(!overviewCustomize)return;
   const catalog=overviewCache?.widget_catalog||[];
   async function edit(initial,zoneId){

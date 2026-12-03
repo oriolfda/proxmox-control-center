@@ -7869,3 +7869,26 @@ body.proxmox-connection-required .header-settings:disabled{opacity:.35;cursor:no
   flex:0 0 auto;
   min-width:0;
 }
+
+/* Overview cards: geometry remains controlled by the canvas, not inventory length. */
+.overview-zone:not(.overview-drag-ghost){box-sizing:border-box;height:var(--ph);min-height:0;display:flex;flex-direction:column;padding:12px;}
+.overview-zone:not(.overview-drag-ghost) .overview-zone-body{min-height:0;overflow:auto;align-content:start;}
+.overview-zone .overview-zone-head{flex-shrink:0;margin-bottom:8px;}
+.overview-zone .overview-zone-actions{flex-shrink:0;margin-top:6px;}
+.ow-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;}
+.ow-summary>div{background:#0e1929;border-radius:7px;padding:7px;min-width:0;}
+.ow-summary strong{display:block;font-size:23px;line-height:1.1;}
+.ow-summary small{display:block;font-size:10px;color:var(--muted);}
+.ow-good{color:#65d6a0}.ow-warn{color:#f4c56a}
+.ow-track{height:5px;border-radius:5px;background:#a66b35;overflow:hidden;}
+.ow-track i{display:block;height:100%;background:#48b88b;}
+.ow-issues{font-size:11px;display:grid;gap:4px;}
+.ow-detail-row{display:flex;align-items:center;gap:7px;padding:5px 0;border-bottom:1px solid #ffffff12;font-size:12px;}
+.ow-detail-row span{flex:1;min-width:0;overflow-wrap:anywhere;}
+.ow-detail-row strong{text-align:right;font-size:11px;}
+.ow-dot{width:7px;height:7px;border-radius:50%;background:#f4c56a;flex:none;}
+.ow-dot.good{background:#65d6a0}.ow-dot.bad{background:#f87171}
+.ow-detail-button{justify-self:start;}
+.ow-detail-dialog{background:#111b2b;color:#e5edf8;border:1px solid #35465e;border-radius:12px;width:min(620px,90vw);padding:20px;}
+.ow-detail-dialog::backdrop{background:#0009;}
+.ow-detail-list{max-height:60vh;overflow:auto;margin-bottom:15px;}

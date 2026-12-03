@@ -8330,6 +8330,8 @@ function overviewDraftConnections(){
 function overviewRenderConnections(preview=null){
   const svg=document.querySelector(".overview-connections");
   if(!svg)return;
+  const canvas=document.getElementById("overviewCanvas");
+  if(canvas){const width=Math.max(canvas.clientWidth,...(overviewActiveModel()?.zones||[]).filter(z=>z.visible!==false).map(z=>overviewViewportForRect(overviewLogicalRect(z)).px+overviewViewportForRect(overviewLogicalRect(z)).pw+overviewCanvasMargin()));const height=Math.max(canvas.clientHeight,OVERVIEW_VIEWPORT.height,...(overviewActiveModel()?.zones||[]).filter(z=>z.visible!==false).map(z=>overviewViewportForRect(overviewLogicalRect(z)).py+overviewViewportForRect(overviewLogicalRect(z)).ph+overviewCanvasMargin()));svg.setAttribute("viewBox",`0 0 ${width} ${height}`);svg.style.width=width+"px";svg.style.height=height+"px";}
   const tempRects=overviewDrag?.tempRects||{};
   const draftConnections=overviewDraftConnections();
   const paths=(draftConnections||[]).map(connection=>{
@@ -8739,9 +8741,9 @@ function wireOverviewInteractions(){
     const rect=overviewLogicalRect(zone);
     const dialog=document.createElement("dialog");dialog.className="ow-detail-dialog";
     dialog.innerHTML='<h2>Dimensions i color</h2><form><label>Amplada <input name="w" type="number" min="1" max="12" step="1" required></label> × <label>Alçada <input name="h" type="number" min="1" max="12" step="1" required></label><p><label>Color <input name="accent" type="color"></label> <label><input name="neutral" type="checkbox"> Sense accent</label></p><p class="overview-muted" role="alert"></p><button class="action-btn primary" type="submit">Aplicar</button> <button class="action-btn" type="button">Cancel·lar</button></form>';
-    const form=dialog.querySelector("form");form.elements.w.value=Math.round(rect.w);form.elements.h.value=Math.round(rect.h);form.elements.accent.value=zone.config?.accent||"#60a5fa";form.elements.neutral.checked=!zone.config?.accent;
+    const form=dialog.querySelector("form");form.elements.w.value=Math.round(rect.w);form.elements.h.value=Math.round(rect.h);form.elements.accent.value=zone.config?.accent||"#60a5fa";form.elements.neutral.checked=!zone.config?.accent;form.elements.accent.oninput=()=>{form.elements.neutral.checked=false;};form.elements.accent.onchange=()=>{form.elements.neutral.checked=false;};
     form.querySelector('[type="button"]').onclick=()=>dialog.close();
-    form.onsubmit=e=>{e.preventDefault();const w=Number(form.elements.w.value),h=Number(form.elements.h.value);const next={...rect,w,h};if(!overviewCanPlaceRect(next,zone.id)){form.querySelector('[role="alert"]').textContent="No hi ha prou espai en aquesta posició. Mou el widget o tria una mida menor.";return;}const model=overviewModelFromDom();const target=model.zones.find(z=>z.id===zone.id);Object.assign(target,next);target.config={...target.config};if(form.elements.neutral.checked)delete target.config.accent;else target.config.accent=form.elements.accent.value;overviewDraft=overviewApplyDraftLayout(model);overviewMarkDraftDirty();dialog.close();renderOverview();};
+    form.onsubmit=e=>{e.preventDefault();const w=Number(form.elements.w.value),h=Number(form.elements.h.value);const next={...rect,w,h};if((w!==rect.w||h!==rect.h)&&!overviewCanPlaceRect(next,zone.id)){form.querySelector('[role="alert"]').textContent="No hi ha prou espai en aquesta posició. Mou el widget o tria una mida menor.";return;}const model=overviewModelFromDom();const target=model.zones.find(z=>z.id===zone.id);Object.assign(target,next);target.config={...target.config};if(form.elements.neutral.checked)delete target.config.accent;else target.config.accent=form.elements.accent.value;overviewDraft=overviewApplyDraftLayout(model);overviewMarkDraftDirty();dialog.close();renderOverview();};
     dialog.addEventListener("close",()=>dialog.remove());document.body.append(dialog);dialog.showModal();
   });
   document.querySelectorAll("[data-zone-disconnect]").forEach(button=>{
@@ -8871,11 +8873,14 @@ function overviewCanPlaceRect(rect,zoneIds=[]){
 
 function overviewWithinCanvasBounds(rect){
   const margin=overviewCanvasMargin();
+  const canvas=document.getElementById("overviewCanvas");
+  const width=canvas?.clientWidth||OVERVIEW_VIEWPORT.width;
+  const height=Math.max(canvas?.clientHeight||0,canvas?.scrollHeight||0,OVERVIEW_VIEWPORT.height);
   const viewport=overviewViewportForRect(rect);
   return viewport.px>=margin
     && viewport.py>=margin
-    && viewport.px+viewport.pw<=OVERVIEW_VIEWPORT.width-margin
-    && viewport.py+viewport.ph<=OVERVIEW_VIEWPORT.height-margin;
+    && viewport.px+viewport.pw<=width-margin
+    && viewport.py+viewport.ph<=height-margin;
 }
 
 function overviewRectViolatesCanvasMargin(rect){
@@ -8929,9 +8934,13 @@ function overviewCurrentDragRect(){
   );
   const logical=overviewLogicalRectFromCanvasRect(rect);
   const size=overviewZoneUnits(overviewDrag.zone);
+  const canvas=document.getElementById("overviewCanvas");
+  const margin=overviewCanvasMargin();
+  const minX=margin/OVERVIEW_VIEWPORT.unitX,minY=margin/OVERVIEW_VIEWPORT.unitY;
+  const maxX=((canvas?.clientWidth||OVERVIEW_VIEWPORT.width)-margin+OVERVIEW_VIEWPORT.gap)/OVERVIEW_VIEWPORT.unitX-size.w;
   return {
-    x:logical.x,
-    y:logical.y,
+    x:Math.max(minX,Math.min(logical.x,maxX)),
+    y:Math.max(minY,logical.y),
     w:size.w,
     h:size.h
   };

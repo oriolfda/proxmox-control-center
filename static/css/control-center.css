@@ -7903,3 +7903,7 @@ body.proxmox-connection-required .header-settings:disabled{opacity:.35;cursor:no
 .overview-zone-body:has(> .pcc-programmable-widget){display:block;overflow:hidden}
 .overview-zone-head{min-width:0;gap:4px}.overview-zone-head h2{overflow-wrap:anywhere}
 .overview-zone .overview-zone-actions{gap:3px}.overview-zone-actions .mini-btn{padding:3px 5px;font-size:10px}
+
+/* Visible instance accent and canvas-width connector layer */
+.overview-connections{min-width:0}
+.overview-zone:not(.overview-drag-ghost){border:1px solid var(--zone-accent,transparent);background:linear-gradient(180deg,#1b283d,#111a2b) padding-box,linear-gradient(135deg,var(--zone-accent,transparent),#34465c 70%) border-box;box-shadow:inset 0 2px 0 var(--zone-accent,transparent),0 18px 34px rgba(0,0,0,.26)}

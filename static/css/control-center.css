@@ -7907,3 +7907,17 @@ body.proxmox-connection-required .header-settings:disabled{opacity:.35;cursor:no
 /* Visible instance accent and canvas-width connector layer */
 .overview-connections{min-width:0}
 .overview-zone:not(.overview-drag-ghost){border:1px solid var(--zone-accent,transparent);background:linear-gradient(180deg,#1b283d,#111a2b) padding-box,linear-gradient(135deg,var(--zone-accent,transparent),#34465c 70%) border-box;box-shadow:inset 0 2px 0 var(--zone-accent,transparent),0 18px 34px rgba(0,0,0,.26)}
+
+/* Compact overview chrome and readable narrow widgets. */
+.overview-zone:not(.overview-drag-ghost){padding:9px}
+.overview-zone .overview-zone-head{padding:4px 6px;min-height:0;margin-bottom:5px;align-items:center;gap:5px}
+.overview-zone-head h2{font-size:15px;line-height:1.15}
+.overview-zone-head>div{min-width:0;flex:1}
+.overview-zone-head>div>span{font-size:10px;line-height:1.1}
+.overview-zone-head .overview-badge{font-size:10px;min-height:19px;padding:2px 5px;flex-shrink:0}
+.overview-zone:not(.overview-drag-ghost) .overview-zone-body{gap:4px;scrollbar-width:thin;scrollbar-color:#40536a transparent;color-scheme:dark}
+.overview-zone .overview-widget{gap:5px;padding:4px 0;font-size:11px;align-items:start}
+.overview-zone .overview-widget span{min-width:0;overflow-wrap:anywhere;flex:1}
+.overview-zone .overview-widget strong{max-width:55%;overflow-wrap:anywhere}
+.ow-issues .ow-detail-row{flex-wrap:wrap}.ow-issues .ow-detail-row strong{font-weight:500;flex-basis:100%;text-align:left;padding-left:14px;color:var(--muted)}
+.ow-summary>div{padding:5px}.ow-summary small{overflow-wrap:anywhere}

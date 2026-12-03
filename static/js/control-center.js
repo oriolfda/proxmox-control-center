@@ -8151,7 +8151,7 @@ function overviewWidgetContent(zone){
   const detail=valid.map(r=>`<div class="ow-detail-row"><i class="ow-dot ${tone(r)}"></i><span>${esc(r.label)}</span><strong>${esc(r.value)}</strong></div>`).join("");
   return `<div class="ow-summary"><div><strong>${valid.length}</strong><small>${zone.config.widget.only_problems?"Resultats":"Monitoritzats"}</small></div><div class="ow-good"><strong>${valid.length-problems.length}</strong><small>Correctes</small></div><div class="${problems.length?"ow-warn":""}"><strong>${problems.length}</strong><small>Revisar</small></div></div>
     <div class="ow-track"><i style="width:${100*(valid.length-problems.length)/valid.length}%"></i></div>
-    <div class="ow-issues">${problems.slice(0,2).map(r=>`<div class="ow-detail-row"><i class="ow-dot ${tone(r)}"></i><span>${esc(r.label)}</span><strong>${esc(String(r.value).split(" · ")[0])}</strong></div>`).join("")||'<span class="ow-good">Cap incidència detectada</span>'}</div>
+    <div class="ow-issues">${problems.slice(0,2).map(r=>`<div class="ow-detail-row"><i class="ow-dot ${tone(r)}"></i><span>${esc(r.label)}</span><strong>${esc(r.value)}</strong></div>`).join("")||'<span class="ow-good">Cap incidència detectada</span>'}</div>
     <button class="mini-btn ow-detail-button" data-widget-detail="${esc(zone.id)}">Veure detall · ${valid.length}</button>
     <template data-widget-detail-content="${esc(zone.id)}">${detail}</template>`;
 }
@@ -8190,7 +8190,7 @@ function overviewZoneHtml(zone,journey){
           <h2>${esc(zone.config?.widget?.title||zone.label||featureLabel(zone.feature_id))}</h2>
           <span>${esc(featureLabel(zone.feature_id))}</span>
         </div>
-        ${overviewBadge(status)}
+        ${zone.type==="widget"&&widgets.some(r=>r.status==="Crític"||/^(Crític|Aturada|No saludable)/.test(r.value))?'<span class="overview-badge unavailable">Crític</span>':zone.type==="widget"&&widgets.some(r=>r.status==="Avís"||/^(Avís|Parcial|Desconegut)/.test(r.value))?'<span class="overview-badge not_configured">Revisar</span>':overviewBadge(status)}
       </header>
 
       <div class="overview-zone-body">
@@ -8616,7 +8616,7 @@ function mountProgrammableWidgets(){
     frame.onload=()=>{const current=overviewActiveModel()?.zones?.find(z=>z.id===frame.dataset.programmableWidget);if(current)frame.contentWindow.postMessage({type:"pcc-widget-data",rows:current.widgets||[]},"*");};
     const bootstrap="const data="+encode(payload)+";const listeners=new Set();window.pcc=Object.freeze({data:()=>Promise.resolve(data.rows),subscribe:fn=>{listeners.add(fn);return ()=>listeners.delete(fn)},settings:()=>data.settings,provider:data.provider,navigate:id=>parent.postMessage({type:'pcc-widget-navigate',id},'*')});window.addEventListener('message',e=>{if(e.source!==parent||e.data?.type!=='pcc-widget-data'||!Array.isArray(e.data.rows)||JSON.stringify(data.rows)===JSON.stringify(e.data.rows))return;data.rows=e.data.rows;for(const fn of listeners)try{fn(data.rows)}catch(err){console.error(err)}});";
     const script=bootstrap+"\n"+(widget.js||"");
-    frame.srcdoc='<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data:; connect-src \'none\'; form-action \'none\'; base-uri \'none\'"><style>html,body{margin:0;min-width:0;min-height:0}body{color:#e5edf8;font:13px system-ui}*,*::before,*::after{box-sizing:border-box}'+(widget.css||"").replace(/<\/style/gi,"<\\/style")+'</style>'+widget.html+'<script>'+script.replace(/<\/script/gi,"<\\/script")+'</script>';
+    frame.srcdoc='<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data:; connect-src \'none\'; form-action \'none\'; base-uri \'none\'"><style>html,body{margin:0;min-width:0;min-height:0}body{color:#e5edf8;font:13px system-ui}html{scrollbar-width:thin;scrollbar-color:#40536a transparent;color-scheme:dark}*,*::before,*::after{box-sizing:border-box}'+(widget.css||"").replace(/<\/style/gi,"<\\/style")+'</style>'+widget.html+'<script>'+script.replace(/<\/script/gi,"<\\/script")+'</script>';
   });
 }
 

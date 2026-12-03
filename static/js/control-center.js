@@ -8154,7 +8154,7 @@ function overviewZoneHtml(zone,journey){
 
       <header class="overview-zone-head">
         <div>
-          <h2>${esc(zone.label||featureLabel(zone.feature_id))}</h2>
+          <h2>${esc(zone.config?.widget?.title||zone.label||featureLabel(zone.feature_id))}</h2>
           <span>${esc(featureLabel(zone.feature_id))} → Zone → Widgets</span>
         </div>
         ${overviewBadge(status)}
@@ -8183,6 +8183,7 @@ function overviewZoneHtml(zone,journey){
       }
 
       <div class="overview-zone-actions">
+        ${zone.type==="widget" ? `<button class="mini-btn" data-widget-edit="${esc(zone.id)}">Configurar / exportar</button>` : ""}
         <button class="mini-btn" data-zone-disconnect="${esc(zone.id)}">Desconnectar</button>
         <button class="mini-btn" data-zone-remove="${esc(zone.id)}">Treure</button>
       </div>
@@ -8453,6 +8454,10 @@ function renderOverview(){
           <h2>Amplia el teu Control Center</h2>
           <p>Arrossega una Zone opcional cap al sistema. Afegir-la no configura automàticament cap provider.</p>
           <div class="zone-library-list">
+            <h3>Widgets</h3>
+            ${(overviewCache?.widget_catalog||[]).map(widget=>`<button class="zone-library-item" data-widget-add="${esc(widget.id)}">${esc(widget.title)}</button>`).join("")}
+            <button class="action-btn" id="overviewWidgetImport">Importar JSON</button>
+            <h3>Zones</h3>
             ${
               overviewAvailableZones(data).length
                 ? overviewAvailableZones(data).map(item=>`
@@ -8509,7 +8514,62 @@ function renderOverview(){
   });
 
   wireOverviewInteractions();
+  wireOverviewWidgetEditor();
   overviewScheduleConnectionRender();
+}
+
+
+function wireOverviewWidgetEditor(){
+  if(!overviewCustomize)return;
+  const catalog=overviewCache?.widget_catalog||[];
+  async function edit(initial,zoneId){
+    const dialog=document.createElement("dialog");
+    dialog.style.cssText="max-width:min(680px,90vw);width:100%;padding:20px";
+    dialog.innerHTML='<h2>Definició del widget</h2><p>Modifica o importa el JSON. Els canvis es desen amb l’Overview.</p><textarea aria-label="JSON del widget" rows="14" style="width:100%;box-sizing:border-box"></textarea><p role="alert"></p><button class="action-btn" data-save>Aplicar</button> <button class="action-btn" data-export>Exportar JSON</button> <button class="action-btn" data-cancel>Cancel·lar</button>';
+    const input=dialog.querySelector("textarea"), error=dialog.querySelector("[role=alert]");
+    input.value=initial?JSON.stringify(initial,null,2):"";
+    document.body.append(dialog);
+    dialog.addEventListener("close",()=>dialog.remove(),{once:true});
+    dialog.querySelector("[data-cancel]").onclick=()=>dialog.close();
+    async function validate(){
+      const response=await fetch("/api/overview/widgets/validate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(JSON.parse(input.value))});
+      const result=await response.json();
+      if(!response.ok||!result.ok)throw Error(result.error||"Widget invàlid");
+      return result.widget;
+    }
+    dialog.querySelector("[data-export]").onclick=async()=>{
+      try{
+        const widget=await validate();
+        const url=URL.createObjectURL(new Blob([JSON.stringify(widget,null,2)],{type:"application/json"}));
+        const link=document.createElement("a");link.href=url;link.download=widget.id+".json";link.click();URL.revokeObjectURL(url);
+      }catch(e){error.textContent=e.message;}
+    };
+    dialog.querySelector("[data-save]").onclick=async()=>{
+      try{
+        const widget=await validate();
+        const feature=widget.provider.split(".")[0];
+        const zones=overviewDraft.zones;
+        const existing=zones.find(z=>z.id===zoneId);
+        if(existing){
+          existing.config={widget};existing.feature_id=feature;existing.label=widget.title;
+        }else{
+          const rects=zones.filter(z=>z.visible!==false).map(overviewLogicalRect);
+          let rect=null;
+          for(let y=0;y<5&&!rect;y++)for(let x=0;x<8&&!rect;x++){
+            const candidate={x,y,w:2,h:1};
+            if(overviewWithinCanvasBounds(candidate)&&!overviewRectViolatesCanvasMargin(candidate)&&!rects.some(r=>overviewRectsOverlap(r,candidate)))rect=candidate;
+          }
+          if(!rect)throw Error("No hi ha espai lliure al llenç. Mou o redimensiona les zones.");
+          zones.push({id:"widget-"+crypto.randomUUID(),type:"widget",feature_id:feature,section_id:"main",size:"medium",visible:true,config:{widget},...rect,label:widget.title,feature:overviewCache.feature_states?.[feature],widgets:[]});
+        }
+        overviewApplyDraftLayout(overviewDraft);overviewMarkDraftDirty();dialog.close();renderOverview();
+      }catch(e){error.textContent=e.message;}
+    };
+    dialog.showModal();
+  }
+  document.querySelectorAll("[data-widget-add]").forEach(b=>b.onclick=()=>edit(catalog.find(w=>w.id===b.dataset.widgetAdd)));
+  document.querySelectorAll("[data-widget-edit]").forEach(b=>b.onclick=()=>edit(overviewDraft.zones.find(z=>z.id===b.dataset.widgetEdit)?.config?.widget,b.dataset.widgetEdit));
+  document.getElementById("overviewWidgetImport")?.addEventListener("click",()=>edit(null));
 }
 
 function wireOverviewInteractions(){

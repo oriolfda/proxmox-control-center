@@ -520,10 +520,10 @@ def overview_payload():
         feature = features.get(zone.feature_id) or {}
         zones.append({
             **zone.to_dict(),
-            "label": FEATURE_DEFINITIONS[zone.feature_id]["label"],
+            "label": zone.config.get("widget", {}).get("title", FEATURE_DEFINITIONS[zone.feature_id]["label"]) if zone.type == "widget" else FEATURE_DEFINITIONS[zone.feature_id]["label"],
             "feature": feature,
             "layout": layout["grid"].get(zone.id),
-            "widgets": overview_zone_widgets(zone.feature_id, feature),
+            "widgets": [{"id": "pending", "label": "Proveïdor", "value": "Pendent d’integració"}] if zone.type == "widget" else overview_zone_widgets(zone.feature_id, feature),
         })
 
     visible_feature_ids = {

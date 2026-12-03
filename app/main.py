@@ -18,6 +18,7 @@ from dotenv import load_dotenv
 import app.site_config as site_config_store
 import app.feature_config as feature_config_store
 import app.overview_config as overview_config_store
+from app.overview_widgets import widget_catalog, validate_widget, PROVIDERS
 from app.credential_store import (
     delete_credential,
     make_secret_ref,
@@ -572,6 +573,7 @@ def overview_payload():
         "feature_states": features,
         "available_zones": library,
         "metrics": overview_metrics(),
+        "widget_catalog": widget_catalog(),
         "onboarding": onboarding_journey_payload(),
     }
 
@@ -1619,6 +1621,22 @@ async def set_feature_guidance(feature_id: str, request: Request):
 @app.get("/api/overview")
 async def overview():
     return overview_payload()
+
+
+@app.get("/api/overview/widgets/catalog")
+async def overview_widget_catalog():
+    return {"ok": True, "widgets": widget_catalog()}
+
+
+@app.post("/api/overview/widgets/validate")
+async def overview_widget_validate(request: Request):
+    try:
+        raw = await request.body()
+        if len(raw) > 65536:
+            raise ValueError("Widget document too large")
+        return {"ok": True, "widget": validate_widget(await request.json())}
+    except (ValueError, TypeError) as exc:
+        return {"ok": False, "error": str(exc)}
 
 
 def _overview_config_from_payload(body):

@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.feature_config import FEATURE_DEFINITIONS
+from app.overview_widgets import validate_widget, PROVIDERS
 from app.site_config import SITE_CONFIG_DIR_ENV
 
 
@@ -63,7 +64,13 @@ class OverviewZone:
         object.__setattr__(self, "section_id", section_id)
         object.__setattr__(self, "size", size)
         object.__setattr__(self, "visible", bool(self.visible))
-        object.__setattr__(self, "config", dict(self.config or {}))
+        config = dict(self.config or {})
+        if zone_type == "widget":
+            definition = validate_widget(config.get("widget"))
+            if PROVIDERS[definition["provider"]][0] != feature_id:
+                raise ValueError("Widget provider does not match zone feature")
+            config = {"widget": definition}
+        object.__setattr__(self, "config", config)
         object.__setattr__(self, "x", _optional_coordinate(self.x, "x", zone_id))
         object.__setattr__(self, "y", _optional_coordinate(self.y, "y", zone_id))
         object.__setattr__(self, "w", _optional_dimension(self.w, "w", zone_id))

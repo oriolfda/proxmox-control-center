@@ -20,3 +20,11 @@ class WidgetContractTests(unittest.TestCase):
         custom = validate_widget({**widget, "selection": ["Immich", "Immich"]})
         self.assertEqual(custom["selection"], ["Immich"])
         self.assertEqual(widget["selection"], [])
+
+    def test_widget_zone_roundtrip(self):
+        from app.overview_config import OverviewZone
+        widget = widget_catalog()[0]
+        zone = OverviewZone("instance-1", "widget", "apps", config={"widget": widget})
+        self.assertEqual(OverviewZone.from_dict(zone.to_dict()), zone)
+        with self.assertRaises(ValueError):
+            OverviewZone("instance-2", "widget", "disks", config={"widget": widget})

@@ -8135,6 +8135,7 @@ function overviewWidgetDefinition(zone){
   const widget=zone?.config?.widget;
   if(!widget)return widget;
   const official=overviewCache?.widget_catalog?.find(w=>w.id===widget.id);
+  if(widget.id==="disks.temperature"&&official?.html&&widget.js?.includes("Ús compartit")&&!widget.js.includes("member_count")&&widget.js.includes("const disk=document.createElement('div')"))return {...widget,html:official.html,css:official.css,js:official.js};
   return typeof widget.html!=="string"&&official?.html?{...official,...widget}:widget;
 }
 function overviewWidgetContent(zone){

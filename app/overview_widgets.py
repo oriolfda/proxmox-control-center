@@ -147,19 +147,24 @@ def runtime_widget_rows(widget, inventory, feature):
                     values.append((label, 100 * item[used] / item[total]))
             memory = inventory.get("truenas_memory") if name.lower() == "truenas" and item.get("type") == "qemu" else None
             if memory:
-                values = [(label, memory["pressure_percent"] if label == "RAM" else v) for label, v in values]
+                values = [(label, 100 * memory["services_estimate"] / memory["total"] if label == "RAM" else v) for label, v in values]
             if item.get("type") == "qemu" and item.get("disk") == 0:
                 values = [(label, v) for label, v in values if label != "Disc"]
             peak = max((v for _, v in values), default=None)
+            if memory and memory["free"] / memory["total"] < 0.02 and memory["available"] / memory["total"] < 0.05:
+                peak = max(peak or 0, 80)
+            if memory and memory["swap_used"] > 0 and memory["available"] / memory["total"] < 0.05:
+                peak = max(peak or 0, 95)
             warning = widget.get("warning", 80)
             critical = widget.get("critical", 95)
             status = "Desconegut" if peak is None else "Crític" if peak >= critical else "Avís" if peak >= warning else "OK"
             if widget.get("only_problems") and status == "OK":
                 continue
             detail = " · ".join(f"{label} {v:.0f}%" for label, v in values)
+            summary = " · ".join(f"{label} {v:.0f}%" for label, v in values if v >= warning)
             if memory:
                 detail += " · ARC %.1f GiB · Lliure %.1f GiB · Serveis aprox. %.1f GiB" % tuple(memory[k] / 1024**3 for k in ("arc", "free", "services_estimate"))
-            rows.append({"guest_memory": memory, "id": key, "label": f"{key} · {name}", "value": f"{status} · {detail}" if detail else status, "name": name, "status": status, "cpu_percent": dict(values).get("CPU"), "memory_percent": dict(values).get("RAM"), "disk_percent": dict(values).get("Disc")})
+            rows.append({"summary": summary or status, "guest_memory": memory, "id": key, "label": f"{key} · {name}", "value": f"{status} · {detail}" if detail else status, "name": name, "status": status, "cpu_percent": dict(values).get("CPU"), "memory_percent": dict(values).get("RAM"), "disk_percent": dict(values).get("Disc")})
     return rows or [{"id": "empty", "label": "Selecció", "value": "Sense coincidències"}]
 
 

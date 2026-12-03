@@ -8151,7 +8151,7 @@ function overviewWidgetContent(zone){
   const detail=valid.map(r=>`<div class="ow-detail-row"><i class="ow-dot ${tone(r)}"></i><span>${esc(r.label)}</span><strong>${esc(r.value)}</strong></div>`).join("");
   return `<div class="ow-summary"><div><strong>${valid.length}</strong><small>${zone.config.widget.only_problems?"Resultats":"Monitoritzats"}</small></div><div class="ow-good"><strong>${valid.length-problems.length}</strong><small>Correctes</small></div><div class="${problems.length?"ow-warn":""}"><strong>${problems.length}</strong><small>Revisar</small></div></div>
     <div class="ow-track"><i style="width:${100*(valid.length-problems.length)/valid.length}%"></i></div>
-    <div class="ow-issues">${problems.slice(0,2).map(r=>`<div class="ow-detail-row"><i class="ow-dot ${tone(r)}"></i><span>${esc(r.label)}</span><strong>${esc(r.value)}</strong></div>`).join("")||'<span class="ow-good">Cap incidència detectada</span>'}</div>
+    <div class="ow-issues">${problems.slice(0,2).map(r=>`<div class="ow-detail-row"><i class="ow-dot ${tone(r)}"></i><span>${esc(r.label)}</span><strong>${esc(r.summary||r.value)}</strong></div>`).join("")||'<span class="ow-good">Cap incidència detectada</span>'}</div>
     <button class="mini-btn ow-detail-button" data-widget-detail="${esc(zone.id)}">Veure detall · ${valid.length}</button>
     <template data-widget-detail-content="${esc(zone.id)}">${detail}</template>`;
 }
@@ -8422,6 +8422,7 @@ async function loadOverview(){
   updateSystemSetupIndicator(onboardingJourneyCache);
   if(!overviewCustomize&&!updateOverviewLive())renderOverview();
   refreshOverviewDiskWidgets();
+  refreshOverviewModuleWidgets();
 }
 
 function updateOverviewLive(){

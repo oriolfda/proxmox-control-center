@@ -12776,6 +12776,7 @@ document.getElementById("settingsButton")?.addEventListener("click",()=>{
 
 render();
 refreshTimer=setInterval(()=>{
+  if(currentPage==="backups")return;
   if(document.visibilityState!=="visible")return;
   if(onboardingActive)return;
   // Keep the SSH wizard DOM intact while the user is editing.
@@ -13670,22 +13671,61 @@ async function renderSshSettings(storage=false){
  }catch(e){root.textContent=e.message;}
 }
 
+
+let backupsView="summary", backupsData=null, backupsUpdated=null, backupsRequest=0;
+let backupsFilter="all", backupsLimit=15;
 async function loadBackups(){
+  const request=++backupsRequest;
   setHead("Backups","Protecció de dades · Només lectura");
-  const response=await fetch("/api/backups",{cache:"no-store"});
-  if(!response.ok)throw new Error("Backups API: "+response.status);
-  const d=await response.json();
-  if(currentPage!=="backups")return;
-  const e=storageEsc;
+  document.getElementById("content").innerHTML='<div class="card">Consultant backups…</div>';
+  try{
+    const response=await fetch("/api/backups",{cache:"no-store"});
+    if(!response.ok)throw Error("HTTP "+response.status);
+    const data=await response.json();
+    if(currentPage!=="backups"||request!==backupsRequest)return;
+    backupsData=data;backupsUpdated=new Date();renderBackups();
+  }catch(error){
+    if(currentPage!=="backups"||request!==backupsRequest)return;
+    document.getElementById("content").innerHTML='<div class="card">No s’han pogut consultar els backups. <button class="action-btn" id="backupRetry">Actualitzar</button></div>';
+    document.getElementById("backupRetry").onclick=loadBackups;
+  }
+}
+function renderBackups(){
+  const d=backupsData,e=storageEsc;
   const date=v=>v?new Date(Number(v)*1000).toLocaleString():"—";
-  const table=(title,headers,rows)=>`<section class="card" style="margin-bottom:16px;overflow:auto"><h3>${e(title)}</h3><table style="width:100%;text-align:left"><thead><tr>${headers.map(x=>`<th style="padding:8px">${e(x)}</th>`).join("")}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map(x=>`<td style="padding:8px;border-top:1px solid rgba(130,150,180,.15)">${e(x)}</td>`).join("")}</tr>`).join("")}</tbody></table>${rows.length?"":"<p>Sense dades disponibles.</p>"}</section>`;
-  document.getElementById("content").innerHTML=`<div style="max-height:calc(100dvh - 200px);overflow:auto;padding-bottom:12px">
-  ${Object.keys(d.errors).length?'<div class="card" style="color:#f59e0b">Consulta parcial: '+e(Object.keys(d.errors).join(", "))+'</div>':""}
-  ${table("Backups programats",["Job","Horari","Node","Destinació","Selecció","Retenció","Estat"],d.jobs.map(x=>[x.id,x.schedule||x.starttime||"—",x.node||"Tots",x.storage||"—",x.all?"Tots · exclou "+(x.exclude||"—"):x.pool?"Pool "+x.pool:x.vmid||"—",JSON.stringify(x["prune-backups"]||x.maxfiles||"Per defecte"),String(x.enabled??1)==="0"?"Desactivat":"Actiu"]))}
-  ${table("Cobertura VM / CT",["ID","Nom","Node","Programació","Última còpia visible"],d.coverage.map(x=>[x.vmid,x.name,x.node,x.coverage,date(x.latest)]))}
-  ${table("Historial de tasques",["Node","Recurs","Inici","Fi","Resultat"],d.tasks.map(x=>[x.node,x.id||"—",date(x.starttime),date(x.endtime),x.status||"En curs / desconegut"]))}
-  ${table("Destinacions de backup",["Node","Storage","Ocupat","Capacitat","Estat"],d.storages.map(x=>[x.node,x.storage,storageBytes(x.used),storageBytes(x.total),x.active?"Actiu":"No disponible"]))}
-  ${table("Replicacions Proxmox",["ID","Destinació","Horari","Estat"],d.replication.map(x=>[x.id,x.target,x.schedule||"—",x.disable?"Desactivat":"Configurat"]))}
-  <section class="card"><h3>Altres fonts de protecció</h3><p>Snapshots ZFS, replicacions TrueNAS i còpies lògiques d'aplicacions: descoberta pendent. No s'infereix protecció a partir de l'existència d'un storage.</p></section>
-  </div>`;
+  const table=(title,headers,rows,empty="Cap element detectat.")=>`<section class="card" style="margin-bottom:12px;overflow:auto"><h3>${e(title)}</h3><table style="width:100%;text-align:left"><thead><tr>${headers.map(x=>`<th style="padding:8px">${e(x)}</th>`).join("")}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map(x=>`<td style="padding:8px;border-top:1px solid rgba(130,150,180,.15)">${e(x??"—")}</td>`).join("")}</tr>`).join("")}</tbody></table>${rows.length?"":"<p>"+e(empty)+"</p>"}</section>`;
+  const retention=x=>{
+    const v=x["prune-backups"];
+    if(!v)return x.maxfiles?"Últimes "+x.maxfiles:"Per defecte";
+    const labels={"keep-last":"Últimes","keep-hourly":"Horàries","keep-daily":"Diàries","keep-weekly":"Setmanals","keep-monthly":"Mensuals","keep-yearly":"Anuals","keep-all":"Totes"};
+    const entries=typeof v==="object"?Object.entries(v):String(v).split(",").map(s=>s.split("="));
+    return entries.map(([k,n])=>(labels[k]||k)+": "+n).join(" · ");
+  };
+  const names=Object.fromEntries(d.coverage.map(x=>[x.vmid,x.name]));
+  const resource=id=>[id,names[id]].filter(Boolean).join(" · ")||"—";
+  const taskRows=rows=>rows.map(x=>[resource(x.id),date(x.starttime),date(x.endtime),x.status||"En curs / desconegut"]);
+  const scheduled=d.coverage.filter(x=>x.coverage==="Programat").length;
+  const completed=d.tasks.filter(x=>x.endtime);
+  const latest=completed[0];
+  const metrics=[["Programats",scheduled+" / "+d.coverage.length,"VM / CT"],["Jobs actius",d.jobs.filter(x=>String(x.enabled??1)!=="0").length,"Proxmox"],["Última execució",latest?.status||"—",latest?resource(latest.id)+" · "+date(latest.endtime):"Sense historial"],["Destinacions",d.storages.length,"Storage de backup"]];
+  const tabs=[["summary","Resum"],["schedule","Programació"],["coverage","Cobertura"],["history","Historial"],["storage","Storage"]];
+  let body="";
+  if(backupsView==="summary"){
+    body=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:12px">${metrics.map(([label,value,detail])=>`<div class="card"><small>${e(label)}</small><h2>${e(value)}</h2><small>${e(detail)}</small></div>`).join("")}</div>`+table("Últimes execucions",["Recurs","Inici","Fi","Resultat"],taskRows(d.tasks.slice(0,5)))+ '<p>La cobertura reflecteix la programació Proxmox detectada, no una garantia de recuperació.</p>';
+  }else if(backupsView==="schedule"){
+    body=table("Backups programats",["Recursos","Horari","Destinació","Retenció","Estat"],d.jobs.map(x=>[String(x.all)==="1"?"Tots · exclou "+(x.exclude||"—"):x.pool?"Pool "+x.pool:String(x.vmid||"").split(/[ ,;]+/).map(resource).join(", "),x.schedule||x.starttime||"—",x.storage,retention(x),String(x.enabled??1)==="0"?"Desactivat":"Actiu"]));
+  }else if(backupsView==="coverage"){
+    body=table("Cobertura VM / CT",["Recurs","Node","Programació","Última còpia visible","Última execució OK"],d.coverage.map(x=>[resource(x.vmid),x.node,x.coverage,date(x.latest),date(d.tasks.find(t=>String(t.id)===String(x.vmid)&&t.status==="OK")?.endtime)]));
+  }else if(backupsView==="history"){
+    const rows=d.tasks.filter(x=>backupsFilter==="all"|| (backupsFilter==="errors"?x.endtime&&x.status!=="OK":String(x.id)===backupsFilter));
+    body=`<div style="display:flex;gap:12px;align-items:center;margin-bottom:12px"><select id="backupFilter"><option value="all">Tots els recursos</option><option value="errors">Només errors</option>${d.coverage.map(x=>`<option value="${e(x.vmid)}">${e(resource(x.vmid))}</option>`).join("")}</select><small>${Math.min(rows.length,backupsLimit)} de ${rows.length} execucions consultades</small></div>`+table("Historial",["Recurs","Inici","Fi","Resultat"],taskRows(rows.slice(0,backupsLimit)))+(rows.length>backupsLimit?'<button class="action-btn" id="backupMore">Mostrar més</button>':"");
+  }else{
+    body=table("Destinacions",["Storage","Node","Ocupat","Capacitat","Estat"],d.storages.map(x=>[x.storage,x.node,storageBytes(x.used),storageBytes(x.total),x.active?"Actiu":"No disponible"]))+table("Replicacions Proxmox",["ID","Destinació","Horari","Estat"],d.replication.map(x=>[x.id,x.target,x.schedule||"—",x.disable?"Desactivat":"Configurat"]),d.errors.Replicacions?"Consulta no disponible.":"Cap replicació detectada.")+'<p>Snapshots TrueNAS i còpies lògiques: descoberta pendent.</p>';
+  }
+  document.getElementById("content").innerHTML=`<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px"><div style="display:flex;gap:4px;flex-wrap:wrap">${tabs.map(([id,label])=>`<button class="action-btn ${id===backupsView?"active":""}" style="${id===backupsView?"background:#334155":""}" data-backup-view="${id}">${label}</button>`).join("")}</div><div style="display:flex;gap:12px;align-items:center"><small>Actualitzat: ${e(backupsUpdated.toLocaleTimeString())}</small><button class="action-btn" id="backupRefresh">↻ Actualitzar</button></div></div><div style="max-height:calc(100dvh - 245px);overflow:auto;padding-bottom:12px">${Object.keys(d.errors).length?'<p style="color:#f59e0b">Consulta parcial: '+e(Object.keys(d.errors).join(", "))+'</p>':""}${body}</div>`;
+  document.querySelectorAll("[data-backup-view]").forEach(b=>b.onclick=()=>{backupsView=b.dataset.backupView;renderBackups();});
+  document.getElementById("backupRefresh").onclick=loadBackups;
+  const filter=document.getElementById("backupFilter");
+  if(filter){filter.value=backupsFilter;filter.onchange=()=>{backupsFilter=filter.value;backupsLimit=15;renderBackups();};}
+  const more=document.getElementById("backupMore");if(more)more.onclick=()=>{backupsLimit+=15;renderBackups();};
 }

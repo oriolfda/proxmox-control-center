@@ -438,6 +438,7 @@ def technical_feature_statuses():
             status=network["status"],
             provider="network",
         ),
+        "backups": provider_state(configured=proxmox["configured"], available=proxmox["available"], status=proxmox["status"], provider="proxmox"),
         "projects": provider_state(configured=True, available=True, status="available"),
     }
 
@@ -7401,3 +7402,8 @@ async def network_speedtest_status(test_id: str):
             "ok": True,
             **test
         }
+
+@app.get("/api/backups")
+async def get_backups():
+    from app.backups import discover
+    return await discover(pve_get)

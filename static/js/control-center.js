@@ -7953,6 +7953,7 @@ function applyFeatureNavigation(features){
     network:"network",
     proxy:"proxy",
     disks:"disks",
+    backups:"backups",
     projects:"projects",
     "dev-projects":"projects"
   };
@@ -7986,6 +7987,7 @@ function featureLabel(id){
     network:"Xarxa",
     proxy:"Proxy / Dominis",
     disks:"Discos",
+    backups:"Backups",
     projects:"Projectes"
   }[id]||id;
 }
@@ -12720,6 +12722,8 @@ async function render(){
       await loadProxy();
     }else if(currentPage==="overview"){
       await loadOverview();
+    }else if(currentPage==="backups"){
+      await loadBackups();
     }else if(currentPage==="disks"){
       await loadDisks();
     }else if(currentPage==="projects"){
@@ -13664,4 +13668,24 @@ async function renderSshSettings(storage=false){
  el("sshCopy").onclick=async()=>{if(!prepared)return;if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(prepared.command);}else{el("sshPublic").select();document.execCommand("copy");}};
  el("sshVerify").onclick=async()=>{try{if(!prepared)throw Error("Primer detecta el servidor.");const fingerprint=el("sshHostKey").value.match(/SHA256:[A-Za-z0-9+/]+/)?.[0];if(fingerprint!==prepared.fingerprint)throw Error("El fingerprint no coincideix.");const x=await api("/network",{...payload(),host_key_records:prepared.record,confirmed_fingerprint:fingerprint});el("sshResult").textContent=x.ok?"Connexió verificada i desada.":x.error;}catch(e){el("sshResult").textContent=e.message;}};
  }catch(e){root.textContent=e.message;}
+}
+
+async function loadBackups(){
+  setHead("Backups","Protecció de dades · Només lectura");
+  const response=await fetch("/api/backups",{cache:"no-store"});
+  if(!response.ok)throw new Error("Backups API: "+response.status);
+  const d=await response.json();
+  if(currentPage!=="backups")return;
+  const e=storageEsc;
+  const date=v=>v?new Date(Number(v)*1000).toLocaleString():"—";
+  const table=(title,headers,rows)=>`<section class="card" style="margin-bottom:16px;overflow:auto"><h3>${e(title)}</h3><table style="width:100%;text-align:left"><thead><tr>${headers.map(x=>`<th style="padding:8px">${e(x)}</th>`).join("")}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map(x=>`<td style="padding:8px;border-top:1px solid rgba(130,150,180,.15)">${e(x)}</td>`).join("")}</tr>`).join("")}</tbody></table>${rows.length?"":"<p>Sense dades disponibles.</p>"}</section>`;
+  document.getElementById("content").innerHTML=`<div style="max-height:calc(100dvh - 200px);overflow:auto;padding-bottom:12px">
+  ${Object.keys(d.errors).length?'<div class="card" style="color:#f59e0b">Consulta parcial: '+e(Object.keys(d.errors).join(", "))+'</div>':""}
+  ${table("Backups programats",["Job","Horari","Node","Destinació","Selecció","Retenció","Estat"],d.jobs.map(x=>[x.id,x.schedule||x.starttime||"—",x.node||"Tots",x.storage||"—",x.all?"Tots · exclou "+(x.exclude||"—"):x.pool?"Pool "+x.pool:x.vmid||"—",JSON.stringify(x["prune-backups"]||x.maxfiles||"Per defecte"),String(x.enabled??1)==="0"?"Desactivat":"Actiu"]))}
+  ${table("Cobertura VM / CT",["ID","Nom","Node","Programació","Última còpia visible"],d.coverage.map(x=>[x.vmid,x.name,x.node,x.coverage,date(x.latest)]))}
+  ${table("Historial de tasques",["Node","Recurs","Inici","Fi","Resultat"],d.tasks.map(x=>[x.node,x.id||"—",date(x.starttime),date(x.endtime),x.status||"En curs / desconegut"]))}
+  ${table("Destinacions de backup",["Node","Storage","Ocupat","Capacitat","Estat"],d.storages.map(x=>[x.node,x.storage,storageBytes(x.used),storageBytes(x.total),x.active?"Actiu":"No disponible"]))}
+  ${table("Replicacions Proxmox",["ID","Destinació","Horari","Estat"],d.replication.map(x=>[x.id,x.target,x.schedule||"—",x.disable?"Desactivat":"Configurat"]))}
+  <section class="card"><h3>Altres fonts de protecció</h3><p>Snapshots ZFS, replicacions TrueNAS i còpies lògiques d'aplicacions: descoberta pendent. No s'infereix protecció a partir de l'existència d'un storage.</p></section>
+  </div>`;
 }

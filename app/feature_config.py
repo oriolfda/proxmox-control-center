@@ -63,6 +63,13 @@ FEATURE_DEFINITIONS = {
         "polling": True,
         "onboarding": {"priority": 50, "core": True, "action": "proxmox"},
     },
+    "backups": {
+        "label": "Backups",
+        "optional": True,
+        "dependencies": ("proxmox",),
+        "polling": False,
+        "onboarding": None,
+    },
     "projects": {
         "label": "Projectes",
         "optional": True,

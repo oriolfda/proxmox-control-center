@@ -133,7 +133,7 @@ def runtime_widget_rows(widget, inventory, feature):
             if widget.get("only_problems") and status == "OK":
                 continue
             detail = " · ".join(f"{label} {v:.0f}%" for label, v in values)
-            rows.append({"id": key, "label": f"{key} · {name}", "value": f"{status} · {detail}" if detail else status})
+            rows.append({"id": key, "label": f"{key} · {name}", "value": f"{status} · {detail}" if detail else status, "name": name, "status": status, "cpu_percent": dict(values).get("CPU"), "memory_percent": dict(values).get("RAM"), "disk_percent": dict(values).get("Disc")})
     return rows or [{"id": "empty", "label": "Selecció", "value": "Sense coincidències"}]
 
 

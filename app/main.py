@@ -574,6 +574,7 @@ def overview_payload():
         "available_zones": library,
         "metrics": overview_metrics(),
         "widget_catalog": widget_catalog(),
+        "widget_samples": {w["provider"]: runtime_widget_rows(w, state, features.get(w["provider"].split(".")[0], {})) for w in widget_catalog() if w["provider"] in {"apps.status", "containers.pressure"}},
         "widget_app_options": [{"id": f'{item.get("ct")}/{item.get("name")}', "label": str(item.get("name") or "")} for item in state.get("apps", [])],
         "onboarding": onboarding_journey_payload(),
     }

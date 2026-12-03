@@ -8633,6 +8633,9 @@ function wireOverviewWidgetEditor(){
     dialog.innerHTML='<h2>Definició del widget</h2><p>Modifica o importa el JSON. Els canvis es desen amb l’Overview.</p><textarea aria-label="JSON del widget" rows="14" style="width:100%;box-sizing:border-box;background:#0d1421;color:#e5edf8;border:1px solid #35465e;padding:10px"></textarea><p role="alert"></p><button class="action-btn" data-save>Aplicar</button> <button class="action-btn" data-export>Exportar JSON</button> <button class="action-btn" data-cancel>Cancel·lar</button>';
     const input=dialog.querySelector("textarea"), error=dialog.querySelector("[role=alert]");
     input.value=initial?JSON.stringify(initial,null,2):"";
+    const file=document.createElement("input");file.type="file";file.accept=".json,.pccwidget,application/json";file.setAttribute("aria-label","Importar fitxer de widget");
+    file.onchange=async()=>{try{const selected=file.files[0];if(!selected)return;if(selected.size>65536)throw Error("Fitxer massa gran");const value=JSON.parse(await selected.text());if(!value.provider||!value.id)throw Error("Cal un fitxer de widget, no el kit SDK");input.value=JSON.stringify(value,null,2);error.textContent="";}catch(e){error.textContent=e.message;}};
+    input.before(file);
     if(initial?.id==="apps.status"){
       const picker=document.createElement("fieldset");picker.innerHTML="<legend>Aplicacions a seguir (màxim 3)</legend>";
       picker.style.cssText="max-height:180px;overflow:auto;margin:8px 0";
@@ -8702,12 +8705,12 @@ function wireOverviewWidgetEditor(){
     for(const w of catalog){const option=document.createElement("option");option.value=w.provider;option.textContent=w.provider+" · "+w.title;select.append(option)}
     dialog.append(select);
     const pre=document.createElement("pre");pre.style.cssText="white-space:pre-wrap;overflow-wrap:anywhere;max-height:45vh;overflow:auto";dialog.append(pre);
-    const snapshot=()=>{const zones=overviewCache?.zones||[];return catalog.map(w=>({provider:w.provider,definition:w,samples:zones.filter(z=>z.config?.widget?.provider===w.provider).map(z=>({selection:z.config.widget.selection||[],rows:z.widgets||[]}))}))};
+    const snapshot=()=>{const zones=overviewCache?.zones||[];return catalog.map(w=>({provider:w.provider,definition:w,samples:[...(overviewCache?.widget_samples?.[w.provider]?[{selection:[],rows:overviewCache.widget_samples[w.provider]}]:[]),...zones.filter(z=>z.config?.widget?.provider===w.provider).map(z=>({selection:z.config.widget.selection||[],rows:z.widgets||[]}))]}))};
     const show=()=>{const item=snapshot().find(x=>x.provider===select.value);pre.textContent=JSON.stringify(item||{},null,2)};
     select.onchange=show;show();
     const download=document.createElement("button");download.className="action-btn";download.textContent="Exportar kit SDK per a IA";
     download.onclick=()=>{
-      const kit={sdk_version:1,instructions:"Create a single portable JSON widget using schema_version, id, title, provider, selection, html, css, js. Import it in PCC Overview. Use native HTML/CSS/JS. pcc.data() returns a Promise of provider rows; pcc.settings() returns selection and thresholds; pcc.provider identifies the provider; pcc.navigate(id) opens a matching installed app. No external network or direct server access. Render text using textContent. Missing values are unknown, not zero. Samples may be filtered or absent; do not assume unavailable providers are implemented. Output only the widget definition, not the SDK kit.",example,capabilities:snapshot()};
+      const kit={sdk_version:1,instructions:"Create a single portable JSON widget using schema_version, id, title, provider, selection, html, css, js. Import it in PCC Overview. Use native HTML/CSS/JS. pcc.data() returns a Promise of provider rows; pcc.subscribe(callback) receives changed snapshots; pcc.settings() returns selection and thresholds; pcc.provider identifies the provider; pcc.navigate(id) opens a matching installed app. No external network or direct server access. Render text using textContent. Missing values are unknown, not zero. Samples may be filtered or absent; do not assume unavailable providers are implemented. Output only the widget definition, not the SDK kit.",example,capabilities:snapshot()};
       const url=URL.createObjectURL(new Blob([JSON.stringify(kit,null,2)],{type:"application/json"}));const link=document.createElement("a");link.href=url;link.download="pcc-widget-sdk.json";link.click();URL.revokeObjectURL(url);
     };dialog.append(download);
     const close=document.createElement("button");close.className="action-btn";close.textContent="Tancar";close.onclick=()=>dialog.close();dialog.append(close);dialog.addEventListener("close",()=>dialog.remove());document.body.append(dialog);dialog.showModal();

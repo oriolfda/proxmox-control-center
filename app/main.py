@@ -7406,4 +7406,18 @@ async def network_speedtest_status(test_id: str):
 @app.get("/api/backups")
 async def get_backups():
     from app.backups import discover
-    return await discover(pve_get)
+    from app.external_backups import discover_external
+    config = site_config_store.SITE_CONFIG.provider_config("truenas")
+    async def remote(command):
+        if config.get("credential_ref") and config.get("host_key_records"):
+            return await asyncio.to_thread(ssh_run, ssh_settings.network_host(config), command, timeout=45)
+        proc = await asyncio.to_thread(subprocess.run, [
+            "ssh", "-i", config.get("ssh_key_path", SSH_KEY),
+            "-o", "BatchMode=yes", "-o", "ConnectTimeout=5",
+            "-o", "StrictHostKeyChecking=yes",
+            f"{config.get('ssh_user','truenas_admin')}@{config.get('host')}", command
+        ], capture_output=True, text=True, timeout=45, check=True)
+        return proc.stdout
+    result, external = await asyncio.gather(discover(pve_get), discover_external(remote, bool(config)))
+    result["external"] = external
+    return result

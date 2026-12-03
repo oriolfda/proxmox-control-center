@@ -18,7 +18,7 @@ from dotenv import load_dotenv
 import app.site_config as site_config_store
 import app.feature_config as feature_config_store
 import app.overview_config as overview_config_store
-from app.overview_widgets import widget_catalog, validate_widget, PROVIDERS
+from app.overview_widgets import widget_catalog, validate_widget, PROVIDERS, app_runtime_status, runtime_widget_rows
 from app.credential_store import (
     delete_credential,
     make_secret_ref,
@@ -490,7 +490,7 @@ def overview_metrics():
         },
         "apps": {
             "installed": len(apps),
-            "running": sum(1 for item in apps if item.get("status") == "running"),
+            "running": sum(1 for item in apps if app_runtime_status(item) == "En execució"),
             "hosts": len(hosts),
             "online_hosts": sum(1 for host in hosts if host.get("online")),
         },
@@ -523,7 +523,7 @@ def overview_payload():
             "label": zone.config.get("widget", {}).get("title", FEATURE_DEFINITIONS[zone.feature_id]["label"]) if zone.type == "widget" else FEATURE_DEFINITIONS[zone.feature_id]["label"],
             "feature": feature,
             "layout": layout["grid"].get(zone.id),
-            "widgets": [{"id": "pending", "label": "Proveïdor", "value": "Pendent d’integració"}] if zone.type == "widget" else overview_zone_widgets(zone.feature_id, feature),
+            "widgets": runtime_widget_rows(zone.config["widget"], state, feature) if zone.type == "widget" else overview_zone_widgets(zone.feature_id, feature),
         })
 
     visible_feature_ids = {

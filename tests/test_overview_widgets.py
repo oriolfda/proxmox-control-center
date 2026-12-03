@@ -28,3 +28,14 @@ class WidgetContractTests(unittest.TestCase):
         self.assertEqual(OverviewZone.from_dict(zone.to_dict()), zone)
         with self.assertRaises(ValueError):
             OverviewZone("instance-2", "widget", "disks", config={"widget": widget})
+
+
+    def test_runtime_apps_and_pressure(self):
+        from app.overview_widgets import runtime_widget_rows
+        apps, pressure = widget_catalog()[:2]
+        feature = {"available": True}
+        inventory = {"apps": [{"ct": 1, "name": "Demo", "components": [{"state": "running"}]}],
+                     "resources": [{"vmid": 100, "status": "running", "cpu": .96}]}
+        self.assertEqual(runtime_widget_rows(apps, inventory, feature)[0]["value"], "En execució")
+        self.assertIn("Crític", runtime_widget_rows(pressure, inventory, feature)[0]["value"])
+        self.assertEqual(runtime_widget_rows(apps, inventory, {"available": False})[0]["id"], "unknown")

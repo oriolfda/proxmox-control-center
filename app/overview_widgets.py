@@ -68,3 +68,62 @@ def widget_catalog():
     return [validate_widget(dict(schema_version=SCHEMA_VERSION, id=key,
                                  provider=key, title=label))
             for key, (_, label) in PROVIDERS.items()]
+
+
+def app_runtime_status(item):
+    components = item.get("components") or []
+    if not components:
+        return "Desconegut"
+    states = [str(c.get("state") or "").lower() for c in components]
+    if any(c.get("health") == "unhealthy" for c in components):
+        return "No saludable"
+    if all(s == "running" for s in states):
+        return "En execució"
+    if any(s == "running" for s in states):
+        return "Parcial"
+    if all(s in {"exited", "stopped", "dead", "created"} for s in states):
+        return "Aturada"
+    return "Desconegut"
+
+
+def runtime_widget_rows(widget, inventory, feature):
+    provider = widget["provider"]
+    if provider not in {"apps.status", "containers.pressure"}:
+        return [{"id": "pending", "label": "Proveïdor", "value": "Pendent d’integració"}]
+    if not feature.get("available") or feature.get("enabled") is False:
+        return [{"id": "unknown", "label": "Dades", "value": "No disponibles"}]
+    selection = set(widget.get("selection", []))
+    rows = []
+    if provider == "apps.status":
+        for item in inventory.get("apps") or []:
+            name = str(item.get("name") or "")
+            key = f'{item.get("ct")}/{name}'
+            if selection and not selection.intersection({key, name}):
+                continue
+            status = app_runtime_status(item)
+            if widget.get("only_problems") and status == "En execució":
+                continue
+            rows.append({"id": key, "label": name, "value": status})
+    else:
+        for item in inventory.get("resources") or []:
+            key = str(item.get("vmid") or "")
+            name = str(item.get("name") or key)
+            if selection and not selection.intersection({key, name}):
+                continue
+            if item.get("status") != "running":
+                continue
+            values = []
+            if item.get("cpu") is not None:
+                values.append(("CPU", float(item["cpu"]) * 100))
+            for label, used, total in (("RAM", "mem", "maxmem"), ("Disc", "disk", "maxdisk")):
+                if item.get(total) and item.get(used) is not None:
+                    values.append((label, 100 * item[used] / item[total]))
+            peak = max((v for _, v in values), default=None)
+            warning = widget.get("warning", 80)
+            critical = widget.get("critical", 95)
+            status = "Desconegut" if peak is None else "Crític" if peak >= critical else "Avís" if peak >= warning else "OK"
+            if widget.get("only_problems") and status == "OK":
+                continue
+            detail = " · ".join(f"{label} {v:.0f}%" for label, v in values)
+            rows.append({"id": key, "label": f"{key} · {name}", "value": f"{status} · {detail}" if detail else status})
+    return rows or [{"id": "empty", "label": "Selecció", "value": "Sense coincidències"}]

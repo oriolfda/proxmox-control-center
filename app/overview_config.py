@@ -69,7 +69,7 @@ class OverviewZone:
             definition = validate_widget(config.get("widget"))
             if PROVIDERS[definition["provider"]][0] != feature_id:
                 raise ValueError("Widget provider does not match zone feature")
-            config = {"widget": definition}
+            config = {"widget": definition, **({"accent": config["accent"]} if "accent" in config else {})}
         object.__setattr__(self, "config", config)
         object.__setattr__(self, "x", _optional_coordinate(self.x, "x", zone_id))
         object.__setattr__(self, "y", _optional_coordinate(self.y, "y", zone_id))

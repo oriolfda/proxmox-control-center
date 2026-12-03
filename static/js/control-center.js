@@ -8138,7 +8138,7 @@ function overviewWidgetDefinition(zone){
   return typeof widget.html!=="string"&&official?.html?{...official,...widget}:widget;
 }
 function overviewWidgetContent(zone){
-  if(typeof overviewWidgetDefinition(zone)?.html==="string")return `<iframe class="pcc-programmable-widget" data-programmable-widget="${esc(zone.id)}" sandbox="allow-scripts" title="${esc(zone.config.widget.title)}" style="border:0;width:100%;height:100%;min-height:100px"></iframe>`;
+  if(typeof overviewWidgetDefinition(zone)?.html==="string")return `<iframe class="pcc-programmable-widget" data-programmable-widget="${esc(zone.id)}" sandbox="allow-scripts" title="${esc(zone.config.widget.title)}" style="border:0;width:100%;height:100%;min-height:0;display:block"></iframe>`;
   const rows=zone.widgets||[];
   const provider=zone.config?.widget?.provider;
   const valid=rows.filter(r=>!["pending","unknown","empty"].includes(r.id));
@@ -8178,7 +8178,7 @@ function overviewZoneHtml(zone,journey){
              data-zone="${esc(zone.id)}"
              data-feature="${esc(zone.feature_id)}"
              data-outside-margin="${overviewRectViolatesCanvasMargin(layout) ? "true" : "false"}"
-             style="--px:${viewport.px}px;--py:${viewport.py}px;--pw:${viewport.pw}px;--ph:${viewport.ph}px">
+             style="--px:${viewport.px}px;--py:${viewport.py}px;--pw:${viewport.pw}px;--ph:${viewport.ph}px;--zone-accent:${/^#[0-9a-f]{6}$/i.test(zone.config?.accent||"")?zone.config.accent:"transparent"}">
       <i class="zone-connector top" data-side="top"></i>
       <i class="zone-connector right" data-side="right"></i>
       <i class="zone-connector bottom" data-side="bottom"></i>
@@ -8216,6 +8216,7 @@ function overviewZoneHtml(zone,journey){
 
       <div class="overview-zone-actions">
         ${zone.type==="widget" ? `<button class="mini-btn" data-widget-edit="${esc(zone.id)}">Configurar / exportar</button>` : ""}
+        <button class="mini-btn" data-zone-layout="${esc(zone.id)}">${layout.w}×${layout.h} · Color</button>
         <button class="mini-btn" data-zone-disconnect="${esc(zone.id)}">Desconnectar</button>
         <button class="mini-btn" data-zone-remove="${esc(zone.id)}">Treure</button>
       </div>
@@ -8232,12 +8233,12 @@ function overviewZoneHtml(zone,journey){
 
 function overviewAvailableZones(data){
   const visible=new Set((data?.zones||[])
-    .filter(zone=>zone.visible!==false)
+    .filter(zone=>zone.visible!==false && zone.type!=="widget")
     .map(zone=>zone.feature_id));
   const states=data?.feature_states||overviewCache?.feature_states||{};
   return Object.entries(states)
     .filter(([featureId,state])=>
-      !["overview","containers","disks","projects"].includes(featureId)
+      featureId!=="overview"
       && !visible.has(featureId)
       && state?.enabled
     )
@@ -8479,7 +8480,7 @@ function renderOverview(){
           ${overviewCustomize?"Desar":"Personalitzar Overview"}
         </button>
         ${overviewCustomize ? `
-          <button class="action-btn" id="overviewCancel">Cancel·lar</button>
+          <button class="action-btn" id="overviewCancel">Cancel·lar</button><button class="action-btn" id="overviewLibraryToggle" aria-expanded="${overviewLibraryOpen}">Biblioteca</button>
           <label>
             Estil
             <select id="overviewRenderer">
@@ -8516,7 +8517,7 @@ function renderOverview(){
       </div>
 
       <div class="overview-workbench">
-        ${overviewCustomize ? `<aside class="zone-library" id="overviewZoneLibrary">
+        ${overviewCustomize ? `<aside class="zone-library" id="overviewZoneLibrary" ${overviewLibraryOpen?"":"hidden"}>
           <h2>Amplia el teu Control Center</h2>
           <p>Arrossega una Zone opcional cap al sistema. Afegir-la no configura automàticament cap provider.</p>
           <div class="zone-library-list">
@@ -8579,6 +8580,7 @@ function renderOverview(){
     renderOverview();
   });
 
+  document.getElementById("overviewLibraryToggle")?.addEventListener("click",()=>{overviewLibraryOpen=!overviewLibraryOpen;document.getElementById("overviewZoneLibrary").hidden=!overviewLibraryOpen;document.getElementById("overviewLibraryToggle").setAttribute("aria-expanded",String(overviewLibraryOpen));});
   wireOverviewInteractions();
   wireOverviewWidgetEditor();
   mountProgrammableWidgets();
@@ -8611,7 +8613,7 @@ function mountProgrammableWidgets(){
     frame.onload=()=>{const current=overviewActiveModel()?.zones?.find(z=>z.id===frame.dataset.programmableWidget);if(current)frame.contentWindow.postMessage({type:"pcc-widget-data",rows:current.widgets||[]},"*");};
     const bootstrap="const data="+encode(payload)+";const listeners=new Set();window.pcc=Object.freeze({data:()=>Promise.resolve(data.rows),subscribe:fn=>{listeners.add(fn);return ()=>listeners.delete(fn)},settings:()=>data.settings,provider:data.provider,navigate:id=>parent.postMessage({type:'pcc-widget-navigate',id},'*')});window.addEventListener('message',e=>{if(e.source!==parent||e.data?.type!=='pcc-widget-data'||!Array.isArray(e.data.rows)||JSON.stringify(data.rows)===JSON.stringify(e.data.rows))return;data.rows=e.data.rows;for(const fn of listeners)try{fn(data.rows)}catch(err){console.error(err)}});";
     const script=bootstrap+"\n"+(widget.js||"");
-    frame.srcdoc='<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data:; connect-src \'none\'; form-action \'none\'; base-uri \'none\'"><style>body{margin:0;color:#e5edf8;font:13px system-ui}'+(widget.css||"").replace(/<\/style/gi,"<\\/style")+'</style>'+widget.html+'<script>'+script.replace(/<\/script/gi,"<\\/script")+'</script>';
+    frame.srcdoc='<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data:; connect-src \'none\'; form-action \'none\'; base-uri \'none\'"><style>html,body{margin:0;min-width:0;min-height:0}body{color:#e5edf8;font:13px system-ui}*,*::before,*::after{box-sizing:border-box}'+(widget.css||"").replace(/<\/style/gi,"<\\/style")+'</style>'+widget.html+'<script>'+script.replace(/<\/script/gi,"<\\/script")+'</script>';
   });
 }
 
@@ -8729,7 +8731,19 @@ function wireOverviewWidgetEditor(){
   });
 }
 
+let overviewLibraryOpen=false;
 function wireOverviewInteractions(){
+  document.querySelectorAll("[data-zone-layout]").forEach(button=>button.onclick=()=>{
+    const zone=overviewActiveModel().zones.find(z=>z.id===button.dataset.zoneLayout);
+    if(!zone||!overviewCustomize)return;
+    const rect=overviewLogicalRect(zone);
+    const dialog=document.createElement("dialog");dialog.className="ow-detail-dialog";
+    dialog.innerHTML='<h2>Dimensions i color</h2><form><label>Amplada <input name="w" type="number" min="1" max="12" step="1" required></label> × <label>Alçada <input name="h" type="number" min="1" max="12" step="1" required></label><p><label>Color <input name="accent" type="color"></label> <label><input name="neutral" type="checkbox"> Sense accent</label></p><p class="overview-muted" role="alert"></p><button class="action-btn primary" type="submit">Aplicar</button> <button class="action-btn" type="button">Cancel·lar</button></form>';
+    const form=dialog.querySelector("form");form.elements.w.value=Math.round(rect.w);form.elements.h.value=Math.round(rect.h);form.elements.accent.value=zone.config?.accent||"#60a5fa";form.elements.neutral.checked=!zone.config?.accent;
+    form.querySelector('[type="button"]').onclick=()=>dialog.close();
+    form.onsubmit=e=>{e.preventDefault();const w=Number(form.elements.w.value),h=Number(form.elements.h.value);const next={...rect,w,h};if(!overviewCanPlaceRect(next,zone.id)){form.querySelector('[role="alert"]').textContent="No hi ha prou espai en aquesta posició. Mou el widget o tria una mida menor.";return;}const model=overviewModelFromDom();const target=model.zones.find(z=>z.id===zone.id);Object.assign(target,next);target.config={...target.config};if(form.elements.neutral.checked)delete target.config.accent;else target.config.accent=form.elements.accent.value;overviewDraft=overviewApplyDraftLayout(model);overviewMarkDraftDirty();dialog.close();renderOverview();};
+    dialog.addEventListener("close",()=>dialog.remove());document.body.append(dialog);dialog.showModal();
+  });
   document.querySelectorAll("[data-zone-disconnect]").forEach(button=>{
     button.onclick=event=>{
       event.stopPropagation();
@@ -8748,7 +8762,7 @@ function wireOverviewInteractions(){
     button.onclick=event=>{
       event.stopPropagation();
       const zoneId=button.dataset.zoneRemove;
-      if(zoneId==="zone-containers" || zoneId==="zone-disks")return;
+      
       const model=overviewModelFromDom();
       model.zones=model.zones.filter(zone=>zone.id!==zoneId);
       model.connections=model.connections.filter(connection=>
@@ -9247,7 +9261,7 @@ async function persistOverviewDrop(drag){
   if(drag.dropToLibrary){
     if(drag.fromLibrary)return;
     const zoneId=drag.zoneId;
-    if(zoneId==="zone-containers" || zoneId==="zone-disks")return;
+    
     const model=overviewModelFromDom();
     model.zones=model.zones.filter(zone=>zone.id!==zoneId);
     model.connections=model.connections.filter(connection=>

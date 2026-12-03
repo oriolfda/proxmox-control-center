@@ -8070,6 +8070,13 @@ async function overviewSaveDesignMode(){
   overviewCustomize=false;
   renderOverview();
   refreshOverviewDiskWidgets();
+  refreshOverviewModuleWidgets();
+}
+
+async function refreshOverviewModuleWidgets(samples=false){
+  const model=overviewCache;
+  if(!samples&&!model?.zones?.some(z=>z.visible!==false&&["backups.coverage","projects.pending","network.interfaces","proxy.domains"].includes(z.config?.widget?.provider)))return;
+  try{const response=await fetch("/api/overview/widgets/modules"+(samples?"?samples=true":""),{cache:"no-store"});const data=await response.json();if(!response.ok||!data.ok||model!==overviewCache)return;for(const zone of model.zones)if(data.zones[zone.id])zone.widgets=data.zones[zone.id];model.widget_samples={...model.widget_samples,...data.samples};if(!overviewCustomize&&currentPage==="overview")updateOverviewLive();}catch(e){console.warn("Overview modules",e);}
 }
 
 async function overviewConfirmDiscardChanges(){
@@ -8406,7 +8413,7 @@ async function loadOverview(){
   if(!response.ok)throw new Error("Overview API");
   const previous=overviewCache;
   overviewCache=await response.json();
-  for(const zone of overviewCache.zones||[]){if(zone.config?.widget?.provider?.startsWith("disks.")){const old=previous?.zones?.find(z=>z.id===zone.id);if(old&&JSON.stringify(old.config)===JSON.stringify(zone.config))zone.widgets=old.widgets;}}
+  for(const zone of overviewCache.zones||[]){if((zone.config?.widget?.provider?.startsWith("disks.")||["backups.coverage","projects.pending","network.interfaces","proxy.domains"].includes(zone.config?.widget?.provider))){const old=previous?.zones?.find(z=>z.id===zone.id);if(old&&JSON.stringify(old.config)===JSON.stringify(zone.config))zone.widgets=old.widgets;}}
   onboardingJourneyCache=overviewCache.onboarding||onboardingJourneyCache;
   updateSystemSetupIndicator(onboardingJourneyCache);
   if(!overviewCustomize&&!updateOverviewLive())renderOverview();
@@ -8708,6 +8715,7 @@ function wireOverviewWidgetEditor(){
     const snapshot=()=>{const zones=overviewCache?.zones||[];return catalog.map(w=>({provider:w.provider,definition:w,samples:[...(overviewCache?.widget_samples?.[w.provider]?[{selection:[],rows:overviewCache.widget_samples[w.provider]}]:[]),...zones.filter(z=>z.config?.widget?.provider===w.provider).map(z=>({selection:z.config.widget.selection||[],rows:z.widgets||[]}))]}))};
     const show=()=>{const item=snapshot().find(x=>x.provider===select.value);pre.textContent=JSON.stringify(item||{},null,2)};
     select.onchange=show;show();
+    const refresh=document.createElement("button");refresh.className="action-btn";refresh.textContent="Consultar dades dels mòduls";refresh.onclick=async()=>{refresh.disabled=true;try{await refreshOverviewModuleWidgets(true);show();}finally{refresh.disabled=false;}};dialog.append(refresh);
     const download=document.createElement("button");download.className="action-btn";download.textContent="Exportar kit SDK per a IA";
     download.onclick=()=>{
       const kit={sdk_version:1,instructions:"Create a single portable JSON widget using schema_version, id, title, provider, selection, html, css, js. Import it in PCC Overview. Use native HTML/CSS/JS. pcc.data() returns a Promise of provider rows; pcc.subscribe(callback) receives changed snapshots; pcc.settings() returns selection and thresholds; pcc.provider identifies the provider; pcc.navigate(id) opens a matching installed app. No external network or direct server access. Render text using textContent. Missing values are unknown, not zero. Samples may be filtered or absent; do not assume unavailable providers are implemented. Output only the widget definition, not the SDK kit.",example,capabilities:snapshot()};

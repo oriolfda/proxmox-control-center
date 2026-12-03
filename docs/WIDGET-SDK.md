@@ -13,3 +13,5 @@ The Overview design sidebar now includes Explorar dades / SDK. It lists register
 Live refresh: pcc.subscribe(callback) receives changed row snapshots without recreating the iframe. Call pcc.data() once for initial rendering, then subscribe. Older custom widgets that only read once must opt in to live updates. Official Apps and temperature widgets subscribe automatically.
 
 Import a widget directly from a local JSON file using the editor file picker. Apps and container pressure samples are available in the explorer even without a saved widget. Container rows expose cpu_percent, memory_percent, disk_percent, name and status. Use pcc.subscribe for live refresh.
+
+Module providers: backups.coverage (VM coverage and latest backup timestamp), projects.pending (available actions and QA/deployed commits), network.interfaces (interface state), proxy.domains (enabled configuration, domains and certificate ID). Proxy enabled does not imply reachable or valid TLS. Project available actions do not imply mandatory work. The explorer can fetch samples on demand. Module reads are cached for 60 seconds.

@@ -1646,6 +1646,40 @@ async def overview_disk_widgets():
     }}
 
 
+_overview_module_cache = {}
+_overview_module_lock = asyncio.Lock()
+
+
+@app.get("/api/overview/widgets/modules")
+async def overview_module_widgets(samples: bool = False):
+    from app.overview_widgets import module_widget_rows
+    from app.project_provider import read_project_inventory
+    definitions = {w["provider"]: w for w in widget_catalog()}
+    providers = {
+        "backups.coverage": get_backups,
+        "projects.pending": lambda: read_project_inventory(site_config_store.SITE_CONFIG),
+        "network.interfaces": get_network,
+        "proxy.domains": proxy_hosts,
+    }
+    zones = [z for z in overview_config_store.OVERVIEW_CONFIG.zones
+             if z.type == "widget" and z.visible and z.config["widget"]["provider"] in providers]
+    wanted = set(providers) if samples else {z.config["widget"]["provider"] for z in zones}
+    async def read(provider):
+        async with _overview_module_lock:
+            cached = _overview_module_cache.get(provider)
+            if cached and time.monotonic() - cached[0] < 60:
+                return provider, cached[1]
+            try:
+                data = await providers[provider]()
+            except Exception:
+                data = {"ok": False}
+            _overview_module_cache[provider] = (time.monotonic(), data)
+            return provider, data
+    data = dict(await asyncio.gather(*(read(p) for p in wanted)))
+    return {"ok": True, "zones": {z.id: module_widget_rows(z.config["widget"], data[z.config["widget"]["provider"]]) for z in zones},
+            "samples": {p: module_widget_rows(definitions[p], value) for p, value in data.items()}}
+
+
 @app.get("/api/overview/widgets/catalog")
 async def overview_widget_catalog():
     return {"ok": True, "widgets": widget_catalog()}

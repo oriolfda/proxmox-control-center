@@ -10,6 +10,8 @@ PROVIDERS = {
     "disks.health": ("disks", "Salut dels discos"),
     "backups.coverage": ("backups", "Cobertura de backups"),
     "projects.pending": ("projects", "Accions pendents"),
+    "network.interfaces": ("network", "Interfícies de xarxa"),
+    "proxy.domains": ("proxy", "Dominis i proxy"),
 }
 FIELDS = {"schema_version", "id", "title", "provider", "selection",
           "only_problems", "warning", "critical", "refresh_seconds", "html", "css", "js"}
@@ -176,3 +178,40 @@ def disk_widget_rows(widget, storage):
         if storage.get(field):
             rows.append({"id": source + "-error", "label": source, "value": "Desconegut · Font no disponible"})
     return rows or [{"id": "empty", "label": "Discos", "value": "Sense coincidències"}]
+
+
+def module_widget_rows(widget, data):
+    provider = widget["provider"]
+    if data.get("ok") is False or data.get("available") is False:
+        return [{"id": "unknown", "label": "Dades", "value": "No disponibles", "status": "Desconegut"}]
+    rows = []
+    def add(key, label, status, **fields):
+        rows.append(dict(id=str(key), label=str(label), value=status, status=status, **fields))
+    if provider == "backups.coverage":
+        for item in data.get("coverage", []):
+            coverage = item.get("coverage") or "No verificat"
+            add(item["vmid"], item.get("name") or item["vmid"], coverage,
+                vmid=item["vmid"], latest=item.get("latest"), coverage=coverage)
+    elif provider == "projects.pending":
+        for item in data.get("projects", []):
+            actions = item.get("available_actions") or []
+            add(item.get("id"), item.get("name") or item.get("id"),
+                "Accions disponibles" if actions else "Sense accions disponibles",
+                actions=actions, deployed_commit=item.get("deployed_commit"), qa_commit=item.get("qa_commit"))
+    elif provider == "network.interfaces":
+        for item in data.get("interfaces", []):
+            name = item.get("name") or "?"
+            state = item.get("operstate") or item.get("state") or item.get("status") or "Desconegut"
+            add(name, name, str(state))
+    elif provider == "proxy.domains":
+        for item in data.get("hosts", []):
+            domains = item.get("domains") or []
+            add(item["id"], ", ".join(domains), "Habilitat" if item.get("enabled") else "Deshabilitat",
+                domains=domains, enabled=item.get("enabled"), certificate_id=item.get("certificate_id"))
+    selection = set(widget.get("selection", []))
+    if selection:
+        rows = [r for r in rows if r["id"] in selection or r["label"] in selection]
+    if widget.get("only_problems"):
+        normal = {"Programat", "Exclòs", "Sense accions disponibles", "UP", "up", "Habilitat"}
+        rows = [r for r in rows if r["status"] not in normal]
+    return rows

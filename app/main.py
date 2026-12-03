@@ -1622,7 +1622,34 @@ async def set_feature_guidance(feature_id: str, request: Request):
 
 @app.get("/api/overview")
 async def overview():
+    await refresh_truenas_memory()
     return overview_payload()
+
+_tn_memory_at = -60
+_tn_memory_lock = asyncio.Lock()
+
+async def refresh_truenas_memory():
+    global _tn_memory_at
+    async with _tn_memory_lock:
+        if time.monotonic() - _tn_memory_at < 60:
+            return
+        _tn_memory_at = time.monotonic()
+        config = site_config_store.SITE_CONFIG.provider_config("truenas")
+        state.pop("truenas_memory", None)
+        if not config:
+            return
+        try:
+            command = "cat /proc/meminfo; cat /proc/spl/kstat/zfs/arcstats"
+            if config.get("credential_ref") and config.get("host_key_records"):
+                raw = await asyncio.to_thread(ssh_run, ssh_settings.network_host(config), command, timeout=10)
+            else:
+                proc = await asyncio.to_thread(subprocess.run, ["ssh", "-i", config.get("ssh_key_path", SSH_KEY), "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "StrictHostKeyChecking=yes", f"{config.get('ssh_user','truenas_admin')}@{config.get('host')}", command], capture_output=True, text=True, timeout=10, check=True)
+                raw = proc.stdout
+            from app.overview_widgets import parse_truenas_memory
+            state["truenas_memory"] = parse_truenas_memory(raw)
+        except Exception:
+            pass
+
 
 
 import asyncio as _overview_asyncio

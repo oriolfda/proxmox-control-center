@@ -96,6 +96,23 @@ def app_runtime_status(item):
     return "Desconegut"
 
 
+def parse_truenas_memory(raw):
+    mem = {}
+    arc = None
+    for line in raw.splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[0] in {"MemTotal:", "MemFree:", "MemAvailable:", "SwapTotal:", "SwapFree:"}:
+            mem[parts[0][:-1]] = int(parts[1]) * 1024
+        if len(parts) == 3 and parts[0] == "size":
+            arc = int(parts[2])
+    total, free, available = (mem[k] for k in ("MemTotal", "MemFree", "MemAvailable"))
+    if not total or arc is None or not 0 <= free <= total or not 0 <= available <= total or not 0 <= arc <= total - free:
+        raise ValueError("Invalid memory metrics")
+    return {"total": total, "free": free, "available": available, "arc": arc,
+            "services_estimate": total - free - arc,
+            "swap_used": max(0, mem.get("SwapTotal", 0) - mem.get("SwapFree", 0)),
+            "pressure_percent": 100 * (total - available) / total}
+
 def runtime_widget_rows(widget, inventory, feature):
     provider = widget["provider"]
     if provider not in {"apps.status", "containers.pressure"}:
@@ -128,6 +145,11 @@ def runtime_widget_rows(widget, inventory, feature):
             for label, used, total in (("RAM", "mem", "maxmem"), ("Disc", "disk", "maxdisk")):
                 if item.get(total) and item.get(used) is not None:
                     values.append((label, 100 * item[used] / item[total]))
+            memory = inventory.get("truenas_memory") if name.lower() == "truenas" and item.get("type") == "qemu" else None
+            if memory:
+                values = [(label, memory["pressure_percent"] if label == "RAM" else v) for label, v in values]
+            if item.get("type") == "qemu" and item.get("disk") == 0:
+                values = [(label, v) for label, v in values if label != "Disc"]
             peak = max((v for _, v in values), default=None)
             warning = widget.get("warning", 80)
             critical = widget.get("critical", 95)
@@ -135,7 +157,9 @@ def runtime_widget_rows(widget, inventory, feature):
             if widget.get("only_problems") and status == "OK":
                 continue
             detail = " · ".join(f"{label} {v:.0f}%" for label, v in values)
-            rows.append({"id": key, "label": f"{key} · {name}", "value": f"{status} · {detail}" if detail else status, "name": name, "status": status, "cpu_percent": dict(values).get("CPU"), "memory_percent": dict(values).get("RAM"), "disk_percent": dict(values).get("Disc")})
+            if memory:
+                detail += " · ARC %.1f GiB · Lliure %.1f GiB · Serveis aprox. %.1f GiB" % tuple(memory[k] / 1024**3 for k in ("arc", "free", "services_estimate"))
+            rows.append({"guest_memory": memory, "id": key, "label": f"{key} · {name}", "value": f"{status} · {detail}" if detail else status, "name": name, "status": status, "cpu_percent": dict(values).get("CPU"), "memory_percent": dict(values).get("RAM"), "disk_percent": dict(values).get("Disc")})
     return rows or [{"id": "empty", "label": "Selecció", "value": "Sense coincidències"}]
 
 

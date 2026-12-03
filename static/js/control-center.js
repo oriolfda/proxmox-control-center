@@ -8124,8 +8124,14 @@ function overviewVisibleLayout(zones){
   });
 }
 
+function overviewWidgetDefinition(zone){
+  const widget=zone?.config?.widget;
+  if(!widget)return widget;
+  const official=overviewCache?.widget_catalog?.find(w=>w.id===widget.id);
+  return typeof widget.html!=="string"&&official?.html?{...official,...widget}:widget;
+}
 function overviewWidgetContent(zone){
-  if(typeof zone.config?.widget?.html==="string")return `<iframe class="pcc-programmable-widget" data-programmable-widget="${esc(zone.id)}" sandbox="allow-scripts" title="${esc(zone.config.widget.title)}" style="border:0;width:100%;height:100%;min-height:100px"></iframe>`;
+  if(typeof overviewWidgetDefinition(zone)?.html==="string")return `<iframe class="pcc-programmable-widget" data-programmable-widget="${esc(zone.id)}" sandbox="allow-scripts" title="${esc(zone.config.widget.title)}" style="border:0;width:100%;height:100%;min-height:100px"></iframe>`;
   const rows=zone.widgets||[];
   const provider=zone.config?.widget?.provider;
   const valid=rows.filter(r=>!["pending","unknown","empty"].includes(r.id));
@@ -8552,15 +8558,22 @@ function renderOverview(){
 }
 
 
+window.addEventListener("message",event=>{
+  if(overviewCustomize||event.data?.type!=="pcc-widget-navigate")return;
+  const frame=Array.from(document.querySelectorAll("[data-programmable-widget]")).find(f=>f.contentWindow===event.source);
+  const zone=overviewActiveModel()?.zones?.find(z=>z.id===frame?.dataset.programmableWidget);
+  const row=zone?.widgets?.find(r=>r.id===event.data.id);
+  if(zone?.config?.widget?.provider==="apps.status"&&row?.ct!=null)openInstalledApp(row.ct,row.name);
+});
 function mountProgrammableWidgets(){
   const model=overviewActiveModel();
   document.querySelectorAll("[data-programmable-widget]").forEach(frame=>{
     const zone=model.zones.find(z=>z.id===frame.dataset.programmableWidget);
     if(!zone)return;
-    const widget=zone.config.widget;
+    const widget=overviewWidgetDefinition(zone);
     const encode=value=>JSON.stringify(value).replace(/</g,"\\u003c");
     const payload={rows:zone.widgets||[],settings:{selection:widget.selection,warning:widget.warning,critical:widget.critical},provider:widget.provider};
-    const bootstrap="const data="+encode(payload)+";window.pcc=Object.freeze({data:()=>Promise.resolve(data.rows),settings:()=>data.settings,provider:data.provider});";
+    const bootstrap="const data="+encode(payload)+";window.pcc=Object.freeze({data:()=>Promise.resolve(data.rows),settings:()=>data.settings,provider:data.provider,navigate:id=>parent.postMessage({type:'pcc-widget-navigate',id},'*')});";
     const script=bootstrap+"\n"+(widget.js||"");
     frame.srcdoc='<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data:; connect-src \'none\'; form-action \'none\'; base-uri \'none\'"><style>body{margin:0;color:#e5edf8;font:13px system-ui}'+(widget.css||"").replace(/<\/style/gi,"<\\/style")+'</style>'+widget.html+'<script>'+script.replace(/<\/script/gi,"<\\/script")+'</script>';
   });
@@ -8591,6 +8604,19 @@ function wireOverviewWidgetEditor(){
     dialog.innerHTML='<h2>Definició del widget</h2><p>Modifica o importa el JSON. Els canvis es desen amb l’Overview.</p><textarea aria-label="JSON del widget" rows="14" style="width:100%;box-sizing:border-box;background:#0d1421;color:#e5edf8;border:1px solid #35465e;padding:10px"></textarea><p role="alert"></p><button class="action-btn" data-save>Aplicar</button> <button class="action-btn" data-export>Exportar JSON</button> <button class="action-btn" data-cancel>Cancel·lar</button>';
     const input=dialog.querySelector("textarea"), error=dialog.querySelector("[role=alert]");
     input.value=initial?JSON.stringify(initial,null,2):"";
+    if(initial?.id==="apps.status"){
+      const picker=document.createElement("fieldset");picker.innerHTML="<legend>Aplicacions a seguir (màxim 3)</legend>";
+      picker.style.cssText="max-height:180px;overflow:auto;margin:8px 0";
+      const chosen=new Set(initial.selection||[]);
+      for(const option of overviewCache?.widget_app_options||[]){
+        const label=document.createElement("label");label.style.display="block";
+        const cb=document.createElement("input");cb.type="checkbox";cb.checked=chosen.has(option.id)||chosen.has(option.label);
+        if(cb.checked){chosen.delete(option.label);chosen.add(option.id);}
+        cb.onchange=()=>{if(cb.checked&&chosen.size>=3){cb.checked=false;return;}if(cb.checked)chosen.add(option.id);else chosen.delete(option.id);try{const w=JSON.parse(input.value);w.selection=[...chosen];input.value=JSON.stringify(w,null,2);}catch(e){error.textContent=e.message;}};
+        label.append(cb,document.createTextNode(" "+option.label+" · "+option.id.split("/")[0]));picker.append(label);
+      }
+      input.before(picker);
+    }
     document.body.append(dialog);
     dialog.addEventListener("close",()=>dialog.remove(),{once:true});
     dialog.querySelector("[data-cancel]").onclick=()=>dialog.close();
@@ -8634,7 +8660,7 @@ function wireOverviewWidgetEditor(){
     b.addEventListener("pointerdown",event=>startOverviewDrag(event,b.dataset.widgetAdd,true));
     b.onclick=event=>{if(event.detail===0)edit(catalog.find(w=>w.id===b.dataset.widgetAdd));};
   });
-  document.querySelectorAll("[data-widget-edit]").forEach(b=>b.onclick=()=>edit(overviewDraft.zones.find(z=>z.id===b.dataset.widgetEdit)?.config?.widget,b.dataset.widgetEdit));
+  document.querySelectorAll("[data-widget-edit]").forEach(b=>b.onclick=()=>edit(overviewWidgetDefinition(overviewDraft.zones.find(z=>z.id===b.dataset.widgetEdit)),b.dataset.widgetEdit));
   const example={schema_version:1,id:"custom.apps",title:"Apps · Widget extern",provider:"apps.status",selection:[],html:"<main id='items'></main>",css:"main{display:grid;gap:8px}article{padding:8px;background:#243348;border-radius:6px}",js:"pcc.data().then(rows=>{for(const row of rows.slice(0,3)){const el=document.createElement('article');el.textContent=row.label+' · '+row.value;document.querySelector('#items').append(el)}})"};
   document.getElementById("overviewWidgetImport")?.addEventListener("click",()=>edit(example));
   document.getElementById("overviewWidgetExample")?.addEventListener("click",()=>{

@@ -5,3 +5,5 @@ A widget is a JSON document with schema_version: 1, id, title, provider, selecti
 HTML, CSS and JavaScript execute in an iframe without same-origin access. No external network or server actions are provided. Use native DOM or Web Components. The runtime injects pcc.data() (Promise of rows with id, label, value), pcc.settings() and pcc.provider. Data is a snapshot from the existing provider, refreshed when Overview renders. Providers currently implemented: apps.status, containers.pressure, disks.temperature, disks.health. Values are display strings, not yet a typed inventory API. Other providers are pending. The example exported from the UI demonstrates a standalone widget.
 
 This preview uses a single portable JSON file; ZIP packaging and typed multi-capability data are future increments.
+
+Official Apps and disk temperature widgets ship HTML/CSS/JS. Rows add structured fields: Apps ct/name/status; disks name/source/temperature/usage_percent/pool/health. Missing usage is null. pcc.navigate(id) opens a matching installed app from an Apps widget. Select up to three apps using the official widget editor.

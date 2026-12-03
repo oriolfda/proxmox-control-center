@@ -574,6 +574,7 @@ def overview_payload():
         "available_zones": library,
         "metrics": overview_metrics(),
         "widget_catalog": widget_catalog(),
+        "widget_app_options": [{"id": f'{item.get("ct")}/{item.get("name")}', "label": str(item.get("name") or "")} for item in state.get("apps", [])],
         "onboarding": onboarding_journey_payload(),
     }
 

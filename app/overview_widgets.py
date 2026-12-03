@@ -69,9 +69,12 @@ def export_widget(value):
     return json.dumps(validate_widget(value), ensure_ascii=False, indent=2, allow_nan=False)
 
 
+OFFICIAL_WIDGETS = json.loads("{\"apps.status\":{\"html\":\"<main></main>\",\"css\":\"main{display:grid;gap:8px;padding:4px}article{background:#1b2b40;border-radius:8px;padding:9px}small{display:block;color:#aabbd0}.good{color:#65d6a0}.warn{color:#f4c56a}.bad{color:#f87171}button{background:#243348;color:inherit;border:0;border-radius:6px;padding:8px;cursor:pointer}\",\"js\":\"pcc.data().then(rows=>{const root=document.querySelector('main');const selected=pcc.settings().selection||[];if(!selected.length){root.textContent='Selecciona fins a 3 aplicacions a Configurar.';return;}for(const id of selected.slice(0,3)){const r=rows.find(x=>x.id===id||x.label===id)||{label:id,value:'Desconegut'};const el=document.createElement('button');const name=document.createElement('strong');name.textContent=r.label;const status=document.createElement('small');status.textContent='● '+r.value;status.className=r.value==='En execució'?'good':r.value==='Aturada'||r.value==='No saludable'?'bad':'warn';el.append(name,status);el.onclick=()=>pcc.navigate(r.id||id);root.append(el)}});\"},\"disks.temperature\":{\"html\":\"<main></main>\",\"css\":\"main{display:grid;gap:8px;padding:4px}article{background:#1b2b40;border-radius:8px;padding:9px}small{display:block;color:#aabbd0}.good{color:#65d6a0}.warn{color:#f4c56a}.bad{color:#f87171}button{background:#243348;color:inherit;border:0;border-radius:6px;padding:8px;cursor:pointer}main{grid-template-columns:repeat(auto-fit,minmax(115px,1fr))}strong{font-size:11px;overflow-wrap:anywhere}.disk{margin:8px auto;width:65px;height:80px;border:2px solid #63758a;border-radius:7px;background:radial-gradient(circle at 50% 35%,#52667e 0 8%,#26364a 9% 29%,#8192a5 30% 32%,#142031 33%);display:flex;align-items:end;justify-content:center;padding-bottom:5px;box-sizing:border-box}progress{width:100%;height:8px;accent-color:#60a5fa}\",\"js\":\"pcc.data().then(rows=>{const root=document.querySelector('main');for(const r of rows){const el=document.createElement('article');const name=document.createElement('strong');name.textContent=r.label;const disk=document.createElement('div');disk.className='disk';const temp=document.createElement('b');temp.textContent=r.temperature==null?'— °C':r.temperature+' °C';temp.className=r.temperature==null?'warn':r.temperature>=(pcc.settings().critical??55)?'bad':r.temperature>=(pcc.settings().warning??45)?'warn':'good';disk.append(temp);const usage=document.createElement('small');usage.textContent=r.usage_percent==null?(r.pool?'Ús compartit · '+r.pool:'Ocupació no disponible'):r.usage_percent+'% ocupat';el.append(name,disk,usage);if(r.usage_percent!=null){const bar=document.createElement('progress');bar.max=100;bar.value=r.usage_percent;el.append(bar)}root.append(el)}});\"}}")
+
+
 def widget_catalog():
     return [validate_widget(dict(schema_version=SCHEMA_VERSION, id=key,
-                                 provider=key, title=label))
+                                 provider=key, title=label, **OFFICIAL_WIDGETS.get(key, {})))
             for key, (_, label) in PROVIDERS.items()]
 
 
@@ -108,7 +111,7 @@ def runtime_widget_rows(widget, inventory, feature):
             status = app_runtime_status(item)
             if widget.get("only_problems") and status == "En execució":
                 continue
-            rows.append({"id": key, "label": name, "value": status})
+            rows.append({"id": key, "label": name, "value": status, "ct": item.get("ct"), "name": name, "status": status})
     else:
         for item in inventory.get("resources") or []:
             key = str(item.get("vmid") or "")
@@ -165,7 +168,10 @@ def disk_widget_rows(widget, storage):
             value = f"{status} · {health or 'Sense dades'}" + (f" · {errors} errors" if errors else "")
         if widget.get("only_problems") and status == "OK":
             continue
-        rows.append({"id": key, "label": f"{source} · {name}", "value": value})
+        rows.append({"id": key, "label": f"{source} · {name}", "value": value,
+                     "name": name, "source": source, "temperature": temp if temperature and status != "Desconegut" else None,
+                     "usage_percent": disk.get("usage_pct"), "pool": next((p.get("name") for p in storage.get("truenas_pools", []) if disk in p.get("members", [])), None),
+                     "health": disk.get("health")})
     for source, field in (("Proxmox", "disk_error"), ("TrueNAS", "truenas_error")):
         if storage.get(field):
             rows.append({"id": source + "-error", "label": source, "value": "Desconegut · Font no disponible"})

@@ -248,10 +248,9 @@ def module_widget_rows(widget, data):
     def add(key, label, status, **fields):
         rows.append(dict(id=str(key), label=str(label), value=status, status=status, **fields))
     if provider == "backups.coverage":
-        for item in data.get("coverage", []):
-            coverage = item.get("coverage") or "No verificat"
-            add(item["vmid"], item.get("name") or item["vmid"], coverage,
-                vmid=item["vmid"], latest=item.get("latest"), coverage=coverage)
+        from app.backups import scheduled_rows
+        from datetime import datetime
+        rows = scheduled_rows(data, datetime.now().astimezone())
     elif provider == "projects.pending":
         for item in data.get("projects", []):
             actions = item.get("available_actions") or []
@@ -266,8 +265,14 @@ def module_widget_rows(widget, data):
     elif provider == "proxy.domains":
         for item in data.get("hosts", []):
             domains = item.get("domains") or []
-            add(item["id"], ", ".join(domains), "Habilitat" if item.get("enabled") else "Deshabilitat",
-                domains=domains, enabled=item.get("enabled"), certificate_id=item.get("certificate_id"))
+            if not item.get("enabled"):
+                continue
+            for domain in domains:
+                check = data.get("checks", {}).get(domain)
+                if not check:
+                    add(domain, domain, "Desconegut")
+                elif not check.get("reachable") or (check.get("status") or 0) >= 500 or check.get("status") == 404:
+                    add(domain, domain, "Crític", summary="HTTP "+str(check.get("status") or "sense resposta"))
     selection = set(widget.get("selection", []))
     if selection:
         rows = [r for r in rows if r["id"] in selection or r["label"] in selection]

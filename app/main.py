@@ -1682,11 +1682,14 @@ async def overview_module_widgets(samples: bool = False):
     from app.overview_widgets import module_widget_rows, attention_rows
     from app.project_provider import read_project_inventory
     definitions = {w["provider"]: w for w in widget_catalog()}
+    async def proxy_widget_data():
+        hosts, health = await asyncio.gather(proxy_hosts(), proxy_health())
+        return {**hosts, "checks": health.get("checks", {}).get("domains", {}), "checks_ok": health.get("ok", False)}
     providers = {
         "backups.coverage": get_backups,
         "projects.pending": lambda: read_project_inventory(site_config_store.SITE_CONFIG),
         "network.interfaces": get_network,
-        "proxy.domains": proxy_hosts,
+        "proxy.domains": proxy_widget_data,
     }
     zones = [z for z in overview_config_store.OVERVIEW_CONFIG.zones
              if z.type == "widget" and z.visible and z.config["widget"]["provider"] in providers]

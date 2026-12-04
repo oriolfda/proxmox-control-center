@@ -5211,8 +5211,12 @@ async def proxy_health():
 
     now=time.monotonic()
 
+    from app.npm_discovery import snapshot
+    rows = (await asyncio.to_thread(snapshot, site_config_store.SITE_CONFIG))["rows"]
+    inventory_key = repr(rows)
     if (
         _proxy_health_cache["data"]
+        and _proxy_health_cache.get("inventory_key") == inventory_key
         and now-_proxy_health_cache["time"] < 60
     ):
         return {
@@ -5221,8 +5225,7 @@ async def proxy_health():
             "checks": _proxy_health_cache["data"]
         }
 
-    from app.npm_discovery import snapshot
-    rows = (await asyncio.to_thread(snapshot, site_config_store.SITE_CONFIG))["rows"]
+
 
     domains={}
     targets={}
@@ -5258,6 +5261,7 @@ async def proxy_health():
         "targets":dict(zip(target_keys,target_results))
     }
 
+    _proxy_health_cache["inventory_key"]=inventory_key
     _proxy_health_cache["time"]=now
     _proxy_health_cache["data"]=checks
 

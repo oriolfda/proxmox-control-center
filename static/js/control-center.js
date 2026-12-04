@@ -8075,7 +8075,7 @@ async function overviewSaveDesignMode(){
 
 async function refreshOverviewModuleWidgets(samples=false){
   const model=overviewCache;
-  if(!samples&&!model?.zones?.some(z=>z.visible!==false&&["backups.coverage","projects.pending","network.interfaces","proxy.domains"].includes(z.config?.widget?.provider)))return;
+  if(!samples&&!model?.zones?.some(z=>z.visible!==false&&["overview.attention","backups.coverage","projects.pending","network.interfaces","proxy.domains"].includes(z.config?.widget?.provider)))return;
   try{const response=await fetch("/api/overview/widgets/modules"+(samples?"?samples=true":""),{cache:"no-store"});const data=await response.json();if(!response.ok||!data.ok||model!==overviewCache)return;for(const zone of model.zones)if(data.zones[zone.id])zone.widgets=data.zones[zone.id];model.widget_samples={...model.widget_samples,...data.samples};if(!overviewCustomize&&currentPage==="overview")updateOverviewLive();}catch(e){console.warn("Overview modules",e);}
 }
 
@@ -8142,6 +8142,7 @@ function overviewWidgetContent(zone){
   if(typeof overviewWidgetDefinition(zone)?.html==="string")return `<iframe class="pcc-programmable-widget" data-programmable-widget="${esc(zone.id)}" sandbox="allow-scripts" title="${esc(zone.config.widget.title)}" style="border:0;width:100%;height:100%;min-height:0;display:block"></iframe>`;
   const rows=zone.widgets||[];
   const provider=zone.config?.widget?.provider;
+  if(provider==="overview.attention"){if(rows.some(r=>r.id==="pending"))return '<span class="overview-muted">Consultant incidències…</span>';return rows.map(r=>`<div class="overview-widget"><span>${esc(r.label)}<small style="display:block;opacity:.65">${esc(r.source.split(".")[0])}</small></span><strong class="${r.status==="Crític"?"ow-bad":"ow-warn"}">${esc(r.summary)}</strong></div>`).join("")||'<span class="ow-good">Cap incidència detectada</span>';}
   const valid=rows.filter(r=>!["pending","unknown","empty"].includes(r.id));
   const healthy=r=>r.value==="En execució"||String(r.value).startsWith("OK ·");
   const problems=valid.filter(r=>!healthy(r));
@@ -8417,7 +8418,7 @@ async function loadOverview(){
   if(!response.ok)throw new Error("Overview API");
   const previous=overviewCache;
   overviewCache=await response.json();
-  for(const zone of overviewCache.zones||[]){if((zone.config?.widget?.provider?.startsWith("disks.")||["backups.coverage","projects.pending","network.interfaces","proxy.domains"].includes(zone.config?.widget?.provider))){const old=previous?.zones?.find(z=>z.id===zone.id);if(old&&JSON.stringify(old.config)===JSON.stringify(zone.config))zone.widgets=old.widgets;}}
+  for(const zone of overviewCache.zones||[]){if((zone.config?.widget?.provider?.startsWith("disks.")||["overview.attention","backups.coverage","projects.pending","network.interfaces","proxy.domains"].includes(zone.config?.widget?.provider))){const old=previous?.zones?.find(z=>z.id===zone.id);if(old&&JSON.stringify(old.config)===JSON.stringify(zone.config))zone.widgets=old.widgets;}}
   onboardingJourneyCache=overviewCache.onboarding||onboardingJourneyCache;
   updateSystemSetupIndicator(onboardingJourneyCache);
   if(!overviewCustomize&&!updateOverviewLive())renderOverview();

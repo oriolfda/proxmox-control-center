@@ -4,6 +4,7 @@ import re
 
 SCHEMA_VERSION = 1
 PROVIDERS = {
+    "overview.attention": ("overview", "Requereix la teva atenció"),
     "apps.status": ("apps", "Estat d'aplicacions"),
     "containers.pressure": ("containers", "Pressió de recursos"),
     "disks.temperature": ("disks", "Temperatura dels discos"),
@@ -274,3 +275,26 @@ def module_widget_rows(widget, data):
         normal = {"Programat", "Exclòs", "Sense accions disponibles", "UP", "up", "Habilitat"}
         rows = [r for r in rows if r["status"] not in normal]
     return rows
+
+
+def attention_rows(sources):
+    rows = []
+    for provider, items in sources.items():
+        for item in items:
+            status = item.get("status")
+            if item.get("id") in {"pending", "empty"}:
+                continue
+            if item.get("id") == "unknown":
+                severity = "Desconegut"
+            elif status in {"Crític", "Aturada", "No saludable"}:
+                severity = "Crític"
+            elif status in {"Avís", "Parcial", "Desconegut"}:
+                severity = "Avís"
+            elif provider == "projects.pending" and item.get("actions"):
+                severity = "Avís"
+            else:
+                continue
+            rows.append(dict(id=provider+"/"+str(item["id"]), label=item["label"],
+                             status=severity, source=provider, summary=item.get("summary") or item["value"],
+                             value=severity+" · "+item["value"]))
+    return sorted(rows, key=lambda row: ({"Crític":0,"Avís":1,"Desconegut":2}[row["status"]], row["source"], row["label"]))

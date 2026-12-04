@@ -1679,7 +1679,7 @@ _overview_module_lock = asyncio.Lock()
 
 @app.get("/api/overview/widgets/modules")
 async def overview_module_widgets(samples: bool = False):
-    from app.overview_widgets import module_widget_rows
+    from app.overview_widgets import module_widget_rows, attention_rows
     from app.project_provider import read_project_inventory
     definitions = {w["provider"]: w for w in widget_catalog()}
     providers = {
@@ -1690,7 +1690,8 @@ async def overview_module_widgets(samples: bool = False):
     }
     zones = [z for z in overview_config_store.OVERVIEW_CONFIG.zones
              if z.type == "widget" and z.visible and z.config["widget"]["provider"] in providers]
-    wanted = set(providers) if samples else {z.config["widget"]["provider"] for z in zones}
+    attention = [z for z in overview_config_store.OVERVIEW_CONFIG.zones if z.type == "widget" and z.visible and z.config["widget"]["provider"] == "overview.attention"]
+    wanted = set(providers) if samples or attention else {z.config["widget"]["provider"] for z in zones}
     async def read(provider):
         async with _overview_module_lock:
             cached = _overview_module_cache.get(provider)
@@ -1703,8 +1704,23 @@ async def overview_module_widgets(samples: bool = False):
             _overview_module_cache[provider] = (time.monotonic(), data)
             return provider, data
     data = dict(await asyncio.gather(*(read(p) for p in wanted)))
-    return {"ok": True, "zones": {z.id: module_widget_rows(z.config["widget"], data[z.config["widget"]["provider"]]) for z in zones},
-            "samples": {p: module_widget_rows(definitions[p], value) for p, value in data.items()}}
+    result = {z.id: module_widget_rows(z.config["widget"], data[z.config["widget"]["provider"]]) for z in zones}
+    sample_rows = {p: module_widget_rows(definitions[p], value) for p, value in data.items()}
+    if attention or samples:
+        features = feature_statuses()
+        sources = dict(sample_rows)
+        for provider, feature in (("apps.status", "apps"), ("containers.pressure", "containers")):
+            sources[provider] = runtime_widget_rows(definitions[provider], state, features.get(feature, {}))
+        try:
+            storage = await get_storage()
+            sources["disks.temperature"] = disk_widget_rows(definitions["disks.temperature"], storage)
+        except Exception:
+            sources["disks.temperature"] = [{"id":"unknown","label":"Discos","value":"No disponibles"}]
+        issues = attention_rows(sources)
+        sample_rows["overview.attention"] = issues
+        for z in attention:
+            result[z.id] = issues
+    return {"ok": True, "zones": result, "samples": sample_rows}
 
 
 @app.get("/api/overview/widgets/catalog")

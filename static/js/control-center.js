@@ -813,8 +813,8 @@ async function loadContainers(){
   await ensureDiscoverCatalog();
 
   const [resourcesResponse,appsResponse]=await Promise.all([
-    fetch("/api/containers",{cache:"no-store"}),
-    fetch("/api/apps",{cache:"no-store"})
+    pageRead("/api/containers",{cache:"no-store"}),
+    pageRead("/api/apps",{cache:"no-store"})
   ]);
 
   if(!resourcesResponse.ok)throw new Error("Containers API");
@@ -822,6 +822,7 @@ async function loadContainers(){
 
   const items=await resourcesResponse.json();
   const appData=await appsResponse.json();
+  if(currentPage!=="containers")return;
   const containerStatus=appData.features?.containers ||
     appData.providers?.proxmox;
 
@@ -7429,7 +7430,7 @@ async function loadDiscoverApps(targetAppId=null){
 }
 
 async function fetchAppsData(){
-  const r=await fetch("/api/apps",{cache:"no-store"});
+  const r=await pageRead("/api/apps",{cache:"no-store"});
   if(!r.ok)throw new Error("Apps API");
 
   const raw=await r.json();
@@ -7453,6 +7454,7 @@ async function loadApps(){
   await ensureDiscoverCatalog();
 
   const data=await fetchAppsData();
+  if(currentPage!=="apps")return;
   const appsFeature=data.features?.apps||data.providers?.docker;
 
   window.appUpdateAssessments=window.appUpdateAssessments||{};
@@ -7751,13 +7753,14 @@ async function loadProxy(){
   mountProxyControlsInHead();
 
   const [proxyResponse,appsResponse]=await Promise.all([
-    fetch("/api/proxy-hosts",{cache:"no-store"}),
-    fetch("/api/apps",{cache:"no-store"})
+    pageRead("/api/proxy-hosts",{cache:"no-store"}),
+    pageRead("/api/apps",{cache:"no-store"})
   ]);
 
   const proxies=await proxyResponse.json();
   const apps=await appsResponse.json();
 
+  if(currentPage!=="proxy")return;
   if(
     proxies.status==="not_configured" ||
     proxies.status==="unavailable" ||
@@ -7938,7 +7941,7 @@ function placeholder(title,text){
 }
 
 async function loadFeatureState(){
-  const response=await fetch("/api/features",{cache:"no-store"});
+  const response=await pageRead("/api/features",{cache:"no-store"});
   if(!response.ok)throw new Error("Features API");
   featureStateCache=await response.json();
   applyFeatureNavigation(featureStateCache.features||{});
@@ -8416,8 +8419,9 @@ async function saveOverviewModel(model){
 
 async function loadOverview(){
   await loadFeatureState();
-  const response=await fetch("/api/overview",{cache:"no-store"});
+  const response=await pageRead("/api/overview",{cache:"no-store"});
   if(!response.ok)throw new Error("Overview API");
+  if(currentPage!=="overview")return;
   const previous=overviewCache;
   overviewCache=await response.json();
   for(const zone of overviewCache.zones||[]){if((zone.config?.widget?.provider?.startsWith("disks.")||["overview.attention","backups.coverage","projects.pending","network.interfaces","proxy.domains"].includes(zone.config?.widget?.provider))){const old=previous?.zones?.find(z=>z.id===zone.id);if(old&&JSON.stringify(old.config)===JSON.stringify(zone.config))zone.widgets=old.widgets;}}
@@ -9575,7 +9579,7 @@ function oppositeOverviewSide(side){
 }
 
 async function loadAttentionAlerts(){
-  try{ const response=await fetch("/api/system/attention",{cache:"no-store"}); if(!response.ok)throw new Error("Attention API"); attentionAlertsCache=await response.json(); }
+  try{ const response=await pageRead("/api/system/attention",{cache:"no-store"}); if(!response.ok)throw new Error("Attention API"); attentionAlertsCache=await response.json(); }
   catch(_error){ attentionAlertsCache={count:0,alerts:[]}; }
   updateSystemSetupIndicator(onboardingJourneyCache,attentionAlertsCache); return attentionAlertsCache;
 }
@@ -9601,6 +9605,7 @@ async function renderSettings(){
   const journey=await loadSystemSetupJourney();
   const attention=await loadAttentionAlerts();
 
+  if(currentPage!=="settings")return;
   if(["ssh","infrastructure"].includes(overviewSettingsTab) && document.getElementById("sshWizard")?.hidden===false)return;
   document.getElementById("content").innerHTML=`
     <section class="settings-shell">
@@ -9895,14 +9900,14 @@ function statusMessage(status,provider){
 }
 
 async function loadSetupStatus(){
-  const response=await fetch("/api/setup/status",{cache:"no-store"});
+  const response=await pageRead("/api/setup/status",{cache:"no-store"});
   if(!response.ok)throw new Error("Setup status API");
   setupStatusCache=await response.json();
   return setupStatusCache;
 }
 
 async function loadSystemSetupJourney(){
-  const response=await fetch("/api/setup/journey",{cache:"no-store"});
+  const response=await pageRead("/api/setup/journey",{cache:"no-store"});
   if(!response.ok)throw new Error("Setup journey API");
   const data=await response.json();
   onboardingJourneyCache=data.onboarding||null;
@@ -11735,9 +11740,10 @@ const storageRaidExpanded=new Set();
 async function loadDisks(){
   setHead("Discos","Hardware físic i emmagatzematge");
 
-  const r=await fetch("/api/storage");
+  const r=await pageRead("/api/storage");
   if(!r.ok) throw new Error(`Storage API: ${r.status}`);
   const data=await r.json();
+  if(currentPage!=="disks")return;
   const storageFeature=data.status
     ? {status:data.status,available:data.status==="available"}
     : null;
@@ -12863,7 +12869,7 @@ function networkDetail(iface,data){
 }
 
 async function loadNetwork(){
-  const r=await fetch("/api/network",{cache:"no-store"});
+  const r=await pageRead("/api/network",{cache:"no-store"});
   const data=await r.json();
 
   if(!r.ok || !data.ok)
@@ -12892,6 +12898,7 @@ async function loadNetwork(){
   updateNetworkRates(data);
   await loadNetworkLastSpeedTests(data.interfaces||[]);
 
+  if(currentPage!=="network")return;
   if(!networkSelected && data.interfaces?.length)
     networkSelected=data.interfaces.find(x=>x.carrier)?.name||
       data.interfaces[0].name;
@@ -12944,56 +12951,81 @@ async function refreshContainersInPlace(){
   window.currentResources=items;
 }
 
-async function render(){
+const pageReadCache=new Map();
+const pageReadPending=new Map();
+const pageReadTTL={"/api/containers":5000,"/api/apps":10000,"/api/network":5000,"/api/proxy-hosts":30000,"/api/storage":120000,"/api/backups":300000,"/api/overview":10000,"/api/features":30000,"/api/setup/status":30000,"/api/setup/journey":60000,"/api/system/attention":60000};
+function refreshPageRead(url){
+  if(pageReadPending.has(url))return pageReadPending.get(url).then(r=>r.clone());
+  const pending=fetch(url,{cache:"no-store"}).then(async r=>{
+    if(r.ok){const copy=r.clone();const body=await copy.arrayBuffer();pageReadCache.set(url,{response:new Response(body,{status:r.status,headers:r.headers}),at:Date.now()});}
+    return r;
+  }).finally(()=>pageReadPending.delete(url));
+  pageReadPending.set(url,pending);
+  return pending.then(r=>r.clone());
+}
+function pageRead(url,options){
+  const cached=pageReadCache.get(url);
+  if(cached&&Date.now()-cached.at<(pageReadTTL[url]||5000))return Promise.resolve(cached.response.clone());
+  return refreshPageRead(url);
+}
+const pageEndpoints={overview:["/api/overview"],containers:["/api/containers","/api/apps"],apps:["/api/apps"],network:["/api/network"],proxy:["/api/proxy-hosts","/api/apps"],disks:["/api/storage"],backups:["/api/backups"]};
+let warming=false;
+async function warmPages(){
+  if(warming||onboardingActive||document.visibilityState!=="visible"||!featureStateCache)return;
+  warming=true;
   try{
-    const setupStatus=await loadSetupStatus();
-    if(setupStatus.status==="recovery_required"){
-      renderSetupRecovery(setupStatus);
-      return;
+    const urls=new Set();
+    for(const [page,endpoints] of Object.entries(pageEndpoints)){
+      const button=document.querySelector('nav button[data-page="'+page+'"]');
+      if(button&&!button.hidden)endpoints.forEach(url=>urls.add(url));
     }
-
+    const queue=[...urls].filter(url=>!pageReadCache.has(url)||Date.now()-pageReadCache.get(url).at>=pageReadTTL[url]);
+    await Promise.all(Array.from({length:2},async()=>{while(queue.length){const url=queue.shift();try{await refreshPageRead(url);}catch(e){console.debug("Prefetch",url,e);}}}));
+  }finally{warming=false;}
+}
+let renderedPage=null,renderSequence=0,globalRefresh=null;
+async function refreshGlobalState(){
+  if(globalRefresh)return globalRefresh;
+  globalRefresh=(async()=>{
+    const setupStatus=await loadSetupStatus();
+    if(setupStatus.status==="recovery_required"){renderSetupRecovery(setupStatus);return false;}
     onboardingActive=!!setupStatus.setup_required;
     document.body.classList.remove("setup-active");
     updateOnboardingNavigationLock();
-    await loadAttentionAlerts();
-    await loadSystemSetupJourney();
     await loadFeatureState();
-
-    if(currentPage==="containers"){
-      await loadContainers();
-    }else if(currentPage==="apps"){
-      if(appsView==="discover"){
-        await loadDiscoverApps();
-      }else{
-        await loadApps();
-      }
-    }else if(currentPage==="network"){
-      await loadNetwork();
-    }else if(currentPage==="proxy"){
-      await loadProxy();
-    }else if(currentPage==="overview"){
-      await loadOverview();
-    }else if(currentPage==="backups"){
-      await loadBackups();
-    }else if(currentPage==="disks"){
-      await loadDisks();
-    }else if(currentPage==="projects"){
-      window.renderDevProjectsPage?.();
-    }else if(currentPage==="settings"){
-      await renderSettings();
-    }
-    document.getElementById("globalStatus").textContent="Connectat";
+    Promise.allSettled([loadAttentionAlerts(),loadSystemSetupJourney()]);
+    return true;
+  })().finally(()=>globalRefresh=null);
+  return globalRefresh;
+}
+async function render(){
+  const sequence=++renderSequence;
+  const page=currentPage;
+  if(renderedPage!==page){
+    renderedPage=page;
+    setHead(featureLabel(page==="settings"?"Configuració":page),"");
+    document.getElementById("content").innerHTML='<div class="card" role="status">Carregant dades…</div>';
+  }
+  try{
+    if(!featureStateCache||!setupStatusCache){if(!await refreshGlobalState())return;}
+    if(sequence!==renderSequence||page!==currentPage)return;
+    if(page==="containers")await loadContainers();
+    else if(page==="apps"){if(appsView==="discover")await loadDiscoverApps();else await loadApps();}
+    else if(page==="network")await loadNetwork();
+    else if(page==="proxy")await loadProxy();
+    else if(page==="overview")await loadOverview();
+    else if(page==="backups")await loadBackups();
+    else if(page==="disks")await loadDisks();
+    else if(page==="projects")window.renderDevProjectsPage?.();
+    else if(page==="settings")await renderSettings();
+    if(sequence===renderSequence)document.getElementById("globalStatus").textContent="Connectat";
+    warmPages();
   }catch(e){
+    if(sequence!==renderSequence||page!==currentPage)return;
     console.error(e);
     document.getElementById("globalStatus").textContent="Error de connexió";
-    // Keep the mounted project view and its operation timers alive on transient API failure.
-    if(currentPage==="projects" && document.querySelector("#pcc-default-qa table"))return;
-    document.getElementById("content").innerHTML=
-      `<div class="card status ko">
-        No s'han pogut carregar les dades.<br><br>
-        <strong>${esc(e?.name||"Error")}:</strong>
-        ${esc(e?.message||String(e))}
-      </div>`;
+    if(page==="projects"&&document.querySelector("#pcc-default-qa table"))return;
+    document.getElementById("content").innerHTML='<div class="card status ko">No s’han pogut carregar les dades. '+esc(e.message||e)+'</div>';
   }
 }
 
@@ -13026,10 +13058,12 @@ document.getElementById("settingsButton")?.addEventListener("click",()=>{
 });
 
 render();
+setInterval(()=>{if(document.visibilityState==="visible")refreshGlobalState().catch(console.warn);},60000);
 refreshTimer=setInterval(()=>{
-  if(currentPage==="backups")return;
   if(document.visibilityState!=="visible")return;
   if(onboardingActive)return;
+  warmPages();
+  if(currentPage==="backups"||currentPage==="disks"||currentPage==="settings"||currentPage==="projects")return;
   // Keep the SSH wizard DOM intact while the user is editing.
   const sshWizard=document.getElementById("sshWizard");
   if(sshWizard && !sshWizard.hidden)return;
@@ -13928,9 +13962,10 @@ let backupsFilter="all", backupsLimit=15;
 async function loadBackups(){
   const request=++backupsRequest;
   setHead("Backups","Protecció de dades · Només lectura");
-  document.getElementById("content").innerHTML='<div class="card">Consultant backups…</div>';
+  if(backupsData)renderBackups();
+  else document.getElementById("content").innerHTML='<div class="card">Consultant backups…</div>';
   try{
-    const response=await fetch("/api/backups",{cache:"no-store"});
+    const response=await pageRead("/api/backups",{cache:"no-store"});
     if(!response.ok)throw Error("HTTP "+response.status);
     const data=await response.json();
     if(currentPage!=="backups"||request!==backupsRequest)return;
@@ -13978,7 +14013,7 @@ function renderBackups(){
   }
   document.getElementById("content").innerHTML=`<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px"><div style="display:flex;gap:4px;flex-wrap:wrap">${tabs.map(([id,label])=>`<button class="action-btn ${id===backupsView?"active":""}" style="${id===backupsView?"background:#334155":""}" data-backup-view="${id}">${label}</button>`).join("")}</div><div style="display:flex;gap:12px;align-items:center"><small>Actualitzat: ${e(backupsUpdated.toLocaleTimeString())}</small><button class="action-btn" id="backupRefresh">↻ Actualitzar</button></div></div><div style="max-height:calc(100dvh - 245px);overflow:auto;padding-bottom:12px">${Object.keys(d.errors).length?'<p style="color:#f59e0b">Consulta parcial: '+e(Object.keys(d.errors).join(", "))+'</p>':""}${body}</div>`;
   document.querySelectorAll("[data-backup-view]").forEach(b=>b.onclick=()=>{backupsView=b.dataset.backupView;renderBackups();});
-  document.getElementById("backupRefresh").onclick=loadBackups;
+  document.getElementById("backupRefresh").onclick=()=>{pageReadCache.delete("/api/backups");loadBackups();};
   const filter=document.getElementById("backupFilter");
   if(filter){filter.value=backupsFilter;filter.onchange=()=>{backupsFilter=filter.value;backupsLimit=15;renderBackups();};}
   const more=document.getElementById("backupMore");if(more)more.onclick=()=>{backupsLimit+=15;renderBackups();};

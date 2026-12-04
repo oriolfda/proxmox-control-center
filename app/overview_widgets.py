@@ -253,10 +253,8 @@ def module_widget_rows(widget, data):
         rows = scheduled_rows(data, datetime.now().astimezone())
     elif provider == "projects.pending":
         for item in data.get("projects", []):
-            actions = item.get("available_actions") or []
-            add(item.get("id"), item.get("name") or item.get("id"),
-                "Accions disponibles" if actions else "Sense accions disponibles",
-                actions=actions, deployed_commit=item.get("deployed_commit"), qa_commit=item.get("qa_commit"))
+            # Unified project actions are resolved by the same client model as Projects.
+            pass
     elif provider == "network.interfaces":
         for item in data.get("interfaces", []):
             name = item.get("name") or "?"

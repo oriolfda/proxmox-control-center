@@ -165,8 +165,9 @@ function reconcileProjectView(mount,draft){
  sync(before,current.slice(0,index),oldWrapper);
  sync(after,current.slice(index+1),null);
 }
-async function render(){
- const mount=document.getElementById("pcc-default-qa");
+async function render(snapshotOnly=false){
+ snapshotOnly=snapshotOnly===true;
+ const mount=snapshotOnly?document.createElement("section"):document.getElementById("pcc-default-qa");
  if(!mount||rendering)return;
  if(mount.querySelector("table")&&(defaultInFlight.size||adoptedTracking.size||Object.keys(readPending()).length)){scheduleOperationRefresh();return;}
  rendering=true;
@@ -432,6 +433,7 @@ async function render(){
    const result=rowResults.get(id)||routes.map(x=>rowResults.get(x.b?.project_id)).find(Boolean);const error=recovery||result?.success===false||routes.some(x=>/Error|Recuperació pendent|Estat no disponible/i.test(x.row.cells[4]?.textContent||""));const status=error?"red":busy||newer||!qaValidated||!productionCurrent||actions.querySelector("button")?"yellow":"green";row.dataset.projectStatus="true";row.dataset.status=status;row.dataset.qaValidated=String(qaValidated);row.cells[0].prepend(projectLed(status));row.hidden=!projectMatches(row);if(result&&!busy&&!actions.querySelector("button"))paintRowResult(row,result);
    if(busy){const active=routes.find(x=>x.b?.adoption?.pending_operation);if(active){const b=active.b;adoptedTracking.set(b.project_id+" / "+b.target_id,{project:b.project_id,target:b.target_id,commit:b.adoption.pending_operation.commit});}const local=[...defaultInFlight.entries()].find(([k])=>routes.some(x=>k.startsWith((x.b?.project_id||id)+" / ")));paintProjectProgress(row,id+" · "+(local?.[1].action|| (active?"Desplegant a "+targetLabel(active.b):"Operació en curs")));}
   }
+  if(snapshotOnly)return Array.from(body.rows).flatMap(row=>{const action=row.cells[3]?.querySelector("button");if(!action)return [];const label=row.cells[0].textContent.trim();return [{id:label,label,value:action.textContent,status:"Avís",summary:action.textContent,actions:[action.textContent]}];});
   table.appendChild(body);wrapper.appendChild(table);
   const layout=document.createElement("div");layout.style.cssText="display:grid;grid-template-columns:minmax(0,1.4fr) minmax(300px,1fr);gap:14px;align-items:start";layout.append(wrapper);if(unified.size){layout.appendChild(detail);choose(selectedProject);}else{layout.style.gridTemplateColumns="minmax(0,1fr)";}draft.appendChild(layout);
   if(Object.keys(pending).length){const refreshPending=document.createElement("button");refreshPending.type="button";refreshPending.textContent="Actualitzar operacions";refreshPending.onclick=render;draft.appendChild(refreshPending);}
@@ -478,6 +480,8 @@ async function render(){
  }catch(e){if(!mount.querySelector("table")&&!defaultInFlight.size)notice(mount,"Actualització no disponible: "+e.message,true);}
  finally{rendering=false;}
 }
+let overviewProjectCache=null,overviewProjectAt=0;
+window.readOverviewProjectActions=async function(){if(overviewProjectCache&&Date.now()-overviewProjectAt<60000)return overviewProjectCache;const result=await render(true);if(!Array.isArray(result))return [{id:"unknown",label:"Projectes",value:"No verificat",status:"Desconegut"}];overviewProjectCache=result;overviewProjectAt=Date.now();return result;};
 window.renderDevProjectsPage=function(){
  document.getElementById("title").textContent="Projectes";
  document.getElementById("subtitle").textContent="Projectes · Git → QA → Validació → Producció";

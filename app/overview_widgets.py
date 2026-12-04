@@ -269,7 +269,7 @@ def module_widget_rows(widget, data):
                 check = data.get("checks", {}).get(domain)
                 if not check:
                     add(domain, domain, "Desconegut")
-                elif not check.get("reachable") or (check.get("status") or 0) >= 500 or check.get("status") == 404:
+                elif check.get("health") == "Crític" or (not check.get("health") and (not check.get("reachable") or (check.get("status") or 0) >= 500 or check.get("status") == 404)):
                     add(domain, domain, "Crític", summary="HTTP "+str(check.get("status") or "sense resposta"))
     selection = set(widget.get("selection", []))
     if selection:

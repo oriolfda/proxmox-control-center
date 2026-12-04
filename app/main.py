@@ -5103,6 +5103,7 @@ async def app_logs(ct: int, name: str, component: str, tail: int = 200):
 
 
 
+_proxy_health_lock = asyncio.Lock()
 _proxy_health_cache = {
     "time": 0,
     "data": {}
@@ -5118,8 +5119,8 @@ async def check_http_endpoint(domain):
     cmd=[
         "curl",
         "-sk",
-        "--connect-timeout","1",
-        "--max-time","1",
+        "--connect-timeout","3",
+        "--max-time","5",
         "-o","/dev/null",
         "-w","%{http_code}",
     ]
@@ -5140,7 +5141,7 @@ async def check_http_endpoint(domain):
         status=int(status_text) if status_text.isdigit() else None
         ms=round((time.monotonic()-started)*1000)
 
-        if proc.returncode==0 and status is not None:
+        if proc.returncode==0 and status is not None and status >= 100:
             return {
                 "ok": status < 400,
                 "reachable": True,
@@ -5153,7 +5154,7 @@ async def check_http_endpoint(domain):
             "ok": False,
             "reachable": False,
             "scheme": "https",
-            "status": status,
+            "status": status if status and status >= 100 else None,
             "ms": ms,
             "error": stderr.decode().strip()[:160]
         }
@@ -5195,6 +5196,10 @@ async def check_tcp_endpoint(host,port):
 
 @app.get("/api/proxy-health")
 async def proxy_health():
+    async with _proxy_health_lock:
+        return await _proxy_health_read()
+
+async def _proxy_health_read():
     import sqlite3
     import json
     import time
@@ -5246,10 +5251,17 @@ async def proxy_health():
     domain_keys=list(domains)
     target_keys=list(targets)
 
-    domain_results=await asyncio.gather(*[
-        check_http_endpoint(domains[k])
-        for k in domain_keys
-    ])
+    semaphore = asyncio.Semaphore(5)
+    async def probe(domain):
+        async with semaphore:
+            result = await check_http_endpoint(domain)
+            if not result.get("reachable"):
+                result = await check_http_endpoint(domain)
+            status = result.get("status")
+            result["health"] = ("OK" if status and status < 400 else
+                                "Crític" if not status or status >= 500 or status == 404 else "Avís")
+            return result
+    domain_results=await asyncio.gather(*[probe(domains[k]) for k in domain_keys])
 
     target_results=await asyncio.gather(*[
         check_tcp_endpoint(*targets[k])

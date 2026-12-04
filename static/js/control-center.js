@@ -7635,7 +7635,8 @@ function healthState(result,type){
   if(!result)
     return {cls:"unknown",symbol:"·",text:"Encara no comprovat"};
 
-  if(type==="domain" && result.status!==null && result.status!==undefined){
+  if(type==="domain" && result.health==="Crític")return {cls:"broken",symbol:"×",text:result.status?`HTTP ${result.status}`:"HTTP sense resposta"};
+  if(type==="domain" && result.status>=100){
     if(result.status>=400)
       return {
         cls:"warning",

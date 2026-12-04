@@ -40,8 +40,15 @@ async def discover(get):
     )
     storages, tasks, copies = [], [], {}
     copies_by_storage = {}
+    timezones = {}
     for node in nodes:
         name = node["node"]
+        try:
+            clock = await get(f"/nodes/{name}/time", None)
+            if isinstance(clock, dict) and clock.get("timezone"):
+                timezones[name] = clock["timezone"]
+        except Exception:
+            pass
         history, storage = await asyncio.gather(
             query("Historial "+name, f"/nodes/{name}/tasks", {"typefilter":"vzdump","limit":100}),
             query("Storage "+name, f"/nodes/{name}/storage", {"content":"backup"}),
@@ -65,7 +72,7 @@ async def discover(get):
     coverage = [dict(vmid=int(g["vmid"]), name=g.get("name"), node=g.get("node"),
                      coverage=coverage_for(dict(g,vmid=int(g["vmid"])),jobs,"Programació" not in errors),
                      latest=copies.get(int(g["vmid"]))) for g in guests if g.get("type") in ("qemu","lxc")]
-    return dict(jobs=jobs, coverage=coverage, copies_by_storage=copies_by_storage, tasks=sorted(tasks,key=lambda x:x.get("starttime",0),reverse=True), storages=storages, replication=replication, errors=errors)
+    return dict(timezones=timezones, jobs=jobs, coverage=coverage, copies_by_storage=copies_by_storage, tasks=sorted(tasks,key=lambda x:x.get("starttime",0),reverse=True), storages=storages, replication=replication, errors=errors)
 
 
 def previous_schedule(schedule, now):
@@ -96,11 +103,25 @@ def scheduled_rows(data, now):
         for job in data.get("jobs", []):
             if coverage_for(guest, [job]) != "Programat":
                 continue
-            due = previous_schedule(job.get("schedule"), now)
+            zone = data.get("timezones", {}).get(guest.get("node"))
+            try:
+                local_now = now.astimezone(ZoneInfo(zone)) if zone else now
+            except Exception:
+                local_now = now
+            due = previous_schedule(job.get("schedule"), local_now)
             latest = guest.get("latest")
             # A copy on a different storage is not evidence for this job.
             latest = data.get("copies_by_storage", {}).get(str(job.get("storage")), {}).get(str(guest["vmid"]))
-            status = "Desconegut" if due is None or data.get("errors") else "OK" if latest and latest >= due else "Avís" if now.timestamp()-due < 3600 else "Crític"
+            # Match successful per-guest history to the scheduled run, as in Backups.
+            successful = [int(t["endtime"]) for t in data.get("tasks", [])
+                          if str(t.get("id")) == str(guest["vmid"]) and t.get("status") == "OK"
+                          and t.get("endtime") and t.get("node") in (None, guest.get("node"))
+                          and (not t.get("storage") or t.get("storage") == job.get("storage"))]
+            # History without a destination is usable only when the guest has one matching job.
+            matching = [j for j in data.get("jobs", []) if coverage_for(guest, [j]) == "Programat"]
+            if len(matching) == 1 and successful:
+                latest = max([latest or 0] + successful)
+            status = "Desconegut" if due is None else "OK" if latest and latest >= due else "Avís" if now.timestamp()-due < 3600 else "Desconegut" if data.get("errors") or not zone else "Crític"
             rows.append(dict(id=str(job.get("id"))+"/"+str(guest["vmid"]), label=guest.get("name") or str(guest["vmid"]), status=status, value=status, latest=latest, due=due, schedule=job.get("schedule"), storage=job.get("storage")))
     return rows + external_scheduled_rows(data.get("external", {}), now)
 
@@ -150,11 +171,16 @@ def previous_cron(schedule, now):
 
 def external_scheduled_rows(external, now):
     rows = []
+    zone = external.get("timezone")
+    try:
+        local_now = now.astimezone(ZoneInfo(zone)) if zone else now
+    except Exception:
+        local_now = now
     for kind, tasks in external.get("tasks", {}).items():
         for task in tasks:
             if not task.get("enabled") or not task.get("automatic") or not task.get("schedule"):
                 continue
-            due = previous_cron(task["schedule"], now)
+            due = previous_cron(task["schedule"], local_now)
             latest = task.get("latest_success")
             state = str(task.get("state") or "").upper()
             status = "Desconegut"
@@ -163,7 +189,7 @@ def external_scheduled_rows(external, now):
                     status = "OK"
                 elif state in {"RUNNING", "WAITING"} or now.timestamp()-due < 3600:
                     status = "Avís"
-                elif state in {"ERROR", "FAILED", "ABORTED"} or latest:
+                elif state in {"ERROR", "FAILED", "ABORTED"} or (latest and zone):
                     status = "Crític"
             rows.append(dict(id=f"truenas/{kind}/{task['id']}", label="TrueNAS · "+(task.get("name") or task.get("source") or kind), status=status, value=status, latest=latest, due=due, schedule=task["schedule"], storage=task.get("target"), source="TrueNAS"))
     return rows

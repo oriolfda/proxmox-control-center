@@ -45,6 +45,10 @@ async def discover_external(remote, configured):
         return result
     script = """import json, subprocess
 out = {}
+try:
+    out["timezone"] = json.loads(subprocess.check_output(["midclt","call","system.general.config"], timeout=8, stderr=subprocess.DEVNULL)).get("timezone")
+except Exception:
+    pass
 for key, method in %r.items():
     try:
         rows = json.loads(subprocess.check_output(['midclt','call',method], timeout=8, stderr=subprocess.DEVNULL))
@@ -55,6 +59,7 @@ print(json.dumps(out))
 """ % METHODS
     try:
         data = json.loads(await remote("python3 -c "+shlex.quote(script)))
+        result["timezone"] = data.get("timezone")
         for kind in METHODS:
             rows = data.get(kind)
             if not isinstance(rows, list):

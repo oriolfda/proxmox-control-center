@@ -1,6 +1,7 @@
 """Optional external storage backup discovery; only read-only middleware queries."""
 import json
 import shlex
+from datetime import datetime
 
 METHODS = {"snapshots": "pool.snapshottask.query", "replications": "replication.query",
            "cloud": "cloudsync.query", "rsync": "rsynctask.query"}
@@ -8,7 +9,7 @@ METHODS = {"snapshots": "pool.snapshottask.query", "replications": "replication.
 # Never return credentials, remote attributes, or full middleware objects.
 def normalize(kind, row):
     schedule = row.get("schedule") or {}
-    if isinstance(schedule, dict):
+    if isinstance(schedule, dict) and schedule:
         schedule = " ".join(str(schedule.get(k, "*")) for k in ("minute", "hour", "dom", "month", "dow"))
     state = row.get("state") or row.get("job") or {}
     if not isinstance(state, dict):
@@ -16,9 +17,25 @@ def normalize(kind, row):
     sources = row.get("source_datasets") or row.get("dataset") or row.get("path") or ""
     if isinstance(sources, list):
         sources = ", ".join(str(x) for x in sources)
-    return dict(id=row.get("id"), name=row.get("name") or row.get("description") or "",
+    latest = None
+    if str(state.get("state") or "").upper() in {"SUCCESS", "FINISHED"}:
+        value = state.get("datetime") or state.get("time_finished")
+        if isinstance(value, dict):
+            value = value.get("$date")
+            if isinstance(value, (int, float)):
+                value = value / 1000
+        try:
+            if isinstance(value, (int, float)):
+                latest = int(value)
+            elif isinstance(value, str):
+                parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+                if parsed.tzinfo:
+                    latest = int(parsed.timestamp())
+        except (ValueError, OverflowError):
+            pass
+    return dict(latest_success=latest, id=row.get("id"), name=row.get("name") or row.get("description") or "",
                 source=sources, target=row.get("target_dataset") or row.get("remotehost") or "",
-                direction=row.get("direction") or "", schedule=str(schedule),
+                direction=row.get("direction") or "", schedule=str(schedule) if schedule else "",
                 enabled=row.get("enabled", True), automatic=row.get("auto", True),
                 state=state.get("state") or "", lifetime=str(row.get("lifetime_value") or "")+" "+str(row.get("lifetime_unit") or ""))
 

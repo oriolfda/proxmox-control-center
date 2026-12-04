@@ -72,6 +72,10 @@ def previous_schedule(schedule, now):
     # Common Proxmox calendar schedules; unsupported expressions remain unknown.
     match = re.fullmatch(r"(?:(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+)?(\d{1,2}):(\d{2})", str(schedule or "").strip())
     if not match:
+        monthly = re.fullmatch(r"(?:\*-\*-)?(\d{1,2})\s+(\d{1,2}):(\d{2})", str(schedule or "").strip())
+        if monthly:
+            day, hour, minute = map(int, monthly.groups())
+            return previous_cron(f"{minute} {hour} {day} * *", now)
         return None
     day, hour, minute = match.groups()
     if int(hour)>23 or int(minute)>59:
@@ -98,4 +102,68 @@ def scheduled_rows(data, now):
             latest = data.get("copies_by_storage", {}).get(str(job.get("storage")), {}).get(str(guest["vmid"]))
             status = "Desconegut" if due is None or data.get("errors") else "OK" if latest and latest >= due else "Avís" if now.timestamp()-due < 3600 else "Crític"
             rows.append(dict(id=str(job.get("id"))+"/"+str(guest["vmid"]), label=guest.get("name") or str(guest["vmid"]), status=status, value=status, latest=latest, due=due, schedule=job.get("schedule"), storage=job.get("storage")))
+    return rows + external_scheduled_rows(data.get("external", {}), now)
+
+
+def previous_cron(schedule, now):
+    fields = str(schedule).split()
+    if len(fields) != 5:
+        return None
+    limits = [(0,59),(0,23),(1,31),(1,12),(0,7)]
+    def parse(field, lo, hi):
+        values = set()
+        for part in field.split(","):
+            base, sep, step = part.partition("/")
+            stride = int(step) if sep else 1
+            if stride < 1:
+                raise ValueError()
+            if base == "*":
+                start, end = lo, hi
+            elif "-" in base:
+                start, end = map(int, base.split("-"))
+            else:
+                start = end = int(base)
+            if not lo <= start <= end <= hi:
+                raise ValueError()
+            values.update(range(start,end+1,stride))
+        return values
+    try:
+        minutes,hours,days,months,weekdays = [parse(f,*bounds) for f,bounds in zip(fields,limits)]
+    except ValueError:
+        return None
+    if 7 in weekdays:
+        weekdays.add(0)
+    for offset in range(367):
+        date = now - timedelta(days=offset)
+        dom = date.day in days
+        dow = (date.weekday()+1)%7 in weekdays
+        day_ok = (dom or dow) if fields[2] != "*" and fields[4] != "*" else (dom and dow)
+        if date.month not in months or not day_ok:
+            continue
+        for hour in sorted(hours,reverse=True):
+            for minute in sorted(minutes,reverse=True):
+                candidate = date.replace(hour=hour,minute=minute,second=0,microsecond=0)
+                if candidate <= now:
+                    return int(candidate.timestamp())
+    return None
+
+
+def external_scheduled_rows(external, now):
+    rows = []
+    for kind, tasks in external.get("tasks", {}).items():
+        for task in tasks:
+            if not task.get("enabled") or not task.get("automatic") or not task.get("schedule"):
+                continue
+            due = previous_cron(task["schedule"], now)
+            latest = task.get("latest_success")
+            state = str(task.get("state") or "").upper()
+            status = "Desconegut"
+            if due is not None:
+                if latest and latest >= due:
+                    status = "OK"
+                elif state in {"RUNNING", "WAITING"} or now.timestamp()-due < 3600:
+                    status = "Avís"
+                elif state in {"ERROR", "FAILED", "ABORTED"} or latest:
+                    status = "Crític"
+            rows.append(dict(id=f"truenas/{kind}/{task['id']}", label="TrueNAS · "+(task.get("name") or task.get("source") or kind), status=status, value=status, latest=latest, due=due, schedule=task["schedule"], storage=task.get("target"), source="TrueNAS"))
     return rows

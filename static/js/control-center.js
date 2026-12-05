@@ -8192,12 +8192,12 @@ function overviewZoneHtml(zone,journey){
       <i class="zone-connector bottom" data-side="bottom"></i>
       <i class="zone-connector left" data-side="left"></i>
 
-      <header class="overview-zone-head">
-        <div>
-          <h2>${esc(zone.config?.widget?.title||zone.label||featureLabel(zone.feature_id))}</h2>
-          <span>${esc(featureLabel(zone.feature_id))}</span>
+      <header class="overview-zone-head" ${zone.type==="widget"?'style="padding:3px 5px;min-height:0;background:transparent;gap:5px"':""}>
+        <div style="min-width:0">
+          <h2 ${zone.type==="widget"?'style="font-size:12px;line-height:1.2;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"':""} title="${esc(zone.config?.widget?.title||zone.label||featureLabel(zone.feature_id))}">${esc(zone.config?.widget?.title||zone.label||featureLabel(zone.feature_id))}</h2>
+          ${zone.type==="widget"?"":`<span>${esc(featureLabel(zone.feature_id))}</span>`}
         </div>
-        ${zone.type==="widget"&&widgets.some(r=>r.status==="Crític"||/^(Crític|Aturada|No saludable)/.test(r.value))?'<span class="overview-badge unavailable">Crític</span>':zone.type==="widget"&&widgets.some(r=>r.status==="Avís"||/^(Avís|Parcial|Desconegut)/.test(r.value))?'<span class="overview-badge not_configured">Revisar</span>':overviewBadge(status)}
+        ${zone.type==="widget"?`<span style="flex:none;font-size:12px;color:${widgets.some(r=>r.status==="Crític")?"#f87171":widgets.some(r=>r.status==="Avís"||r.status==="Desconegut")?"#f4c56a":widgets.length&&widgets.every(r=>r.status==="OK"||r.status==="En execució")?"#65d6a0":"#94a3b8"}" title="${esc(status||"Desconegut")}">●</span>`:overviewBadge(status)}
       </header>
 
       <div class="overview-zone-body">

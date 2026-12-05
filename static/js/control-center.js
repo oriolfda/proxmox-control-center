@@ -9839,24 +9839,24 @@ async function renderSettings(){
 
 function orchestratorLifecycleHtml(item){
   const lifecycle=item?.lifecycle;
-  if(!lifecycle)return '<small>Gestió del cicle de vida: dades encara no disponibles en aquesta versió del backend.</small>';
+  if(!lifecycle)return `<small>${esc(window.PCCI18n.t("Gestió del cicle de vida: dades encara no disponibles en aquesta versió del backend."))}</small>`;
   const labels={
-    native_protocol_not_verified:"Compatibilitat del protocol natiu pendent",
-    runtime_identity_not_verified:"Identitat del servei instal·lat pendent de verificar",
-    installed_version_unknown:"Versió instal·lada desconeguda",
-    installed_commit_unknown:"Commit instal·lat desconegut",
-    backup_not_verified:"Còpia de seguretat no verificada",
-    discovery_not_verified:"Descoberta segura pendent",
-    registration_disabled:"Registre desactivat",
-    unsupported_adapter:"Adaptador no compatible"
+    native_protocol_not_verified:window.PCCI18n.t("Compatibilitat del protocol natiu pendent"),
+    runtime_identity_not_verified:window.PCCI18n.t("Identitat del servei instal·lat pendent de verificar"),
+    installed_version_unknown:window.PCCI18n.t("Versió instal·lada desconeguda"),
+    installed_commit_unknown:window.PCCI18n.t("Commit instal·lat desconegut"),
+    backup_not_verified:window.PCCI18n.t("Còpia de seguretat no verificada"),
+    discovery_not_verified:window.PCCI18n.t("Descoberta segura pendent"),
+    registration_disabled:window.PCCI18n.t("Registre desactivat"),
+    unsupported_adapter:window.PCCI18n.t("Adaptador no compatible")
   };
   const blockers=Array.isArray(lifecycle.blockers)?lifecycle.blockers:[];
   return `
     <div class="overview-muted" style="margin-top:8px">
-      <strong>Cicle de vida · només lectura</strong>
-      <small>Adopció: ${lifecycle.adoption==="blocked"?"Bloquejada":"Pendent de validació"} · Actualització: ${lifecycle.upgrade==="blocked"?"Bloquejada":"Pendent de validació"}</small>
-      ${blockers.length?`<small>Requisits pendents:</small><ul>${blockers.map(code=>`<li>${esc(labels[code]||code)}</li>`).join("")}</ul>`:""}
-      <small>No hi ha accions d'instal·lació ni d'actualització habilitades.</small>
+      <strong>${esc(window.PCCI18n.t("Cicle de vida · només lectura"))}</strong>
+      <small>${esc(window.PCCI18n.t("Adopció"))}: ${lifecycle.adoption==="blocked"?window.PCCI18n.t("Bloquejada"):window.PCCI18n.t("Pendent de validació")} · ${esc(window.PCCI18n.t("Actualització"))}: ${lifecycle.upgrade==="blocked"?window.PCCI18n.t("Bloquejada"):window.PCCI18n.t("Pendent de validació")}</small>
+      ${blockers.length?`<small>${esc(window.PCCI18n.t("Requisits pendents"))}:</small><ul>${blockers.map(code=>`<li>${esc(labels[code]||code)}</li>`).join("")}</ul>`:""}
+      <small>${esc(window.PCCI18n.t("No hi ha accions d'instal·lació ni d'actualització habilitades."))}</small>
     </div>`;
 }
 
@@ -9866,44 +9866,44 @@ function settingsOrchestratorsHtml(data){
   const nativeCount=items.filter(item=>item.adapter_kind==="native-v1"&&!item.integrated).length;
   const status=data?.status||"unavailable";
   const hint=status==="invalid_configuration"
-    ?"El registre d'orquestradors natius no és vàlid."
+    ?window.PCCI18n.t("El registre d'orquestradors natius no és vàlid.")
     :status==="unavailable"
-      ?"No s'ha pogut consultar l'inventari."
+      ?window.PCCI18n.t("No s'ha pogut consultar l'inventari.")
       :items.some(item=>item.integrated)
-        ?"El motor natiu es comprova localment. Els orquestradors externs tenen una connexió independent."
+        ?window.PCCI18n.t("El motor natiu es comprova localment. Els orquestradors externs tenen una connexió independent.")
       :nativeCount>0
-        ?"Orquestradors natius registrats: "+nativeCount+". Comprova manualment la connexió per veure'n l'estat."
+        ?window.PCCI18n.t("Orquestradors natius registrats") + ": "+nativeCount+". "+window.PCCI18n.t("Comprova manualment la connexió per veure'n l'estat.")
         :existing
-          ?"Integració existent de Projectes detectada. Encara no hi ha orquestradors natius registrats."
+          ?window.PCCI18n.t("Integració existent de Projectes detectada. Encara no hi ha orquestradors natius registrats.")
         :items.length===0
-          ?"Encara no hi ha orquestradors configurats."
-          :"Inventari local. La connectivitat no s'ha verificat.";
+          ?window.PCCI18n.t("Encara no hi ha orquestradors configurats.")
+          :window.PCCI18n.t("Inventari local. La connectivitat no s'ha verificat.");
   const check=projectsOrchestratorCheck;
   return `
-    <h2>Infraestructura · Orquestradors</h2>
-    <p class="overview-muted">Inventari i comprovació de lectura. Sense accions de desplegament ni canvis de configuració.</p>
+    <h2>${esc(window.PCCI18n.t("Infraestructura · Orquestradors"))}</h2>
+    <p class="overview-muted">${esc(window.PCCI18n.t("Inventari i comprovació de lectura. Sense accions de desplegament ni canvis de configuració."))}</p>
     <p class="overview-muted">${esc(hint)}</p>
     <div class="settings-list">
       ${items.map(item=>item.integrated?`
         <div class="settings-row">
-          <div><strong>Default Orchestrator</strong><span>Natiu · Integrat a PCC</span>
-          <small>Actualització i versió: amb PCC · Commit: ${esc(String(item.commit||"unknown").slice(0,12))}</small>
-          <small>Desplegament QA · Validació · Promoció · Desplegament PROD</small></div>
-          <div class="settings-integration-actions"><span class="badge">${esc(item.status==="reachable"?"Disponible · "+item.project_count+" projectes":"No disponible")}</span></div>
+          <div><strong>Default Orchestrator</strong><span>${esc(window.PCCI18n.t("Natiu · Integrat a PCC"))}</span>
+          <small>${esc(window.PCCI18n.t("Actualització i versió: amb PCC · Commit"))}: ${esc(String(item.commit||"unknown").slice(0,12))}</small>
+          <small>${esc(window.PCCI18n.t("Desplegament QA · Validació · Promoció · Desplegament PROD"))}</small></div>
+          <div class="settings-integration-actions"><span class="badge">${esc(item.status==="reachable"?window.PCCI18n.t("Disponible")+" · "+item.project_count+" "+window.PCCI18n.t("projectes"):window.PCCI18n.t("No disponible"))}</span></div>
         </div>`:`
         <div class="settings-row">
           <div>
-            <strong>${esc(item.adapter_kind==="existing-projects"?"Orquestrador de Projectes · extern":item.id)}</strong>
-            <span>${esc(item.endpoint)} · ${esc(item.adapter_kind==="existing-projects"?"Integració de lliuraments existent":item.adapter_kind)}</span>
-            ${item.adapter_kind==="existing-projects" ? '<small>Protocol natiu v1 pendent de comprovar</small>' + (check && check.endpoint===item.endpoint ? ' <small>Última comprovació (anterior): ' + esc(new Date(check.checkedAt).toLocaleTimeString("ca-ES")) + '</small>' : "") : (nativeOrchestratorChecks.get(item.id)?.endpoint===item.endpoint ? '<small>Última comprovació (anterior): ' + esc(new Date(nativeOrchestratorChecks.get(item.id).checkedAt).toLocaleTimeString("ca-ES")) + '</small>' : "")}
+            <strong>${esc(item.adapter_kind==="existing-projects"?window.PCCI18n.t("Orquestrador de Projectes · extern"):item.id)}</strong>
+            <span>${esc(item.endpoint)} · ${esc(item.adapter_kind==="existing-projects"?window.PCCI18n.t("Integració de lliuraments existent"):item.adapter_kind)}</span>
+            ${item.adapter_kind==="existing-projects" ? `<small>${esc(window.PCCI18n.t("Protocol natiu v1 pendent de comprovar"))}</small>` + (check && check.endpoint===item.endpoint ? ' <small>'+esc(window.PCCI18n.t("Última comprovació (anterior)"))+': ' + esc(new Date(check.checkedAt).toLocaleTimeString()) + '</small>' : "") : (nativeOrchestratorChecks.get(item.id)?.endpoint===item.endpoint ? '<small>'+esc(window.PCCI18n.t("Última comprovació (anterior)"))+': ' + esc(new Date(nativeOrchestratorChecks.get(item.id).checkedAt).toLocaleTimeString()) + '</small>' : "")}
             ${item.adapter_kind==="native-v1"&&nativeOrchestratorChecks.get(item.id)?.endpoint===item.endpoint&&nativeOrchestratorChecks.get(item.id)?.discoveryVerified===true
-              ?'<small>Descoberta HTTPS i identitat del protocol verificades · identitat del runtime i procedència de la versió pendents</small>'
+              ?`<small>${esc(window.PCCI18n.t("Descoberta HTTPS i identitat del protocol verificades · identitat del runtime i procedència de la versió pendents"))}</small>`
               :""}
             ${orchestratorLifecycleHtml(item)}
           </div>
           <div class="settings-integration-actions">
-            <span class="badge" data-orchestrator-status="${esc(item.id)}">${esc(item.adapter_kind==="existing-projects"&&check&&check.endpoint===item.endpoint?(check.status==="reachable"?"Accessible · "+check.projectCount+" projectes":"No disponible"):item.adapter_kind==="native-v1"&&nativeOrchestratorChecks.get(item.id)?.endpoint===item.endpoint?(nativeOrchestratorChecks.get(item.id).status==="reachable"?"Accessible · "+nativeOrchestratorChecks.get(item.id).projectCount+" projectes":"No disponible"):item.status==="disabled"?"Desactivat":item.status==="configured_not_verified"?"Configurat · no verificat":"Sense verificar")}</span>
-            ${item.adapter_kind==="existing-projects"?`<button type="button" class="mini-btn" data-orchestrator-check="projects-provider" data-orchestrator-endpoint="${esc(item.endpoint)}">Comprovar connexió</button>`:item.adapter_kind==="native-v1"&&item.enabled?`<button type="button" class="mini-btn" data-orchestrator-check="${esc(item.id)}" data-orchestrator-endpoint="${esc(item.endpoint)}">Comprovar connexió</button>`:""}
+            <span class="badge" data-orchestrator-status="${esc(item.id)}">${esc(item.adapter_kind==="existing-projects"&&check&&check.endpoint===item.endpoint?(check.status==="reachable"?window.PCCI18n.t("Accessible")+" · "+check.projectCount+" "+window.PCCI18n.t("projectes"):window.PCCI18n.t("No disponible")):item.adapter_kind==="native-v1"&&nativeOrchestratorChecks.get(item.id)?.endpoint===item.endpoint?(nativeOrchestratorChecks.get(item.id).status==="reachable"?window.PCCI18n.t("Accessible")+" · "+nativeOrchestratorChecks.get(item.id).projectCount+" "+window.PCCI18n.t("projectes"):window.PCCI18n.t("No disponible")):item.status==="disabled"?window.PCCI18n.t("Desactivat"):item.status==="configured_not_verified"?window.PCCI18n.t("Configurat · no verificat"):window.PCCI18n.t("Sense verificar"))}</span>
+            ${item.adapter_kind==="existing-projects"?`<button type="button" class="mini-btn" data-orchestrator-check="projects-provider" data-orchestrator-endpoint="${esc(item.endpoint)}">${esc(window.PCCI18n.t("Comprovar connexió"))}</button>`:item.adapter_kind==="native-v1"&&item.enabled?`<button type="button" class="mini-btn" data-orchestrator-check="${esc(item.id)}" data-orchestrator-endpoint="${esc(item.endpoint)}">${esc(window.PCCI18n.t("Comprovar connexió"))}</button>`:""}
           </div>
         </div>
       `).join("")}

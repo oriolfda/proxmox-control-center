@@ -8855,10 +8855,11 @@ function overviewLogicalRect(zone){
 }
 
 function overviewRectsOverlap(left,right){
-  return left.x < right.x + right.w
-    && left.x + left.w > right.x
-    && left.y < right.y + right.h
-    && left.y + left.h > right.y;
+  // Compare rendered rectangles, not the invisible trailing grid gutter.
+  const a=overviewViewportForRect(left),b=overviewViewportForRect(right);
+  const epsilon=0.01;
+  return a.px < b.px+b.pw-epsilon && a.px+a.pw > b.px+epsilon
+    && a.py < b.py+b.ph-epsilon && a.py+a.ph > b.py+epsilon;
 }
 
 function overviewCandidateRect(targetZone,targetSide,draggedSize){
@@ -8905,10 +8906,10 @@ function overviewWithinCanvasBounds(rect){
   const width=canvas?.clientWidth||OVERVIEW_VIEWPORT.width;
   const height=Math.max(canvas?.clientHeight||0,canvas?.scrollHeight||0,OVERVIEW_VIEWPORT.height);
   const viewport=overviewViewportForRect(rect);
-  return viewport.px>=margin
-    && viewport.py>=margin
-    && viewport.px+viewport.pw<=width-margin
-    && viewport.py+viewport.ph<=height-margin;
+  return viewport.px>=margin-0.01
+    && viewport.py>=margin-0.01
+    && viewport.px+viewport.pw<=width-margin+0.01
+    && viewport.py+viewport.ph<=height-margin+0.01;
 }
 
 function overviewRectViolatesCanvasMargin(rect){
@@ -9399,7 +9400,7 @@ function overviewResizeCandidate(resize,clientX,clientY){
   const candidate=at(1);
   if(!free||overviewCanPlaceRect(candidate,resize.zoneId))return candidate;
   // Stop at the nearest legal boundary rather than rejecting the entire resize.
-  let lo=0,hi=1,best=at(0);
+  let lo=0,hi=1,best=resize.lastValidRect||at(0);
   for(let i=0;i<24;i++){
     const mid=(lo+hi)/2,rect=at(mid);
     if(overviewCanPlaceRect(rect,resize.zoneId)){lo=mid;best=rect;}else hi=mid;

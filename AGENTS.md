@@ -217,7 +217,7 @@ not merely application logs.
 
 The generic product must be designed for internationalization.
 
-User-visible strings must progressively move out of hard-coded UI logic.
+All user-visible application strings MUST be translated through i18n across every tab, widget, setting, dialog and wizard. Preserve internal identifiers, API values, configuration keys and functional behavior. CI must check translation coverage and relevant functional regressions.
 
 Do not combine i18n work with unrelated behavioral refactors unless required.
 

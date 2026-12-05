@@ -8051,6 +8051,19 @@ function overviewApplyDraftLayout(model){
 }
 
 const overviewColorSelection=new Set();
+// Capture before drag handlers; programmable iframe bodies are inert in design mode.
+document.addEventListener("pointerdown",event=>{
+  if(!overviewCustomize||!event.ctrlKey||event.button!==0)return;
+  const zone=event.target.closest(".overview-zone[data-zone]");
+  if(!zone||!zone.closest(".connectable-overview.customizing"))return;
+  event.preventDefault();event.stopImmediatePropagation();
+  const id=zone.dataset.zone;
+  if(overviewColorSelection.has(id))overviewColorSelection.delete(id);else overviewColorSelection.add(id);
+  overviewPaintColorSelection();
+},true);
+document.addEventListener("click",event=>{
+  if(overviewCustomize&&event.ctrlKey&&event.target.closest(".connectable-overview.customizing .overview-zone")){event.preventDefault();event.stopImmediatePropagation();}
+},true);
 function overviewPaintColorSelection(){
   document.querySelectorAll(".overview-zone").forEach(el=>{const selected=overviewCustomize&&overviewColorSelection.has(el.dataset.zone);el.style.outline=selected?"2px solid #60a5fa":"";el.style.outlineOffset=selected?"-2px":"";el.setAttribute("data-color-selected",String(selected));});
 }
@@ -8163,7 +8176,7 @@ function overviewWidgetDefinition(zone){
 }
 function overviewBackupAge(timestamp){const seconds=Math.max(0,Date.now()/1000-timestamp);return seconds<3600?"Fa "+Math.floor(seconds/60)+" min":seconds<86400?"Fa "+Math.floor(seconds/3600)+" h":"Fa "+Math.floor(seconds/86400)+" d";}
 function overviewWidgetContent(zone){
-  if(typeof overviewWidgetDefinition(zone)?.html==="string")return `<iframe class="pcc-programmable-widget" data-programmable-widget="${esc(zone.id)}" sandbox="allow-scripts" title="${esc(zone.config.widget.title)}" style="border:0;width:100%;height:100%;min-height:0;display:block"></iframe>`;
+  if(typeof overviewWidgetDefinition(zone)?.html==="string")return `<iframe class="pcc-programmable-widget" data-programmable-widget="${esc(zone.id)}" sandbox="allow-scripts" title="${esc(zone.config.widget.title)}" style="border:0;width:100%;height:100%;min-height:0;display:block;pointer-events:${overviewCustomize?"none":"auto"}"></iframe>`;
   const rows=zone.widgets||[];
   const provider=zone.config?.widget?.provider;
   if(provider==="projects.pending")return rows.map(r=>`<div class="overview-widget"><span>${esc(r.label)}</span><strong>${esc(r.value)}</strong></div>`).join("")||'<span class="ow-good">Cap acció pendent</span>';
@@ -8849,7 +8862,6 @@ function wireOverviewInteractions(){
   overviewPaintColorSelection();
   document.querySelectorAll(".overview-zone").forEach(zone=>{
     zone.addEventListener("pointerdown",event=>{
-      if(event.ctrlKey&&event.button===0&&!event.target.closest("button,.overview-resize-handle,.zone-connector")){event.preventDefault();event.stopPropagation();const id=zone.dataset.zone;if(overviewColorSelection.has(id))overviewColorSelection.delete(id);else overviewColorSelection.add(id);overviewPaintColorSelection();return;}
       if(event.target.closest("button"))return;
       if(event.target.closest(".overview-resize-handle"))return;
       startOverviewDrag(event,zone.dataset.zone,false);

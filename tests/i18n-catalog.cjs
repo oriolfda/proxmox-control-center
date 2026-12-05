@@ -11,3 +11,7 @@ for(const match of source.matchAll(/(?:PCCI18n(?:\?\.)?\.?t\(|data-i18n(?:-title
 assert.ok(!source.includes("id=\"sshTitle\" data-i18n="),"SSH dynamic title must not be overwritten by observer");
 assert.ok(!source.includes("data-install-console-state data-i18n="),"Console state must not be overwritten by observer");
 assert.ok(source.includes("storageEsc(window.PCCI18n.t(\"Consultant backups…\"))"),"Backup loading must use in-scope escape helper");
+
+const qaSource=require("node:fs").readFileSync(require("node:path").join(__dirname,"../static/js/default-qa.js"),"utf8");
+new (require("node:vm").Script)(qaSource);
+for(const match of qaSource.matchAll(/PCCI18n\.t\("([^"\n]+)"\)/g))for(const catalog of Object.values(i.catalogs))assert.ok(Object.hasOwn(catalog,match[1]),match[1]);

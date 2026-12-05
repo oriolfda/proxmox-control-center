@@ -24,7 +24,7 @@ body > main{padding-top:10px}
   <div class="brand">Proxmox Control Center <span class="ui-build">v0.9.0-dev.30</span></div>
   <h1 id="title" data-i18n="Overview">Overview</h1>
   <div class="system-status">
-    <b>●</b> <span id="globalStatus">Connectat</span>
+    <b>●</b> <span id="globalStatus" data-i18n-initial="Connectat">Connectat</span>
     <button id="settingsButton" class="header-settings" data-page="settings" title="Settings" data-i18n-title="Settings">⚙</button>
   </div>
 </header>
@@ -41,9 +41,9 @@ body > main{padding-top:10px}
   <div class="page-head"><div><div id="subtitle" class="subtitle"></div></div><div id="summary" class="summary"></div></div>
 </nav>
 <main><div id="content"></div></main>
-<div id="modalBackdrop" class="modal-backdrop"><div class="modal" role="dialog" aria-modal="true"><div class="modal-icon" id="modalIcon">↻</div><div class="modal-content"><h2 id="modalTitle">Confirmació</h2><p id="modalText"></p><div class="modal-target" id="modalTarget"></div><div class="modal-actions"><button class="modal-button secondary" id="modalCancel" data-i18n="Cancel·lar">Cancel·lar</button><button class="modal-button danger" id="modalForce" style="display:none" data-i18n="Forçar aturada">Forçar aturada</button><button class="modal-button primary" id="modalConfirm" data-i18n="Confirmar">Confirmar</button></div></div></div></div>
+<div id="modalBackdrop" class="modal-backdrop"><div class="modal" role="dialog" aria-modal="true"><div class="modal-icon" id="modalIcon">↻</div><div class="modal-content"><h2 id="modalTitle" data-i18n-initial="Confirmació">Confirmació</h2><p id="modalText"></p><div class="modal-target" id="modalTarget"></div><div class="modal-actions"><button class="modal-button secondary" id="modalCancel" data-i18n="Cancel·lar">Cancel·lar</button><button class="modal-button danger" id="modalForce" style="display:none" data-i18n="Forçar aturada">Forçar aturada</button><button class="modal-button primary" id="modalConfirm" data-i18n="Confirmar">Confirmar</button></div></div></div></div>
 <div id="logsBackdrop" class="logs-backdrop"></div>
-<aside id="logsDrawer" class="logs-drawer"><div class="logs-header"><div><div class="logs-title">Logs · <span id="logsApp"></span></div><div class="logs-subtitle" id="logsHost"></div></div><button class="logs-close" onclick="closeLogs()">×</button></div><div class="logs-toolbar"><label>Component<select id="logsComponent"></select></label><label>Línies<select id="logsTail"><option value="100">100</option><option value="200" selected>200</option><option value="500">500</option><option value="1000">1000</option></select></label><button class="action-btn" onclick="refreshLogs()">↻ Actualitzar</button><label class="logs-auto"><input type="checkbox" id="logsAuto">Auto</label></div><div id="logsStatus" class="logs-status"></div><pre id="logsOutput" class="logs-output">Carregant...</pre></aside>
+<aside id="logsDrawer" class="logs-drawer"><div class="logs-header"><div><div class="logs-title"><span data-i18n="Logs">Logs</span> · <span id="logsApp"></span></div><div class="logs-subtitle" id="logsHost"></div></div><button class="logs-close" onclick="closeLogs()">×</button></div><div class="logs-toolbar"><label><span data-i18n="Component">Component</span><select id="logsComponent"></select></label><label><span data-i18n="Línies">Línies</span><select id="logsTail"><option value="100">100</option><option value="200" selected>200</option><option value="500">500</option><option value="1000">1000</option></select></label><button class="action-btn" onclick="refreshLogs()">↻ <span data-i18n="Actualitzar">Actualitzar</span></button><label class="logs-auto"><input type="checkbox" id="logsAuto"><span data-i18n="Auto">Auto</span></label></div><div id="logsStatus" class="logs-status"></div><pre id="logsOutput" class="logs-output" data-i18n-initial="Carregant...">Carregant...</pre></aside>
 <script src="/static/js/i18n.js"></script>
 <script src="/static/js/app-config.js"></script>
 <script src="/static/js/control-center.js"></script>

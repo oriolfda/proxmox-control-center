@@ -3,6 +3,8 @@
 "use strict";
 const catalogs={
   "ca": {
+    "Logs": "Registres",
+    "Auto": "Auto",
     "Overview": "Overview",
     "Containers": "Containers",
     "Apps": "Apps",
@@ -82,6 +84,8 @@ const catalogs={
     "Ocupació no disponible": "Ocupació no disponible"
   },
   "en": {
+    "Logs": "Logs",
+    "Auto": "Auto",
     "Overview": "Overview",
     "Containers": "Containers",
     "Apps": "Apps",
@@ -161,6 +165,8 @@ const catalogs={
     "Ocupació no disponible": "Usage unavailable"
   },
   "es": {
+    "Logs": "Registros",
+    "Auto": "Auto",
     "Overview": "Vista general",
     "Containers": "Contenedores",
     "Apps": "Aplicaciones",
@@ -240,6 +246,8 @@ const catalogs={
     "Ocupació no disponible": "Ocupación no disponible"
   },
   "gl": {
+    "Logs": "Rexistros",
+    "Auto": "Auto",
     "Overview": "Vista xeral",
     "Containers": "Contedores",
     "Apps": "Aplicacións",
@@ -319,6 +327,8 @@ const catalogs={
     "Ocupació no disponible": "Ocupación non dispoñible"
   },
   "eu": {
+    "Logs": "Erregistroak",
+    "Auto": "Auto",
     "Overview": "Ikuspegi orokorra",
     "Containers": "Edukiontziak",
     "Apps": "Aplikazioak",
@@ -425,6 +435,9 @@ function applyOverview(){
 }
 const overviewOriginal=new WeakMap();
 
+function applyInitial(){
+ document.querySelectorAll("[data-i18n-initial]").forEach(el=>{const key=el.dataset.i18nInitial;if(el.textContent===key)el.textContent=t(key);});
+}
 function apply(){
  document.documentElement.lang=locale;
  document.querySelectorAll("[data-i18n]").forEach(el=>{el.textContent=t(el.dataset.i18n);});
@@ -434,5 +447,5 @@ function apply(){
 }
 function setLocale(value){if(!Object.hasOwn(languages,value))return false;locale=value;try{localStorage.setItem("pcc.locale",value);}catch(_){}apply();return true;}
 root.PCCI18n={t,setLocale,apply,languages,catalogs,get locale(){return locale;}};
-if(typeof document!=="undefined"){document.addEventListener("DOMContentLoaded",()=>{apply();new MutationObserver(applyOverview).observe(document.body,{subtree:true,childList:true,characterData:true});});document.addEventListener("change",e=>{if(e.target.matches("[data-pcc-locale]"))setLocale(e.target.value);});}
+if(typeof document!=="undefined"){document.addEventListener("DOMContentLoaded",()=>{applyInitial();apply();new MutationObserver(applyOverview).observe(document.body,{subtree:true,childList:true,characterData:true});});document.addEventListener("change",e=>{if(e.target.matches("[data-pcc-locale]"))setLocale(e.target.value);});}
 })(globalThis);

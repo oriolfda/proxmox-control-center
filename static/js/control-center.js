@@ -8146,9 +8146,10 @@ function overviewWidgetDefinition(zone){
   const widget=zone?.config?.widget;
   if(!widget)return widget;
   const official=overviewCache?.widget_catalog?.find(w=>w.id===widget.id);
-  if(official?.html&&widget.id===widget.provider&&((widget.provider==="overview.resources"&&widget.js?.includes("const sorted=[...valid]"))||(widget.provider==="overview.deployments"&&widget.js?.includes("td.className=/^(Validat|Al dia)"))||(widget.provider==="overview.infrastructure"&&widget.js?.includes("Serveis disponibles"))))return {...widget,html:official.html,css:official.css,js:official.js};
+  if(official?.html&&widget.id===widget.provider&&((widget.provider==="overview.resources"&&(widget.js?.includes("const sorted=[...valid]")||widget.js?.includes("const history=new Map();function render(rows)")))||(widget.provider==="overview.deployments"&&widget.js?.includes("td.className=/^(Validat|Al dia)"))||(widget.provider==="overview.infrastructure"&&widget.js?.includes("Serveis disponibles"))))return {...widget,html:official.html,css:official.css,js:official.js};
   if(widget.id==="disks.temperature"&&official?.html&&widget.js?.includes("Ús compartit")&&!widget.js.includes("member_count")&&widget.js.includes("const disk=document.createElement('div')"))return {...widget,html:official.html,css:official.css,js:official.js};
   if(official?.html && widget.id===widget.provider && widget.js?.includes("const a=document.createElement(\'article\'),h=document.createElement(\'header\')") && widget.css?.startsWith("main{display:grid;gap:6px;padding:4px}article{min-width:0}") && widget.html==="<main></main>")return {...widget,html:official.html,css:official.css,js:official.js};
+  if(official?.html&&widget.id===widget.provider&&widget.provider==="overview.capacity"&&widget.js===official.js&&widget.css?.startsWith("main{display:grid;gap:6px;padding:4px}"))return {...widget,css:official.css};
   return typeof widget.html!=="string"&&official?.html?{...official,...widget}:widget;
 }
 function overviewBackupAge(timestamp){const seconds=Math.max(0,Date.now()/1000-timestamp);return seconds<3600?"Fa "+Math.floor(seconds/60)+" min":seconds<86400?"Fa "+Math.floor(seconds/3600)+" h":"Fa "+Math.floor(seconds/86400)+" d";}
@@ -13021,6 +13022,8 @@ async function warmPages(){
     }
     const queue=[...urls].filter(url=>!pageReadCache.has(url)||Date.now()-pageReadCache.get(url).at>=pageReadTTL[url]);
     await Promise.all(Array.from({length:2},async()=>{while(queue.length){const url=queue.shift();try{await refreshPageRead(url);}catch(e){console.debug("Prefetch",url,e);}}}));
+    const projectsTab=document.querySelector('nav button[data-page="projects"]');
+    if(projectsTab&&!projectsTab.hidden)await window.refreshProjectsBackground?.();
   }finally{warming=false;}
 }
 let renderedPage=null,renderSequence=0,globalRefresh=null;

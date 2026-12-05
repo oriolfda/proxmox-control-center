@@ -8140,6 +8140,7 @@ function overviewWidgetDefinition(zone){
   if(!widget)return widget;
   const official=overviewCache?.widget_catalog?.find(w=>w.id===widget.id);
   if(widget.id==="disks.temperature"&&official?.html&&widget.js?.includes("Ús compartit")&&!widget.js.includes("member_count")&&widget.js.includes("const disk=document.createElement('div')"))return {...widget,html:official.html,css:official.css,js:official.js};
+  if(official?.html && widget.id===widget.provider && widget.js?.includes("const a=document.createElement(\'article\'),h=document.createElement(\'header\')") && widget.css?.startsWith("main{display:grid;gap:6px;padding:4px}article{min-width:0}") && widget.html==="<main></main>")return {...widget,html:official.html,css:official.css,js:official.js};
   return typeof widget.html!=="string"&&official?.html?{...official,...widget}:widget;
 }
 function overviewWidgetContent(zone){

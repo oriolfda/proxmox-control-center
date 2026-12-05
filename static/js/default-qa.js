@@ -445,15 +445,15 @@ async function render(snapshotOnly=false){
   if(!statuses.some(entry=>entry.binding.project_id==="test-qa-suite-default-lab"&&entry.binding.target_id==="test-qa")){
    const candidate=document.createElement("p");candidate.className="pj-muted";candidate.style.margin="0";candidate.setAttribute("role","status");let candidateStatus="unavailable",physicalStatus="not_checked",contract={};
    try{const preview=await get("/api/deployer/lab-candidate");candidateStatus=preview.status;physicalStatus=preview.physical_isolation;contract=preview;}catch(_){}
-   const labels={not_configured:"Default Deployer pendent de configuració",compatible:"Configuració compatible (validació de rutes lèxica)",conflict:"Conflicte amb la configuració existent",registered:"Binding registrat però absent de l’inventari",unavailable:"Validació no disponible"};
-   candidate.textContent="Laboratori candidat: qa-suite-default-lab · "+(candidateStatus==="registered"?"Inventari inconsistent · Sense accions de desplegament":"No registrat · Sense accions de desplegament")+" · "+(labels[candidateStatus]||labels.unavailable);const physicalLabels={verified:"Directoris verificats (comprovació puntual)",not_verified:"Aïllament físic no verificat",not_checked:"Aïllament físic no comprovat"};
+   const labels={not_configured:window.PCCI18n.t("Default Deployer pendent de configuració"),compatible:window.PCCI18n.t("Configuració compatible (validació de rutes lèxica)"),conflict:window.PCCI18n.t("Conflicte amb la configuració existent"),registered:window.PCCI18n.t("Binding registrat però absent de l’inventari"),unavailable:window.PCCI18n.t("Validació no disponible")};
+   candidate.textContent="Laboratori candidat: qa-suite-default-lab · "+(candidateStatus==="registered"?window.PCCI18n.t("Inventari inconsistent · Sense accions de desplegament"):window.PCCI18n.t("No registrat · Sense accions de desplegament"))+" · "+(labels[candidateStatus]||labels.unavailable);const physicalLabels={verified:window.PCCI18n.t("Directoris verificats (comprovació puntual)"),not_verified:window.PCCI18n.t("Aïllament físic no verificat"),not_checked:window.PCCI18n.t("Aïllament físic no comprovat")};
    candidate.textContent+=" · "+(physicalLabels[physicalStatus]||physicalLabels.not_checked)+" · Registre desactivat";labPanel.appendChild(candidate);
    const controls=document.createElement("div");controls.className="pj-muted";controls.style.cssText="display:flex;flex-wrap:wrap;gap:8px;align-items:center";
-   const explanation=document.createElement("p");explanation.textContent="Autorització explícita necessària · Registre i recuperació encara no habilitats";explanation.style.cssText="flex-basis:100%;margin:0";controls.appendChild(explanation);
-   for(const label of ["Autoritzar registre","Registrar laboratori","Recuperar configuració"]){
+   const explanation=document.createElement("p");explanation.textContent=window.PCCI18n.t("Autorització explícita necessària · Registre i recuperació encara no habilitats");explanation.style.cssText="flex-basis:100%;margin:0";controls.appendChild(explanation);
+   for(const label of [window.PCCI18n.t("Autoritzar registre"),window.PCCI18n.t("Registrar laboratori"),window.PCCI18n.t("Recuperar configuració")]){
     const button=document.createElement("button");button.type="button";button.disabled=true;button.textContent=label;styledButton(button);button.style.opacity=".45";controls.appendChild(button);
    }
-   const simulation=document.createElement("button");simulation.type="button";simulation.textContent="Simular registre i recuperació";
+   const simulation=document.createElement("button");simulation.type="button";simulation.textContent=window.PCCI18n.t("Simular registre i recuperació");
    const allowedSimulation=!(contract.simulation_enabled!==true||contract.registration_enabled!==false||contract.recovery_enabled!==false||contract.authorization?.state!=="disabled");
    simulation.disabled=!allowedSimulation||simulationRunning;styledButton(simulation);
    const output=document.createElement("div");output.style.cssText="flex-basis:100%;margin-top:4px";output.setAttribute("role","status");output.setAttribute("aria-live","polite");
@@ -462,9 +462,9 @@ async function render(snapshotOnly=false){
     simulationRunning=true;simulationResult=null;simulation.disabled=true;paintSimulation(output);
     try{
      const result=await get("/api/deployer/lab-simulation",{method:"POST"});
-     if(result.status!=="succeeded"||result.mode!=="synthetic_transaction"||result.filesystem_transaction_checked!==true||result.temporary_isolation_checked!==true||result.restored_exactly!==true||result.registered!==false||result.deployable!==false)throw Error("Resultat no confirmat");
-     const phases={candidate_validated:"Candidat validat",temporary_isolation_verified:"Aïllament temporal verificat",backup_verified:"Backup verificat",atomic_registration_verified:"Escriptura atòmica verificada",recovery_verified:"Recuperació exacta",cleanup_completed:"Directori temporal eliminat"};
-     if(!Array.isArray(result.steps)||result.steps.join(",")!==Object.keys(phases).join(","))throw Error("Fases incompletes");
+     if(result.status!=="succeeded"||result.mode!=="synthetic_transaction"||result.filesystem_transaction_checked!==true||result.temporary_isolation_checked!==true||result.restored_exactly!==true||result.registered!==false||result.deployable!==false)throw Error(window.PCCI18n.t("Resultat no confirmat"));
+     const phases={candidate_validated:window.PCCI18n.t("Candidat validat"),temporary_isolation_verified:window.PCCI18n.t("Aïllament temporal verificat"),backup_verified:window.PCCI18n.t("Backup verificat"),atomic_registration_verified:window.PCCI18n.t("Escriptura atòmica verificada"),recovery_verified:window.PCCI18n.t("Recuperació exacta"),cleanup_completed:window.PCCI18n.t("Directori temporal eliminat")};
+     if(!Array.isArray(result.steps)||result.steps.join(",")!==Object.keys(phases).join(","))throw Error(window.PCCI18n.t("Fases incompletes"));
      simulationResult={steps:result.steps.map(step=>phases[step])};
     }catch(error){simulationResult={error:error.message};}
     finally{simulationRunning=false;paintSimulation(output);simulation.disabled=!allowedSimulation;if(!output.isConnected)render();}
@@ -478,7 +478,7 @@ async function render(snapshotOnly=false){
   if(mount.isConnected&&!adoptedTracking.size&&!defaultInFlight.size){mount.replaceChildren(...draft.childNodes);refreshAfterOperation=false;}else if(mount.isConnected&&!mount.querySelector("table")){mount.replaceChildren(...draft.childNodes);}
   scheduleOperationRefresh();
 
- }catch(e){if(!mount.querySelector("table")&&!defaultInFlight.size)notice(mount,"Actualització no disponible: "+e.message,true);}
+ }catch(e){if(!mount.querySelector("table")&&!defaultInFlight.size)notice(mount,window.PCCI18n.t("Actualització no disponible: ")+e.message,true);}
  finally{rendering=false;}
 }
 let overviewProjectCache=null,overviewProjectAt=0;
@@ -506,22 +506,22 @@ window.renderDeploymentInfrastructure=async function(){
  section("Serveis Git",services.map(x=>x.id+" · "+x.url+" · "+Object.keys(x.identities||{}).join(", ")+" · "+Object.entries(x.bindings||{}).map(([e,i])=>e+": "+i).join(", ")));
  const post=async(path,v)=>{await get("/api/deployer/"+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(v)});await window.renderDeploymentInfrastructure();};
  const action=(label,fn)=>{const b=document.createElement("button");b.textContent=label;mount.appendChild(styledButton(b));b.onclick=async()=>{try{await fn();}catch(e){notice(mount,e.message,true);}};};
- action("Afegir servei Git",async()=>{const v=await dialog("Servei Git","Configura el servei sense credencials.",{fields:[{name:"id",label:"Servei",options:[{id:"forgejo",name:"Forgejo"},{id:"github",name:"GitHub"}]},{name:"url",label:"URL SSH o HTTPS"}]});if(v)await post("git-services",v);});
+ action(window.PCCI18n.t("Afegir servei Git"),async()=>{const v=await dialog("Servei Git",window.PCCI18n.t("Configura el servei sense credencials."),{fields:[{name:"id",label:"Servei",options:[{id:"forgejo",name:"Forgejo"},{id:"github",name:"GitHub"}]},{name:"url",label:"URL SSH o HTTPS"}]});if(v)await post("git-services",v);});
  section("Identitats Git",services.flatMap(s=>Object.keys(s.identities||{}).map(i=>s.id+" · "+i)));
  for(const s of services){
- action("Afegir identitat · "+s.id,async()=>{if(s.url.startsWith("ssh:")){const ids=Object.keys(s.identities||{});if(!ids.length)throw Error("Cal una identitat Git amb clau de servidor verificada");
+ action(window.PCCI18n.t("Afegir identitat · ")+s.id,async()=>{if(s.url.startsWith("ssh:")){const ids=Object.keys(s.identities||{});if(!ids.length)throw Error(window.PCCI18n.t("Cal una identitat Git amb clau de servidor verificada"));
 const repos=(await get("/api/deployer/git-repositories?service_id="+encodeURIComponent(s.id))).repositories;
-const v=await dialog("Nova identitat SSH","PCC genera i conserva la clau privada. Reutilitza la confiança del servidor Git existent.",{fields:[{name:"identity",label:window.PCCI18n.t("Nom de la identitat")},{name:"trust_identity",label:"Identitat amb servidor verificat",options:ids.map(id=>({id,name:id}))},{name:"repository",label:"Repositori de prova (només lectura)",options:[...repos,{id:"manual",name:"Introduir un altre repositori…"}]},{name:"role",label:"Funció",options:[{id:"promoter",name:"Promoció"},{id:"deploy",name:"Desplegament"}]}]});if(!v)return;
+const v=await dialog(window.PCCI18n.t("Nova identitat SSH"),window.PCCI18n.t("PCC genera i conserva la clau privada. Reutilitza la confiança del servidor Git existent."),{fields:[{name:"identity",label:window.PCCI18n.t("Nom de la identitat")},{name:"trust_identity",label:window.PCCI18n.t("Identitat amb servidor verificat"),options:ids.map(id=>({id,name:id}))},{name:"repository",label:window.PCCI18n.t("Repositori de prova (només lectura)"),options:[...repos,{id:"manual",name:window.PCCI18n.t("Introduir un altre repositori…")}]},{name:"role",label:window.PCCI18n.t("Funció"),options:[{id:"promoter",name:window.PCCI18n.t("Promoció")},{id:"deploy",name:"Desplegament"}]}]});if(!v)return;
 const send=(path,body)=>get("/api/deployer/"+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
-if(v.repository==="manual"){const manual=await dialog("Repositori de prova","Obre un repositori del servei Git, prem Clone/Clonar, selecciona SSH i copia l’URL completa. No es modificarà el repositori.",{fields:[{name:"repository",label:"URL SSH",value:s.url+"/"}]});if(!manual)return;v.repository=manual.repository.trim();}
+if(v.repository==="manual"){const manual=await dialog(window.PCCI18n.t("Repositori de prova"),window.PCCI18n.t("Obre un repositori del servei Git, prem Clone/Clonar, selecciona SSH i copia l’URL completa. No es modificarà el repositori."),{fields:[{name:"repository",label:"URL SSH",value:s.url+"/"}]});if(!manual)return;v.repository=manual.repository.trim();}
 const key=await send("git-identities/prepare",{id:s.id,identity:v.identity,trust_identity:v.trust_identity});
-if(!await dialog("Registrar clau pública","A Forgejo o GitHub, entra amb l’usuari corresponent i afegeix aquesta clau a Settings → SSH Keys. Selecciona i copia la clau completa: "+key.public_key,{confirmLabel:"Clau registrada · Verificar"}))return;
-await send("git-identities/confirm",{id:s.id,identity:v.identity,repository:v.repository,promoter:v.role==="promoter"});notice(mount,"Identitat verificada i desada. La lectura està confirmada; l’escriptura es comprovarà en promocionar.",false);await window.renderDeploymentInfrastructure(mount);return;}if(location.protocol!=="https:"){notice(mount,"Cal HTTPS per introduir un token.",true);return;}const v=await dialog("Identitat HTTPS","Credencial independent de l’entorn.",{fields:[{name:"identity",label:window.PCCI18n.t("Identitat")},{name:"username",label:window.PCCI18n.t("Usuari")},{name:"token",label:"Token",secret:true}]});if(v)await post("git-identities",{id:s.id,...v});});
+if(!await dialog(window.PCCI18n.t("Registrar clau pública"),"A Forgejo o GitHub, entra amb l’usuari corresponent i afegeix aquesta clau a Settings → SSH Keys. Selecciona i copia la clau completa: "+key.public_key,{confirmLabel:window.PCCI18n.t("Clau registrada · Verificar")}))return;
+await send("git-identities/confirm",{id:s.id,identity:v.identity,repository:v.repository,promoter:v.role==="promoter"});notice(mount,window.PCCI18n.t("Identitat verificada i desada. La lectura està confirmada; l’escriptura es comprovarà en promocionar."),false);await window.renderDeploymentInfrastructure(mount);return;}if(location.protocol!=="https:"){notice(mount,"Cal HTTPS per introduir un token.",true);return;}const v=await dialog("Identitat HTTPS",window.PCCI18n.t("Credencial independent de l’entorn."),{fields:[{name:"identity",label:window.PCCI18n.t("Identitat")},{name:"username",label:window.PCCI18n.t("Usuari")},{name:"token",label:"Token",secret:true}]});if(v)await post("git-identities",{id:s.id,...v});});
  }
 
- section("Entorns de desplegament",environments.map(x=>x.id+" · "+x.address+" · "+x.user));
- for(const s of services){const ids=Object.keys(s.identities||{});if(ids.length)action("Identitat de promoció · "+s.id+" · "+(s.promoter||"No assignada"),async()=>{const v=await dialog("Identitat de promoció Git","Identitat amb permís d’escriptura, independent dels deployers.",{fields:[{name:"identity",label:window.PCCI18n.t("Identitat"),options:ids.map(id=>({id,name:id}))}]});if(v)await post("git-promoters",{id:s.id,...v});});}
- for(const s of services){const ids=Object.keys(s.identities||{});if(ids.length&&environments.length)action("Assignar identitat a entorn · "+s.id,async()=>{const v=await dialog("Assignar identitat Git","Selecciona una identitat existent.",{fields:[{name:"environment",label:"Entorn",options:environments.map(x=>({id:x.id,name:x.id}))},{name:"identity",label:window.PCCI18n.t("Identitat"),options:ids.map(id=>({id,name:id}))}]});if(v)await post("git-bindings",{id:s.id,...v});});}
+ section(window.PCCI18n.t("Entorns de desplegament"),environments.map(x=>x.id+" · "+x.address+" · "+x.user));
+ for(const s of services){const ids=Object.keys(s.identities||{});if(ids.length)action(window.PCCI18n.t("Identitat de promoció · ")+s.id+" · "+(s.promoter||window.PCCI18n.t("No assignada")),async()=>{const v=await dialog(window.PCCI18n.t("Identitat de promoció Git"),window.PCCI18n.t("Identitat amb permís d’escriptura, independent dels deployers."),{fields:[{name:"identity",label:window.PCCI18n.t("Identitat"),options:ids.map(id=>({id,name:id}))}]});if(v)await post("git-promoters",{id:s.id,...v});});}
+ for(const s of services){const ids=Object.keys(s.identities||{});if(ids.length&&environments.length)action(window.PCCI18n.t("Assignar identitat a entorn · ")+s.id,async()=>{const v=await dialog(window.PCCI18n.t("Assignar identitat Git"),window.PCCI18n.t("Selecciona una identitat existent."),{fields:[{name:"environment",label:"Entorn",options:environments.map(x=>({id:x.id,name:x.id}))},{name:"identity",label:window.PCCI18n.t("Identitat"),options:ids.map(id=>({id,name:id}))}]});if(v)await post("git-bindings",{id:s.id,...v});});}
  const installationInventory=await get("/api/deployer/inventory");
  section("Instal·lacions de projectes",[]);
  for(const b of installationInventory.bindings||[]){
@@ -531,39 +531,39 @@ await send("git-identities/confirm",{id:s.id,identity:v.identity,repository:v.re
   edit.onclick=async()=>{try{const a=b.adoption||{};const v=await dialog("Adoptar instal·lació existent",b.target_id+" · Només lectura del servidor; no desplega.",{confirmLabel:window.PCCI18n.t("Verificar i desar"),fields:[{name:"path",label:"Directori",value:a.path||""},{name:"compose",label:"Fitxer Compose",value:a.compose||"compose.yml"},{name:"name",label:"Projecte Docker",value:a.name||""},{name:"lock",label:window.PCCI18n.t("Bloqueig compartit"),value:a.lock||""},{name:"persistence",label:window.PCCI18n.t("Directoris persistents (separats per comes)"),value:(a.persistence||[]).join(",")}]});if(v)await post("adoption",{...v,project_id:b.project_id,target_id:b.target_id});}catch(e){notice(mount,e.message,true);}};
   if(b.adoption){const check=styledButton(document.createElement("button"));check.textContent=window.PCCI18n.t("Comprovar instal·lació");line.appendChild(check);check.onclick=async()=>{try{const result=await get(endpoint(b.project_id,b.target_id)+"/adopted-preflight",{method:"POST"});notice(mount,"Instal·lació compatible · "+b.target_id+" · "+result.commit.slice(0,12));}catch(e){notice(mount,e.message,true);}};}
  }
- action("Afegir entorn",async()=>{
- const v=await dialog("Afegir entorn","Indica la connexió existent. No es modificarà el servidor.",{fields:[{name:"id",label:"Identificador"},{name:"address",label:"IP"},{name:"user",label:"Usuari SSH existent"}]});if(!v)return;
+ action(window.PCCI18n.t("Afegir entorn"),async()=>{
+ const v=await dialog(window.PCCI18n.t("Afegir entorn"),window.PCCI18n.t("Indica la connexió existent. No es modificarà el servidor."),{fields:[{name:"id",label:"Identificador"},{name:"address",label:"IP"},{name:"user",label:"Usuari SSH existent"}]});if(!v)return;
  v.id=v.id.trim().toLowerCase();v.address=v.address.trim();v.user=v.user.trim();
- if(!/^[a-z][a-z0-9-]{1,24}$/.test(v.id))throw Error("Identificador invàlid");
+ if(!/^[a-z][a-z0-9-]{1,24}$/.test(v.id))throw Error(window.PCCI18n.t("Identificador invàlid"));
  const send=(path,body)=>get("/api/deployer/"+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
  const key=await send("environments/discover-key",{address:v.address});
- if(!await dialog("Verificar identitat del servidor","Compara aquesta empremta amb la del servidor (ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub). "+key.fingerprint,{confirmLabel:"Empremta verificada"}))return;
+ if(!await dialog(window.PCCI18n.t("Verificar identitat del servidor"),"Compara aquesta empremta amb la del servidor (ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub). "+key.fingerprint,{confirmLabel:window.PCCI18n.t("Empremta verificada")}))return;
  v.known_hosts=key.known_hosts;
  let credentials=(await get("/api/deployer/environment-credentials")).credentials;
- const choice=await dialog("Connexió SSH","Reutilitza una clau o importa-la localment. Genera una clau només si cal.",{fields:[{name:"mode",label:"Connexió",options:[...credentials,{id:"import",name:"Importar clau existent"},{id:"new",name:"Generar clau nova"}]}]});if(!choice)return;
+ const choice=await dialog(window.PCCI18n.t("Connexió SSH"),window.PCCI18n.t("Reutilitza una clau o importa-la localment. Genera una clau només si cal."),{fields:[{name:"mode",label:window.PCCI18n.t("Connexió"),options:[...credentials,{id:"import",name:window.PCCI18n.t("Importar clau existent")},{id:"new",name:window.PCCI18n.t("Generar clau nova")}]}]});if(!choice)return;
  if(choice.mode==="import"){
- const name=await dialog("Importar identitat","Importació local: la clau privada no passa pel navegador.",{fields:[{name:"id",label:window.PCCI18n.t("Nom de la identitat")}]});if(!name)return;
- if(!/^[a-z][a-z0-9-]{1,24}$/.test(name.id))throw Error("Identificador invàlid");
+ const name=await dialog(window.PCCI18n.t("Importar identitat"),window.PCCI18n.t("Importació local: la clau privada no passa pel navegador."),{fields:[{name:"id",label:window.PCCI18n.t("Nom de la identitat")}]});if(!name)return;
+ if(!/^[a-z][a-z0-9-]{1,24}$/.test(name.id))throw Error(window.PCCI18n.t("Identificador invàlid"));
  const command="docker compose exec -T control-center python -c 'import sys; from app.deployer_environments import import_ssh_identity; print(import_ssh_identity(sys.argv[1],sys.stdin.read()))' "+name.id+" < /PATH/TO/EXISTING_KEY";
- if(!await dialog("Importar al PCC","Executa des del directori Compose de PCC, substituint el camí per la clau SSH existent. No utilitzis una clau Git.",{confirmLabel:"Importada",fields:[{name:"command",label:"Comanda",value:command}]}))return;
+ if(!await dialog(window.PCCI18n.t("Importar al PCC"),window.PCCI18n.t("Executa des del directori Compose de PCC, substituint el camí per la clau SSH existent. No utilitzis una clau Git."),{confirmLabel:"Importada",fields:[{name:"command",label:"Comanda",value:command}]}))return;
  choice.mode="credential:deployer-ssh/"+name.id;
  }
  if(choice.mode==="new"){
  const prepared=await send("environments/prepare",v);
- if(!await dialog("Autoritzar clau nova","Només si no disposes d’una connexió existent. Aquesta comanda afegeix una clau a l’usuari indicat.",{confirmLabel:"Verificar",fields:[{name:"command",label:"Comanda al servidor",value:prepared.command}]}))return;
+ if(!await dialog(window.PCCI18n.t("Autoritzar clau nova"),window.PCCI18n.t("Només si no disposes d’una connexió existent. Aquesta comanda afegeix una clau a l’usuari indicat."),{confirmLabel:"Verificar",fields:[{name:"command",label:window.PCCI18n.t("Comanda al servidor"),value:prepared.command}]}))return;
  await send("environments/confirm",{id:v.id});
  }else{
  const payload={...v,credential_ref:choice.mode};
  const result=await send("environments/reuse",payload);
- const report=["ssh","docker","compose"].map(k=>k+": "+(result.checks[k]===true?"OK":result.checks[k]===false?"No disponible":"No comprovat")).join(" · ");
- if(!result.ok){await dialog("Entorn no registrat",report+" · Cal una connexió SSH amb accés Docker existent. No s’ha modificat el servidor.",{confirmLabel:window.PCCI18n.t("Tancar")});notice(mount,report+" · Entorn no registrat",true);return;}
- if(!await dialog("Entorn compatible",report,{confirmLabel:window.PCCI18n.t("Desar")}))return;
- if(!(await send("environments/reuse",{...payload,save:true})).saved)throw Error("Entorn no desat");
+ const report=["ssh","docker","compose"].map(k=>k+": "+(result.checks[k]===true?"OK":result.checks[k]===false?"No disponible":window.PCCI18n.t("No comprovat"))).join(" · ");
+ if(!result.ok){await dialog(window.PCCI18n.t("Entorn no registrat"),report+" · Cal una connexió SSH amb accés Docker existent. No s’ha modificat el servidor.",{confirmLabel:window.PCCI18n.t("Tancar")});notice(mount,report+" · Entorn no registrat",true);return;}
+ if(!await dialog(window.PCCI18n.t("Entorn compatible"),report,{confirmLabel:window.PCCI18n.t("Desar")}))return;
+ if(!(await send("environments/reuse",{...payload,save:true})).saved)throw Error(window.PCCI18n.t("Entorn no desat"));
  }
  const registered=(await get("/api/deployer/environments")).environments.some(e=>e.id===v.id);
- if(!registered)throw Error("Entorn no registrat: "+v.id);
+ if(!registered)throw Error(window.PCCI18n.t("Entorn no registrat: ")+v.id);
  await window.renderDeploymentInfrastructure();
- notice(mount,"Entorn registrat correctament: "+v.id);
+ notice(mount,window.PCCI18n.t("Entorn registrat correctament: ")+v.id);
  });
 
  }catch(e){notice(mount,e.message,true);}

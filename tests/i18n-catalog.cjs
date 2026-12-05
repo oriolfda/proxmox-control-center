@@ -15,3 +15,6 @@ assert.ok(source.includes("storageEsc(window.PCCI18n.t(\"Consultant backups…\"
 const qaSource=require("node:fs").readFileSync(require("node:path").join(__dirname,"../static/js/default-qa.js"),"utf8");
 new (require("node:vm").Script)(qaSource);
 for(const match of qaSource.matchAll(/PCCI18n\.t\("([^"\n]+)"\)/g))for(const catalog of Object.values(i.catalogs))assert.ok(Object.hasOwn(catalog,match[1]),match[1]);
+
+assert.ok(qaSource.includes('prod?.row.cells[4].textContent==="Desplegat a producció"'),"Preserve internal production state comparison");
+assert.ok(qaSource.includes('result.steps.join(",")!==Object.keys(phases).join(",")'),"Preserve simulation phase validation");

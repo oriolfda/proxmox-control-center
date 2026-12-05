@@ -10,6 +10,7 @@ from app.update_executor import (
 from app.update_rollback import (
     verify_rollback,
     build_rollback_plan,
+    execute_rollback_journaled,
 )
 from app.update_sessions import (
     load_session,
@@ -487,6 +488,24 @@ def execute_update_journaled(
                     time.time()
                 )
                 save_session(session)
+
+                # Only recover runtime automatically for a failed Forgejo API
+                # validation. Never restore persistent data implicitly.
+                if (action_type=="forgejo_api" and state["rollback_required"]
+                        and update_actions is None and validate_actions is None):
+                    try:
+                        verify_rollback(gate["manifest"], host)
+                        recovery=execute_rollback_journaled(gate["rollback_plan"], host, dry_run=False)
+                        previous=dict(action, target=session["plan"]["installed"])
+                        VALIDATE_ACTIONS["forgejo_api"](previous, host)
+                        state["rollback_required"]=False
+                        state["recovery"]=recovery
+                        session["status"]="rolled_back"
+                    except Exception as recovery_error:
+                        state["rollback_error"]=str(recovery_error)
+                        session["rollback_error"]=str(recovery_error)
+                    save_update_state(session_id,state)
+                    save_session(session)
 
                 raise
 

@@ -72,7 +72,7 @@ function defaultOperationBanner(mount){
  }
 }
 function beginDefaultOperation(mount,key,action){rowResults.delete(key.split(" / ")[0]);lastOperationMessage="";lastOperationError=false;mount.querySelector(".pj-notice")?.remove();defaultInFlight.set(key,{action,state:"executant"});defaultOperationBanner(mount);}
-function finishDefaultOperation(mount,key,success,message){defaultInFlight.delete(key);recordRowResult(mount,key,success,message);setTimeout(()=>{if(document.getElementById("pcc-default-qa"))render();},0);}
+function finishDefaultOperation(mount,key,success,message){defaultInFlight.delete(key);recordRowResult(mount,key,success,message);if(!success)notice(mount,message,true);setTimeout(()=>{if(document.getElementById("pcc-default-qa"))render();},0);}
 
 let operationRefresh=null;
 function scheduleOperationRefresh(){
@@ -138,6 +138,7 @@ function notice(mount,message,error=false){
  lastOperationMessage=message;lastOperationError=error;
  let banner=mount.querySelector(".pj-notice");if(!banner){banner=document.createElement("div");banner.className="pj-notice";mount.prepend(banner);}
  banner.className="pj-notice"+(error?" error":" success");banner.textContent=message;
+ if(error){const close=document.createElement("button");close.textContent="Tancar";close.onclick=()=>{lastOperationMessage="";lastOperationError=false;document.getElementById("pcc-default-qa")?.querySelector(".pj-notice")?.remove();void render();};banner.appendChild(close);}
 }
 function reconcileProjectView(mount,draft){
  const oldTable=mount.querySelector("table"),newTable=draft.querySelector("table");

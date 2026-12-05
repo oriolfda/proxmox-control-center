@@ -9719,16 +9719,17 @@ async function renderSettings(){
   document.getElementById("content").innerHTML=`
     <section class="settings-shell">
       <aside class="settings-tabs">
+<label><span data-i18n="Idioma">Idioma</span><select data-pcc-locale aria-label="Language"><option value="ca">Català</option><option value="en">English</option><option value="es">Español</option><option value="gl">Galego</option><option value="eu">Euskara</option></select></label>
         <button class="${overviewSettingsTab==="system"?"active":""}" data-settings-tab="system">
           Configuració del sistema
           ${(Number(journey.pending_optional_count||0)+Number(attention?.count||0))?`<span class="settings-pending-count">${Number(journey.pending_optional_count||0)+Number(attention?.count||0)}</span>`:""}
         </button>
-        <button class="${overviewSettingsTab==="features"?"active":""}" data-settings-tab="features">Features</button>
-        <button class="${overviewSettingsTab==="integrations"?"active":""}" data-settings-tab="integrations">Integrations</button>
-        <button class="${overviewSettingsTab==="infrastructure"?"active":""}" data-settings-tab="infrastructure">Infraestructura</button>
-        <button class="${overviewSettingsTab==="ssh"?"active":""}" data-settings-tab="ssh">Seguretat / SSH</button>
-        <button class="${overviewSettingsTab==="orchestrators"?"active":""}" data-settings-tab="orchestrators">Orquestradors</button>
-        <button class="${overviewSettingsTab==="overview"?"active":""}" data-settings-tab="overview">Overview</button>
+        <button class="${overviewSettingsTab==="features"?"active":""}" data-settings-tab="features" data-i18n="Features">Features</button>
+        <button class="${overviewSettingsTab==="integrations"?"active":""}" data-settings-tab="integrations" data-i18n="Integrations">Integrations</button>
+        <button class="${overviewSettingsTab==="infrastructure"?"active":""}" data-settings-tab="infrastructure" data-i18n="Infraestructura">Infraestructura</button>
+        <button class="${overviewSettingsTab==="ssh"?"active":""}" data-settings-tab="ssh" data-i18n="Seguretat / SSH">Seguretat / SSH</button>
+        <button class="${overviewSettingsTab==="orchestrators"?"active":""}" data-settings-tab="orchestrators" data-i18n="Orquestradors">Orquestradors</button>
+        <button class="${overviewSettingsTab==="overview"?"active":""}" data-settings-tab="overview" data-i18n="Overview">Overview</button>
       </aside>
       <div class="settings-panel">
         ${overviewSettingsTab==="system"
@@ -9747,6 +9748,7 @@ async function renderSettings(){
       </div>
     </section>`;
 
+  window.PCCI18n?.apply();
   if(overviewSettingsTab==="ssh")renderSshSettings();
   if(overviewSettingsTab==="infrastructure"){window.renderDeploymentInfrastructure?.();renderSshSettings(true);}
   document.querySelectorAll("[data-settings-tab]").forEach(button=>{

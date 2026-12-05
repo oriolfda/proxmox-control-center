@@ -11856,7 +11856,7 @@ let storageView="hardware";
 const storageRaidExpanded=new Set();
 
 async function loadDisks(){
-  setHead("Discos","Hardware físic i emmagatzematge");
+  setHead("Discos",window.PCCI18n.t("Hardware físic i emmagatzematge"));
 
   const r=await pageRead("/api/storage");
   if(!r.ok) throw new Error(`Storage API: ${r.status}`);
@@ -11884,9 +11884,9 @@ async function loadDisks(){
     !storageFeature.available
   ){
     document.getElementById("content").innerHTML=featureState(
-      "Discos no disponible",
+      window.PCCI18n.t("Discos no disponible"),
       statusMessage(storageFeature,"Storage"),
-      "La vista pot utilitzar Proxmox i TrueNAS, però cap d'aquests providers aporta dades d'emmagatzematge ara mateix.",
+      window.PCCI18n.t("La vista pot utilitzar Proxmox i TrueNAS, però cap d'aquests providers aporta dades d'emmagatzematge ara mateix."),
       "disks"
     );
     bindSystemSetupLinks();
@@ -11899,7 +11899,7 @@ async function loadDisks(){
   const storageByName=Object.fromEntries((storages||[]).map(st=>[st.name,st]));
 
   function diskUsage(d){
-    return {pct:d.usage_pct??null,used:d.usage_bytes??null,total:d.usage_total??Number(d.size||0),label:d.role||d.used||"Ús físic no disponible"};
+    return {pct:d.usage_pct??null,used:d.usage_bytes??null,total:d.usage_total??Number(d.size||0),label:d.role||d.used||window.PCCI18n.t("Ús físic no disponible")};
   }
 
   function gauge(pct,mainText,subText){
@@ -12004,12 +12004,12 @@ async function loadDisks(){
         </div>
       </div>
 
-      ${inactive?`<div style="margin-top:10px;color:rgb(245,158,11);font-size:11px;font-weight:750">● POOL NO IMPORTAT</div>`:""}
+      ${inactive?`<div style="margin-top:10px;color:rgb(245,158,11);font-size:11px;font-weight:750">${storageEsc(window.PCCI18n.t("● POOL NO IMPORTAT"))}</div>`:""}
       ${usage?gauge(
         usage.pct,
         usage.used!=null
           ? storageBytes(usage.used)+" / "+storageBytes(usage.total)
-          : (d.guest_status==="stopped"?"Ocupació no disponible · VM aturada":"Capacitat "+storageBytes(usage.total)),
+          : (d.guest_status==="stopped"?window.PCCI18n.t("Ocupació no disponible · VM aturada"):window.PCCI18n.t("Capacitat")+" "+storageBytes(usage.total)),
         usage.label
       ):""}
 
@@ -12018,18 +12018,18 @@ async function loadDisks(){
         gap:12px 18px;margin-top:${usage?"4px":"15px"}">
 
         <div>
-          <div style="font-size:12px;opacity:.78">CAPACITAT</div>
+          <div style="font-size:12px;opacity:.78">${storageEsc(window.PCCI18n.t("CAPACITAT"))}</div>
           <strong style="font-size:16px;font-weight:650">${storageBytes(d.size)}</strong>
         </div>
 
         <div>
-          <div style="font-size:12px;opacity:.78">TEMPERATURA</div>
+          <div style="font-size:12px;opacity:.78">${storageEsc(window.PCCI18n.t("TEMPERATURA"))}</div>
           <strong style="font-size:16px;font-weight:650">${d.temperature!=null?storageEsc(d.temperature)+" °C":"—"}</strong>
         </div>
 
         ${d.source==="Proxmox"||nvme?`
           <div>
-            <div style="font-size:12px;opacity:.78">VIDA SSD / NVMe</div>
+            <div style="font-size:12px;opacity:.78">${storageEsc(window.PCCI18n.t("VIDA SSD / NVMe"))}</div>
             <strong style="font-size:16px;font-weight:650">${d.wearout!=null?storageEsc(d.wearout)+"%":"—"}</strong>
           </div>
           <div>
@@ -12042,7 +12042,7 @@ async function loadDisks(){
             <strong style="color:${accent}">${storageEsc(d.health||"-")}</strong>
           </div>
           <div>
-            <div style="font-size:12px;opacity:.78">ERRORS R / W / C</div>
+            <div style="font-size:12px;opacity:.78">${storageEsc(window.PCCI18n.t("ERRORS R / W / C"))}</div>
             <strong>${d.read_errors||0} / ${d.write_errors||0} / ${d.checksum_errors||0}</strong>
           </div>
         `}
@@ -12107,8 +12107,8 @@ async function loadDisks(){
       <div style="
         display:flex;gap:24px;margin-top:12px;
         font-size:10px;opacity:.68">
-        <span>Lliure <strong>${storageBytes(p.free)}</strong></span>
-        ${p.frag!=null?`<span>Fragmentació <strong>${p.frag}%</strong></span>`:""}
+        <span>${storageEsc(window.PCCI18n.t("Lliure"))} <strong>${storageBytes(p.free)}</strong></span>
+        ${p.frag!=null?`<span>${storageEsc(window.PCCI18n.t("Fragmentació"))} <strong>${p.frag}%</strong></span>`:""}
         ${p.dedup!=null?`<span>Dedup <strong>${Number(p.dedup).toFixed(2)}x</strong></span>`:""}
       </div>
     </div>`;
@@ -12154,7 +12154,7 @@ async function loadDisks(){
     const memberStatus=members.map(d=>{
       const color=memberColor(d);
       const temp=d.temperature==null?NaN:Number(d.temperature);
-      const tempText=Number.isFinite(temp)?`${temp} °C`:"sense temperatura";
+      const tempText=Number.isFinite(temp)?`${temp} °C`:window.PCCI18n.t("sense temperatura");
 
       return `<span
         title="${storageEsc(d.name||"-")} · ${storageEsc(tempText)} · ${storageEsc(d.health||"-")} · errors ${d.read_errors||0}/${d.write_errors||0}/${d.checksum_errors||0}"
@@ -12203,7 +12203,7 @@ async function loadDisks(){
           <div style="
             font-size:10px;opacity:.65;white-space:nowrap;
             overflow:hidden;text-overflow:ellipsis">
-            POOL ZFS · ${storageEsc(p.raid||"ZFS")} · ${members.length} discos
+            POOL ZFS · ${storageEsc(p.raid||"ZFS")} · ${members.length} ${storageEsc(window.PCCI18n.t("discos"))}
           </div>
         </div>
 
@@ -12216,7 +12216,7 @@ async function loadDisks(){
       ${gauge(
         Number(p.usage||0),
         storageBytes(p.alloc)+" / "+storageBytes(p.size),
-        "Ús global · RAW"
+        window.PCCI18n.t("Ús global · RAW")
       )}
 
       <div style="
@@ -12224,7 +12224,7 @@ async function loadDisks(){
         gap:12px 18px;margin-top:4px">
 
         <div>
-          <div style="font-size:12px;opacity:.78">CAPACITAT RAW</div>
+          <div style="font-size:12px;opacity:.78">${storageEsc(window.PCCI18n.t("CAPACITAT RAW"))}</div>
           <strong style="font-size:16px;font-weight:650">
             ${storageBytes(p.size)}
           </strong>
@@ -12232,14 +12232,14 @@ async function loadDisks(){
 
         <div style="display:flex;gap:34px;align-items:flex-start">
           <div>
-            <div style="font-size:12px;opacity:.78">TEMP. MITJANA</div>
+            <div style="font-size:12px;opacity:.78">${storageEsc(window.PCCI18n.t("TEMP. MITJANA"))}</div>
             <strong style="font-size:15px;font-weight:650">
               ${avgTemperature!=null?avgTemperature.toFixed(1)+" °C":"—"}
             </strong>
           </div>
 
           <div>
-            <div style="font-size:12px;opacity:.78">ESTAT RAID</div>
+            <div style="font-size:12px;opacity:.78">${storageEsc(window.PCCI18n.t("ESTAT RAID"))}</div>
             <strong style="font-size:15px;color:${accent}">
               ${storageEsc(p.health||"-")}
             </strong>
@@ -12254,7 +12254,7 @@ async function loadDisks(){
         <div style="
           font-size:10px;opacity:.62;margin-bottom:6px;
           text-transform:uppercase">
-          ${members.length} membres detectats
+          ${members.length} ${storageEsc(window.PCCI18n.t("membres detectats"))}
         </div>
 
         <div style="
@@ -12284,7 +12284,7 @@ async function loadDisks(){
 
           <div>
             <div style="font-size:16px;font-weight:700">
-              Discos de ${storageEsc(p.name)}
+              ${storageEsc(window.PCCI18n.t("Discos de"))} ${storageEsc(p.name)}
             </div>
             <div style="font-size:11px;opacity:.62;margin-top:2px">
               ${storageEsc(p.raid||"ZFS")} · ${members.length} HDD
@@ -12292,7 +12292,7 @@ async function loadDisks(){
           </div>
 
           <div style="font-size:11px;opacity:.60">
-            Detall físic dels membres
+            ${storageEsc(window.PCCI18n.t("Detall físic dels membres"))}
           </div>
         </div>
 
@@ -12309,7 +12309,7 @@ async function loadDisks(){
   const groupedPools=tnPools.filter(p=>(p.members||[]).length!==1);
   const singlePools=tnPools.filter(p=>(p.members||[]).length===1);
   const dimStyle=storageRaidExpanded.size?"filter:blur(1.5px);opacity:.35;":"filter:none;opacity:1;";
-  const raidHardware=groupedPools.map(p=>`<div style="min-width:0;${storageRaidExpanded.size&&!storageRaidExpanded.has(p.name)?dimStyle:""}">${raidSummaryCard(p)}</div>`).join("")+singlePools.map(p=>`<div data-disk-individual style="min-width:0;cursor:pointer;${dimStyle}">${diskCard({...p.members[0],poolName:p.name,usage_pct:p.usage,usage_bytes:p.alloc,usage_total:p.size,role:"Ús ZFS · RAW"},"hdd")}</div>`).join("");
+  const raidHardware=groupedPools.map(p=>`<div style="min-width:0;${storageRaidExpanded.size&&!storageRaidExpanded.has(p.name)?dimStyle:""}">${raidSummaryCard(p)}</div>`).join("")+singlePools.map(p=>`<div data-disk-individual style="min-width:0;cursor:pointer;${dimStyle}">${diskCard({...p.members[0],poolName:p.name,usage_pct:p.usage,usage_bytes:p.alloc,usage_total:p.size,role:window.PCCI18n.t("Ús ZFS · RAW")},"hdd")}</div>`).join("");
   const raidHardwareDetails=groupedPools.map(raidDetails).join("");
 
   const tnLogical=tnPools.map(p=>
@@ -12334,8 +12334,8 @@ async function loadDisks(){
 
         <div style="font-size:10px;opacity:.68">
           ${st.active
-            ?'<span style="color:rgb(35,210,130)">● ACTIU</span>'
-            :'<span style="color:rgb(255,80,90)">● INACTIU</span>'}
+            ?`<span style="color:rgb(35,210,130)">${storageEsc(window.PCCI18n.t("● ACTIU"))}</span>`
+            :`<span style="color:rgb(255,80,90)">${storageEsc(window.PCCI18n.t("● INACTIU"))}</span>`}
         </div>
 
         <div style="
@@ -12367,12 +12367,12 @@ async function loadDisks(){
       <button id="disk-view-hardware" style="
         border:0;border-radius:6px;padding:6px 12px;
         cursor:pointer;background:${storageView==="hardware"?"rgba(130,170,220,.16)":"transparent"};
-        color:inherit;opacity:${storageView==="hardware"?"1":".72"}">Hardware físic</button>
+        color:inherit;opacity:${storageView==="hardware"?"1":".72"}">${storageEsc(window.PCCI18n.t("Hardware físic"))}</button>
 
       <button id="disk-view-pools" style="
         border:0;border-radius:6px;padding:6px 12px;
         cursor:pointer;background:${storageView==="pools"?"rgba(130,170,220,.16)":"transparent"};
-        color:inherit;opacity:${storageView==="pools"?"1":".72"}">Pools i storage</button>
+        color:inherit;opacity:${storageView==="pools"?"1":".72"}">${storageEsc(window.PCCI18n.t("Pools i storage"))}</button>
     </div>
 
     ${[data.disk_error,data.pool_error,data.storage_error,data.truenas_error,data.topology_error].filter(Boolean).map(e=>`<div class="card" style="margin-bottom:8px">${storageEsc(e)}</div>`).join("")}
@@ -12380,7 +12380,7 @@ async function loadDisks(){
       <section>
         <div style="
           font-size:10px;opacity:.58;text-transform:uppercase;
-          letter-spacing:.1em;margin-bottom:7px">HARDWARE FÍSIC</div>
+          letter-spacing:.1em;margin-bottom:7px">${storageEsc(window.PCCI18n.t("HARDWARE FÍSIC"))}</div>
 
         <div style="
           display:grid;
@@ -12416,7 +12416,7 @@ async function loadDisks(){
 
       <div style="
         font-size:10px;opacity:.58;text-transform:uppercase;
-        letter-spacing:.1em;margin:24px 0 7px">STORAGE PROXMOX</div>
+        letter-spacing:.1em;margin:24px 0 7px">${storageEsc(window.PCCI18n.t("STORAGE PROXMOX"))}</div>
 
       <div class="card" style="
         padding:0 10px;border:1px solid rgba(130,150,180,.18)">

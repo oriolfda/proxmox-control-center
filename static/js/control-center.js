@@ -8064,8 +8064,31 @@ document.addEventListener("pointerdown",event=>{
 document.addEventListener("click",event=>{
   if(overviewCustomize&&event.ctrlKey&&event.target.closest(".connectable-overview.customizing .overview-zone")){event.preventDefault();event.stopImmediatePropagation();}
 },true);
+function overviewSelectedConnection(){
+  if(!overviewCustomize||overviewColorSelection.size!==2||overviewDraft?.renderer==="none")return null;
+  const [a,b]=overviewColorSelection;
+  const zones=[a,b].map(id=>document.querySelector(`.overview-zone[data-zone="${CSS.escape(id)}"]`));
+  if(zones.some(z=>!z))return null;
+  const [ar,br]=zones.map(z=>overviewClientRect(z.getBoundingClientRect()));
+  const connections=overviewDraft.connections||[];
+  if(connections.some(c=>(c.zone_a===a&&c.zone_b===b)||(c.zone_a===b&&c.zone_b===a)))return null;
+  const ports=overviewConnectionPorts(connections);
+  let best=null;
+  for(const side of ["right","left","bottom","top"]){
+    const opposite=oppositeOverviewSide(side);
+    if(ports.has(a+":"+side)||ports.has(b+":"+opposite))continue;
+    if(side==="right"&&br.x<ar.x+ar.w-0.01||side==="left"&&br.x+br.w>ar.x+0.01||side==="bottom"&&br.y<ar.y+ar.h-0.01||side==="top"&&br.y+br.h>ar.y+0.01)continue;
+    if(overviewEdgeProximity(br,ar,side)===null)continue;
+    const p=overviewSidePoint(ar,side),q=overviewSidePoint(br,opposite);
+    const distance=Math.hypot(p.x-q.x,p.y-q.y);
+    if(!best||distance<best.distance)best={distance,connection:{zone_a:a,side_a:side,zone_b:b,side_b:opposite}};
+  }
+  return best?.connection||null;
+}
 function overviewPaintColorSelection(){
   document.querySelectorAll(".overview-zone").forEach(el=>{const selected=overviewCustomize&&overviewColorSelection.has(el.dataset.zone);el.style.outline=selected?"2px solid #60a5fa":"";el.style.outlineOffset=selected?"-2px":"";el.setAttribute("data-color-selected",String(selected));});
+  const connection=overviewSelectedConnection();
+  document.querySelectorAll("[data-zone-connect-selected]").forEach(button=>{const show=!!connection&&overviewColorSelection.has(button.dataset.zoneConnectSelected);button.hidden=!show;button.style.display=show?"":"none";});
 }
 window.addEventListener("keydown",event=>{if(event.key==="Escape"&&overviewCustomize&&!document.querySelector("dialog[open]")&&overviewColorSelection.size){overviewColorSelection.clear();overviewPaintColorSelection();}});
 function overviewStartDesignMode(){
@@ -8259,6 +8282,7 @@ function overviewZoneHtml(zone,journey){
         ${zone.type==="widget" ? `<button class="mini-btn" data-widget-edit="${esc(zone.id)}">Configurar / exportar</button>` : ""}
         <button class="mini-btn" data-zone-layout="${esc(zone.id)}">${Number(layout.w.toFixed(2))}×${Number(layout.h.toFixed(2))}</button>
         <button class="mini-btn" data-zone-color="${esc(zone.id)}">Color</button>
+        <button class="mini-btn" data-zone-connect-selected="${esc(zone.id)}" hidden style="display:none">Connectar</button>
         <button class="mini-btn" data-zone-disconnect="${esc(zone.id)}">Desconnectar</button>
         <button class="mini-btn" data-zone-remove="${esc(zone.id)}">Treure</button>
       </div>
@@ -8826,6 +8850,7 @@ function wireOverviewInteractions(){
     form.onsubmit=e=>{e.preventDefault();for(const target of overviewDraft.zones){if(!ids.has(target.id))continue;target.config={...target.config};if(form.elements.neutral.checked)delete target.config.accent;else target.config.accent=form.elements.accent.value;}overviewMarkDraftDirty();dialog.close();renderOverview();};
     dialog.addEventListener("close",()=>dialog.remove());document.body.append(dialog);dialog.showModal();
   });
+  document.querySelectorAll("[data-zone-connect-selected]").forEach(button=>button.onclick=event=>{event.stopPropagation();const connection=overviewSelectedConnection();if(!connection)return;overviewDraft.connections=[...(overviewDraft.connections||[]),connection];overviewMarkDraftDirty();overviewPaintColorSelection();overviewScheduleConnectionRender();});
   document.querySelectorAll("[data-zone-disconnect]").forEach(button=>{
     button.onclick=event=>{
       event.stopPropagation();

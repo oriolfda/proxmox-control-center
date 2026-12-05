@@ -6,10 +6,23 @@
 <title>Proxmox Control Center</title>
 <link rel="icon" href="/static/icons/pcc.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/css/control-center.css">
+<style>
+body > header{position:relative}
+body > header > #title{position:absolute;left:50%;transform:translateX(-50%);margin:0;font-size:20px;line-height:1.2;max-width:38%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body > nav{height:auto;min-height:48px;flex-wrap:wrap;column-gap:24px;row-gap:0}
+body > nav > .page-head{margin:0 0 0 auto;padding:4px 0;display:flex;flex-direction:row;align-items:center;gap:8px;min-width:0}
+body > nav > .page-head > div:first-child:empty{display:none}
+body > nav #subtitle{display:none}
+body > nav .summary{justify-content:flex-end;align-items:center}
+body > nav .page-head button{height:auto;min-height:28px;padding:4px 8px;border:1px solid var(--line);border-radius:6px}
+body > main{padding-top:10px}
+@media(max-width:900px){body > header > #title{font-size:15px;max-width:28%}body > nav > .page-head{flex-wrap:wrap}}
+</style>
 </head>
 <body>
 <header>
   <div class="brand">Proxmox Control Center <span class="ui-build">v0.9.0-dev.30</span></div>
+  <h1 id="title">Overview</h1>
   <div class="system-status">
     <b>●</b> <span id="globalStatus">Connectat</span>
     <button id="settingsButton" class="header-settings" data-page="settings" title="Settings">⚙</button>
@@ -25,8 +38,9 @@
   <button data-page="backups">Backups</button>
   <button data-page="projects">Projectes</button>
 
+  <div class="page-head"><div><div id="subtitle" class="subtitle"></div></div><div id="summary" class="summary"></div></div>
 </nav>
-<main><div class="page-head"><div><h1 id="title">Containers & VMs</h1><div id="subtitle" class="subtitle"></div></div><div id="summary" class="summary"></div></div><div id="content"></div></main>
+<main><div id="content"></div></main>
 <div id="modalBackdrop" class="modal-backdrop"><div class="modal" role="dialog" aria-modal="true"><div class="modal-icon" id="modalIcon">↻</div><div class="modal-content"><h2 id="modalTitle">Confirmació</h2><p id="modalText"></p><div class="modal-target" id="modalTarget"></div><div class="modal-actions"><button class="modal-button secondary" id="modalCancel">Cancel·lar</button><button class="modal-button danger" id="modalForce" style="display:none">Forçar aturada</button><button class="modal-button primary" id="modalConfirm">Confirmar</button></div></div></div></div>
 <div id="logsBackdrop" class="logs-backdrop"></div>
 <aside id="logsDrawer" class="logs-drawer"><div class="logs-header"><div><div class="logs-title">Logs · <span id="logsApp"></span></div><div class="logs-subtitle" id="logsHost"></div></div><button class="logs-close" onclick="closeLogs()">×</button></div><div class="logs-toolbar"><label>Component<select id="logsComponent"></select></label><label>Línies<select id="logsTail"><option value="100">100</option><option value="200" selected>200</option><option value="500">500</option><option value="1000">1000</option></select></label><button class="action-btn" onclick="refreshLogs()">↻ Actualitzar</button><label class="logs-auto"><input type="checkbox" id="logsAuto">Auto</label></div><div id="logsStatus" class="logs-status"></div><pre id="logsOutput" class="logs-output">Carregant...</pre></aside>

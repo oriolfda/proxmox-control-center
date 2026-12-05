@@ -1,4 +1,5 @@
 import shlex
+from app.image_variants import require_same_variant
 
 
 def _run_remote(host,command,timeout=15):
@@ -50,6 +51,8 @@ def _check_version_match(action,host):
 
     if not installed or not target:
         raise RuntimeError("Version metadata is incomplete.")
+
+    require_same_variant(installed, target)
 
     command=(
         "sudo -n /usr/local/sbin/controlcenter-compose "
@@ -121,6 +124,8 @@ def _update_compose_image_tag(action,host):
         raise RuntimeError(
             "No versioned application image was identified."
         )
+
+    require_same_variant(old_version, new_version)
 
     replacements=[]
 

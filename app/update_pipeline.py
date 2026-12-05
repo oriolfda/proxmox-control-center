@@ -1,5 +1,6 @@
 from copy import deepcopy
 from app.update_policy import resolve_policy
+from app.image_variants import require_same_variant
 
 
 PHASES = (
@@ -70,6 +71,11 @@ def build_plan(item, assessment):
             "reason":"Docker Compose metadata is incomplete.",
             "phases":[],
         }
+
+    try:
+        require_same_variant(installed, latest)
+    except ValueError as exc:
+        return {"supported":True,"status":"BLOCKED","reason":str(exc),"phases":[]}
 
     policy=resolve_policy(item,assessment)
 

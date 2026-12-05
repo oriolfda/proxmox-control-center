@@ -2,6 +2,7 @@ import re
 import time
 import httpx
 from collections import Counter
+from app.image_variants import compatible_target
 
 CATALOG_URL="https://raw.githubusercontent.com/truenas/apps/master/catalog.json"
 CACHE_TTL=900
@@ -116,6 +117,11 @@ async def assess(item):
 
     installed=installed_version(item)
     latest=entry.get("latest_app_version")
+    if installed and latest:
+        try:
+            latest=compatible_target(installed, latest)
+        except ValueError:
+            latest=None
     installed_parsed=version_tuple(installed)
     latest_parsed=version_tuple(latest)
 

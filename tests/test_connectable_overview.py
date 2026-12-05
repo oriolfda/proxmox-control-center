@@ -1300,3 +1300,13 @@ process.stdout.write(JSON.stringify({{
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OverviewRenderedCollisionTests(__import__("unittest").TestCase):
+    def test_free_resize_can_use_trailing_gutter(self):
+        from app.overview_config import _rects_overlap
+        a = dict(x=0, y=0, w=1.75, h=1.3685009448559253)
+        self.assertFalse(_rects_overlap(a, dict(x=0, y=1.27, w=1, h=1)))
+        self.assertFalse(_rects_overlap(a, dict(x=1.66, y=0, w=1, h=1)))
+        self.assertTrue(_rects_overlap(a, dict(x=0, y=1.20, w=1, h=1)))
+        self.assertTrue(_rects_overlap(a, dict(x=1.60, y=0, w=1, h=1)))

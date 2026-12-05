@@ -584,11 +584,15 @@ def _zone_rect(zone, position):
 
 
 def _rects_overlap(left, right):
+    # Match overviewRectsOverlap in control-center.js: the trailing
+    # grid gutter is not part of the rendered widget.
+    gap_x = (18 + 0.01) / 176
+    gap_y = (18 + 0.01) / 154
     return (
-        left["x"] < right["x"] + right["w"]
-        and left["x"] + left["w"] > right["x"]
-        and left["y"] < right["y"] + right["h"]
-        and left["y"] + left["h"] > right["y"]
+        left["x"] < right["x"] + right["w"] - gap_x
+        and left["x"] + left["w"] - gap_x > right["x"]
+        and left["y"] < right["y"] + right["h"] - gap_y
+        and left["y"] + left["h"] - gap_y > right["y"]
     )
 
 

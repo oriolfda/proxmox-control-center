@@ -117,7 +117,7 @@ function renderAppHostFilters(){
   const filters=normalizedAppHostFilters(data);
   const hosts=Object.values(data.hosts||{}).sort((a,b)=>a.ct-b.ct);
   if(!hosts.length){
-    target.innerHTML='<div class="host-pill offline">Managed App Host pendent</div>';
+    target.innerHTML='<div class="host-pill offline" data-i18n="Managed App Host pendent">Managed App Host pendent</div>';
     return;
   }
   target.innerHTML=`
@@ -1405,8 +1405,8 @@ function openAppIconPicker(ct,name){
              alt=""
              onerror="this.src='/static/icons/app.svg'">
         <span>
-          <strong>Automàtica</strong>
-          <small>URIester escull la millor icona disponible</small>
+          <strong data-i18n="Automàtica">Automàtica</strong>
+          <small data-i18n="URIester escull la millor icona disponible">URIester escull la millor icona disponible</small>
         </span>
       </button>
 
@@ -1656,18 +1656,18 @@ function renderAppDetail(app,hosts){
         </div>
 
       <div class="detail-section">
-        <div class="detail-label">Health</div>
+        <div class="detail-label" data-i18n="Health">Health</div>
         ${(()=>{
           const h=getAppHealth(app);
 
           return `
             <div class="info-row">
-              <span>Components</span>
+              <span data-i18n="Components">Components</span>
               <span>${h.running} / ${h.total} running</span>
             </div>
 
             <div class="info-row">
-              <span>Healthchecks</span>
+              <span data-i18n="Healthchecks">Healthchecks</span>
               <span>${
                 h.healthchecks
                   ? `${h.healthy} / ${h.healthchecks} healthy`
@@ -1718,10 +1718,10 @@ function renderAppDetail(app,hosts){
            style="display:none"></div>
 
       <div class="detail-section">
-        <div class="detail-label">Application Info</div>
-        <div class="info-row"><span>Versió</span><span>${esc(appVersion(app))}</span></div>
-        <div class="info-row"><span>Host</span><span>CT${app.ct} · ${esc(app.host)}</span></div>
-        <div class="info-row"><span>Components</span><span>${app.components?.length||0}</span></div>
+        <div class="detail-label" data-i18n="Application Info">Application Info</div>
+        <div class="info-row"><span data-i18n="Versió">Versió</span><span>${esc(appVersion(app))}</span></div>
+        <div class="info-row"><span data-i18n="Host">Host</span><span>CT${app.ct} · ${esc(app.host)}</span></div>
+        <div class="info-row"><span data-i18n="Components">Components</span><span>${app.components?.length||0}</span></div>
         <div class="info-row"><span>CPU</span><span>${cpu?cpu.toFixed(1)+"%":"—"}</span></div>
         <div class="info-row"><span>RAM</span><span>${memory?memShort(memory):"—"}</span></div>
       </div>
@@ -7528,7 +7528,7 @@ async function loadApps(){
           </div>
 
           <div class="apps-host-actions">
-            <button class="action-btn managed-host-cta" data-open-managed-host-workspace>Gestionar hosts</button>
+            <button class="action-btn managed-host-cta" data-open-managed-host-workspace data-i18n="Gestionar hosts">Gestionar hosts</button>
             <div id="hostHealth" class="host-health"></div>
           </div>
         </div>
@@ -7538,13 +7538,13 @@ async function loadApps(){
             <table class="app-table">
               <thead>
                 <tr>
-                  <th style="width:22%">Application</th>
-                  <th style="width:11%">Status</th>
-                  <th style="width:13%">Version</th>
-                  <th style="width:14%">Host</th>
+                  <th style="width:22%" data-i18n="Application">Application</th>
+                  <th style="width:11%" data-i18n="Status">Status</th>
+                  <th style="width:13%" data-i18n="Version">Version</th>
+                  <th style="width:14%" data-i18n="Host">Host</th>
                   <th style="width:8%">CPU</th>
                   <th style="width:10%">RAM</th>
-                  <th style="width:10%">Updates</th>
+                  <th style="width:10%" data-i18n="Updates">Updates</th>
                 </tr>
               </thead>
               <tbody id="appsBody"></tbody>
@@ -10487,40 +10487,40 @@ function managedHostWorkspaceFooterHtml(setup=managedHostSetup){
   }
   if(setup.batchActive&&setup.batchPlans&&!setup.batchRun){
     const executable=Object.values(setup.batchPlans).filter(x=>x.plan?.executable).length;
-    return `<span class="managed-host-footer-status">${executable} host${executable===1?"":"s"} preparable${executable===1?"":"s"}. Una sola confirmació iniciarà el batch.</span><button class="action-btn managed-host-primary-action" data-managed-host-batch-prepare>Confirmar i preparar tots</button>`;
+    return `<span class="managed-host-footer-status">${executable} host${executable===1?"":"s"} preparable${executable===1?"":"s"}. Una sola confirmació iniciarà el batch.</span><button class="action-btn managed-host-primary-action" data-managed-host-batch-prepare data-i18n="Confirmar i preparar tots">Confirmar i preparar tots</button>`;
   }
   if(setup.batchActive&&setup.batchRun){
     const run=setup.batchRun;
     if(run.running)return `<span class="managed-host-footer-status">Preparant hosts automàticament (${run.done||0}/${run.total||0})…</span><button class="action-btn managed-host-primary-action" disabled data-i18n="Preparant…">Preparant…</button>`;
-    return `<span class="managed-host-footer-status success">Batch finalitzat: ${run.ok||0} correctes · ${(run.failed||[]).length} amb incidències.</span><button class="action-btn managed-host-primary-action" data-close-managed-host-workspace>Finalitzar</button>`;
+    return `<span class="managed-host-footer-status success">Batch finalitzat: ${run.ok||0} correctes · ${(run.failed||[]).length} amb incidències.</span><button class="action-btn managed-host-primary-action" data-close-managed-host-workspace data-i18n="Finalitzar">Finalitzar</button>`;
   }
   const selected=(setup.candidates||[]).find(item=>item.id===setup.selected);
   if(setup.loading || setup.candidates===null)
-    return `<span class="managed-host-footer-status">Carregant recursos…</span><button class="action-btn managed-host-primary-action" disabled>Continua</button>`;
+    return `<span class="managed-host-footer-status" data-i18n="Carregant recursos…">Carregant recursos…</span><button class="action-btn managed-host-primary-action" disabled data-i18n="Continua">Continua</button>`;
   if(!selected){
     const count=(setup.selectedIds||[]).length;
     return count
       ? `<span class="managed-host-footer-status">${count} host${count===1?"":"s"} seleccionat${count===1?"":"s"}.</span><button class="action-btn managed-host-primary-action" data-managed-host-batch-start>Inspeccionar ${count} host${count===1?"":"s"} →</button>`
-      : `<span class="managed-host-footer-status">Selecciona un o més hosts preparables.</span><button class="action-btn managed-host-primary-action" disabled>Continua</button>`;
+      : `<span class="managed-host-footer-status" data-i18n="Selecciona un o més hosts preparables.">Selecciona un o més hosts preparables.</span><button class="action-btn managed-host-primary-action" disabled data-i18n="Continua">Continua</button>`;
   }
   if(!setup.preflight)
-    return `<span class="managed-host-footer-status">La primera comprovació és read-only.</span><button class="action-btn managed-host-primary-action" data-managed-host-preflight>Executar preflight read-only</button>`;
+    return `<span class="managed-host-footer-status" data-i18n="La primera comprovació és read-only.">La primera comprovació és read-only.</span><button class="action-btn managed-host-primary-action" data-managed-host-preflight data-i18n="Executar preflight read-only">Executar preflight read-only</button>`;
   const nextAction=setup.preflight.next_action||{};
   if(setup.preflight.mode==="review_managed" && nextAction.id==="complete" && setup.preflight.ready)
-    return `<span class="managed-host-footer-status success">Host verificat correctament.</span><button class="action-btn managed-host-primary-action" data-close-managed-host-workspace>Finalitzar</button>`;
+    return `<span class="managed-host-footer-status success" data-i18n="Host verificat correctament.">Host verificat correctament.</span><button class="action-btn managed-host-primary-action" data-close-managed-host-workspace data-i18n="Finalitzar">Finalitzar</button>`;
   if(managedHostActionLivesInline(nextAction))
     return `<span class="managed-host-footer-status">${esc(managedHostInlineActionStatus(setup,nextAction))}</span>`;
   if(!setup.plan && nextAction.id==="review_plan")
-    return `<span class="managed-host-footer-status">La inspecció ha acabat; encara no s'ha modificat res.</span><button class="action-btn managed-host-primary-action" data-managed-host-plan>Revisar pla de preparació →</button>`;
+    return `<span class="managed-host-footer-status">La inspecció ha acabat; encara no s'ha modificat res.</span><button class="action-btn managed-host-primary-action" data-managed-host-plan data-i18n="Revisar pla de preparació →">Revisar pla de preparació →</button>`;
   if(setup.plan && !setup.session && setup.plan.executable)
-    return `<span class="managed-host-footer-status">La preparació només començarà amb confirmació explícita.</span><button class="action-btn managed-host-primary-action" data-managed-host-prepare>Confirmar i preparar</button>`;
+    return `<span class="managed-host-footer-status" data-i18n="La preparació només començarà amb confirmació explícita.">La preparació només començarà amb confirmació explícita.</span><button class="action-btn managed-host-primary-action" data-managed-host-prepare data-i18n="Confirmar i preparar">Confirmar i preparar</button>`;
   if(setup.plan && !setup.plan.executable)
-    return `<span class="managed-host-footer-status">El preflight conté incompatibilitats.</span><button class="action-btn managed-host-primary-action" disabled>Preparació bloquejada</button>`;
+    return `<span class="managed-host-footer-status" data-i18n="El preflight conté incompatibilitats.">El preflight conté incompatibilitats.</span><button class="action-btn managed-host-primary-action" disabled data-i18n="Preparació bloquejada">Preparació bloquejada</button>`;
   if(setup.session?.status==="completed")
-    return `<span class="managed-host-footer-status success">Host validat i registrat.</span><button class="action-btn managed-host-primary-action" data-close-managed-host-workspace>Finalitzar</button>`;
+    return `<span class="managed-host-footer-status success" data-i18n="Host validat i registrat.">Host validat i registrat.</span><button class="action-btn managed-host-primary-action" data-close-managed-host-workspace data-i18n="Finalitzar">Finalitzar</button>`;
   if(setup.session)
-    return `<span class="managed-host-footer-status">Preparació en curs. No tanquis PCC.</span><button class="action-btn managed-host-primary-action" disabled data-i18n="Preparant…">Preparant…</button>`;
-  return `<span class="managed-host-footer-status">Preflight complet.</span><button class="action-btn" data-managed-host-preflight>Repetir preflight</button>`;
+    return `<span class="managed-host-footer-status" data-i18n="Preparació en curs. No tanquis PCC.">Preparació en curs. No tanquis PCC.</span><button class="action-btn managed-host-primary-action" disabled data-i18n="Preparant…">Preparant…</button>`;
+  return `<span class="managed-host-footer-status" data-i18n="Preflight complet.">Preflight complet.</span><button class="action-btn" data-managed-host-preflight data-i18n="Repetir preflight">Repetir preflight</button>`;
 }
 function managedHostActionLivesInline(nextAction={}){
   return nextAction.tone==="attention"&&nextAction.actor==="user";
@@ -10540,8 +10540,8 @@ function managedHostInlineActionButtonsHtml(setup,nextAction){
   if(!managedHostActionLivesInline(nextAction))return "";
   if(nextAction.id==="temporary_access"&&!setup.bootstrap&&setup.accessMode!=="existing")return `
     <div class="managed-host-current-actions">
-      <button class="action-btn primary" data-managed-host-bootstrap>Generar instruccions</button>
-      <button class="action-btn" data-managed-host-existing-access>Ja tinc accés administratiu</button>
+      <button class="action-btn primary" data-managed-host-bootstrap data-i18n="Generar instruccions">Generar instruccions</button>
+      <button class="action-btn" data-managed-host-existing-access data-i18n="Ja tinc accés administratiu">Ja tinc accés administratiu</button>
     </div>`;
   if(nextAction.id==="temporary_access"&&setup.bootstrap){
     const checking=setup.bootstrapVerification?.status==="checking";
@@ -10581,19 +10581,19 @@ function managedAppHostSetupHtml(){
   const selectedIds=new Set(setup.selectedIds||[]);
   return `<section class="managed-host-wizard">
     ${selecting&&!setup.batchActive?`<div class="managed-host-intro">
-        <h2>Selecciona els hosts que vols gestionar</h2>
+        <h2 data-i18n="Selecciona els hosts que vols gestionar">Selecciona els hosts que vols gestionar</h2>
         <p>Pots seleccionar-ne un o diversos. PCC comprovarà què necessita cadascun abans de fer cap canvi.</p>
       </div>`:""}
     ${setup.error?`<div class="setup-feedback error">${esc(setup.error)}</div>`:""}
     ${setup.batchActive&&setup.batchPlans?managedHostBatchReviewHtml(setup):""}
     ${setup.candidates===null?`
-      <div class="managed-host-loading">Carregant recursos descoberts…</div>
+      <div class="managed-host-loading" data-i18n="Carregant recursos descoberts…">Carregant recursos descoberts…</div>
     `:setup.batchActive&&setup.batchBootstrap&&!setup.selected&&!setup.bootstrapCollapsed?`
       <div class="managed-host-guidance temporary_access tone-attention managed-host-bootstrap-guidance">
-        <div class="setup-kicker">Accés temporal batch</div>
+        <div class="setup-kicker" data-i18n="Accés temporal batch">Accés temporal batch</div>
         <div class="managed-host-result-head"><h3>Una sola ordre per ${(setup.batchBootstrap.entries||[]).filter(item=>item.ok).length} hosts</h3><span class="overview-badge temporary_access">PVE</span></div>
         <p>Aquesta ordre només crea l'accés temporal PCC als hosts seleccionats. No instal·la Docker, no toca storage i no prepara els hosts.</p>
-        ${setup.bootstrapCollapsed?`<div class="setup-feedback success"><strong>✓ Ordre copiada</strong><small>Instruccions plegades. <button class="mini-btn" data-managed-host-show-bootstrap>Mostrar instruccions</button></small></div>`:`<pre class="managed-host-command">${esc(setup.batchBootstrap.command)}</pre><div class="managed-host-bootstrap-actions"><button class="action-btn managed-host-primary-action" data-managed-host-copy-batch-bootstrap>Copiar ordre per als ${(setup.batchBootstrap.entries||[]).filter(item=>item.ok).length} hosts</button>${managedHostCopyFeedbackHtml(setup,"batch-bootstrap")}</div>`}
+        ${setup.bootstrapCollapsed?`<div class="setup-feedback success"><strong data-i18n="✓ Ordre copiada">✓ Ordre copiada</strong><small>Instruccions plegades. <button class="mini-btn" data-managed-host-show-bootstrap data-i18n="Mostrar instruccions">Mostrar instruccions</button></small></div>`:`<pre class="managed-host-command">${esc(setup.batchBootstrap.command)}</pre><div class="managed-host-bootstrap-actions"><button class="action-btn managed-host-primary-action" data-managed-host-copy-batch-bootstrap>Copiar ordre per als ${(setup.batchBootstrap.entries||[]).filter(item=>item.ok).length} hosts</button>${managedHostCopyFeedbackHtml(setup,"batch-bootstrap")}</div>`}
         <div class="managed-host-batch-status">${(setup.batchBootstrap.entries||[]).map(item=>`<span class="${item.ok?"pending":"error"}">${item.ok?"○":"!"} ${esc(item.name||item.resource_id)}${item.ok?"":` · ${esc(item.error||"No preparable")}`}</span>`).join("")}</div>
       </div>
     `:selecting&&!setup.batchActive?`
@@ -10608,7 +10608,7 @@ function managedAppHostSetupHtml(){
             <em>${managed?"Ja Managed":relink?"Torna a vincular":esc(managedHostClassLabel(item.classification))}</em>
             ${item.reasons?.length?`<small>${esc(item.reasons.join(" "))}</small>`:""}
           </button>`;
-        }).join("") || `<div class="overview-muted">No hi ha cap CT/VM descobert.</div>`}
+        }).join("") || `<div class="overview-muted" data-i18n="No hi ha cap CT/VM descobert.">No hi ha cap CT/VM descobert.</div>`}
       </div>
     `:`
       ${managedHostSelectedSummaryHtml(setup,selected)}
@@ -10693,8 +10693,8 @@ function managedHostSelectedSummaryHtml(setup,selected){
   const resource=selected.resource||{};
   const resourceLabel=resource.type==="lxc"?`CT${Number(resource.vmid)||""}`:`VM${Number(resource.vmid)||""}`;
   return `<div class="managed-host-selected-summary">
-    <div><span class="setup-kicker">Host seleccionat</span><strong>${esc(selected.name)}</strong><small>${esc(resourceLabel)} · ${esc(resource.type?.toUpperCase()||"")}${system?` · ${esc(system)}`:""}</small></div>
-    ${managedHostCanChangeSelection(setup)?`<button class="mini-btn" data-managed-host-change>Canviar host</button>`:""}
+    <div><span class="setup-kicker" data-i18n="Host seleccionat">Host seleccionat</span><strong>${esc(selected.name)}</strong><small>${esc(resourceLabel)} · ${esc(resource.type?.toUpperCase()||"")}${system?` · ${esc(system)}`:""}</small></div>
+    ${managedHostCanChangeSelection(setup)?`<button class="mini-btn" data-managed-host-change data-i18n="Canviar host">Canviar host</button>`:""}
   </div>`;
 }
 
@@ -10793,7 +10793,7 @@ function managedHostPreflightProgressHtml(preflight){
 function managedHostPreflightHtml(setup,selected){
   if(!setup.preflight)return `
     <div class="managed-host-access">
-      <h3>Inspecció read-only</h3>
+      <h3 data-i18n="Inspecció read-only">Inspecció read-only</h3>
       <p>Primer PCC comprovarà Proxmox sense modificar res. L'adreça és opcional: en un LXC, PCC intentarà descobrir-la automàticament.</p>
       <div class="setup-form">
         <label>Adreça SSH<input id="managedHostAddress" value="${esc(setup.address||"")}" autocomplete="off" placeholder="IP o hostname"></label>
@@ -10829,9 +10829,9 @@ function managedHostPreflightHtml(setup,selected){
   return `
     <div class="managed-host-preflight">
       ${managedHostPreflightProgressHtml(preflight)}
-      ${preflight.mode==="adopt_existing_runtime"?`<div class="managed-host-deferred-summary ready"><strong>Host Docker existent · mode preservació</strong><span>PCC conservarà Docker, Compose, storage i configuració actuals. Només prepararà l'accés restringit necessari per inventariar i gestionar les apps existents.</span></div>`:""}
+      ${preflight.mode==="adopt_existing_runtime"?`<div class="managed-host-deferred-summary ready"><strong data-i18n="Host Docker existent · mode preservació">Host Docker existent · mode preservació</strong><span>PCC conservarà Docker, Compose, storage i configuració actuals. Només prepararà l'accés restringit necessari per inventariar i gestionar les apps existents.</span></div>`:""}
       <div class="${managedHostGuidanceClass(nextAction)}">
-        <div class="setup-kicker">Què he de fer ara?</div>
+        <div class="setup-kicker" data-i18n="Què he de fer ara?">Què he de fer ara?</div>
         <div class="managed-host-result-head"><h3>${esc(nextAction.title||"Revisar el preflight")}</h3>${managedHostPreflightBadge(preflight)}</div>
         <p>${esc(nextAction.detail||"")}</p>
         ${managedHostInlineActionButtonsHtml(setup,nextAction)}
@@ -10849,14 +10849,14 @@ function managedHostPreflightHtml(setup,selected){
 
 function managedHostExistingAccessHtml(){
   return `<div class="managed-host-access embedded">
-    <h3>Accés administratiu existent</h3>
+    <h3 data-i18n="Accés administratiu existent">Accés administratiu existent</h3>
     <p>PCC l'usarà només per completar la inspecció i el descartarà immediatament.</p>
     <div class="setup-form">
       <label>Usuari administrador<input id="managedHostAdminUser" autocomplete="username" placeholder="root"></label>
       <label>Password temporal<input id="managedHostAdminPassword" type="password" autocomplete="current-password"></label>
       <label class="setup-wide">Fingerprint confirmada<input id="managedHostFingerprint" autocomplete="off" placeholder="SHA256:…"></label>
     </div>
-    <div class="managed-host-current-actions"><button class="action-btn" data-managed-host-access-back>Enrere</button><button class="action-btn primary" data-managed-host-inspect>Inspeccionar i continuar</button></div>
+    <div class="managed-host-current-actions"><button class="action-btn" data-managed-host-access-back data-i18n="Enrere">Enrere</button><button class="action-btn primary" data-managed-host-inspect data-i18n="Inspeccionar i continuar">Inspeccionar i continuar</button></div>
   </div>`;
 }
 
@@ -10897,16 +10897,16 @@ function managedHostBootstrapHtml(setup,preflight){
   const verification=setup.bootstrapVerification;
   const selected=(setup.candidates||[]).find(item=>item.id===setup.selected);
   return `<div class="${managedHostGuidanceClass(preflight.next_action)} managed-host-bootstrap-guidance">
-    <div class="setup-kicker">Què he de fer ara?</div>
-    <div class="managed-host-result-head"><h3>Pas manual necessari</h3><span class="overview-badge temporary_access">Requereix la teva acció</span></div>
+    <div class="setup-kicker" data-i18n="Què he de fer ara?">Què he de fer ara?</div>
+    <div class="managed-host-result-head"><h3 data-i18n="Pas manual necessari">Pas manual necessari</h3><span class="overview-badge temporary_access" data-i18n="Requereix la teva acció">Requereix la teva acció</span></div>
     <p>PCC ha preparat l'ordre, però encara no s'ha modificat <strong>${esc(selected?.name||"el guest")}</strong>.</p>
     <ol class="managed-host-manual-steps">
       <li>Obre el Shell del node Proxmox <strong>${esc(setup.bootstrap.node)}</strong>.</li>
       <li>Copia i executa aquesta ordre:</li>
     </ol>
-    ${setup.bootstrapCollapsed?`<div class="setup-feedback success"><strong>✓ Ordre copiada</strong><small>L'ordre queda plegada perquè puguis continuar. <button class="mini-btn" data-managed-host-show-bootstrap>Mostrar instruccions</button></small></div>`:`<pre class="managed-host-command">${esc(setup.bootstrap.command)}</pre>
+    ${setup.bootstrapCollapsed?`<div class="setup-feedback success"><strong data-i18n="✓ Ordre copiada">✓ Ordre copiada</strong><small>L'ordre queda plegada perquè puguis continuar. <button class="mini-btn" data-managed-host-show-bootstrap data-i18n="Mostrar instruccions">Mostrar instruccions</button></small></div>`:`<pre class="managed-host-command">${esc(setup.bootstrap.command)}</pre>
     <div class="managed-host-bootstrap-actions">
-      <button class="action-btn primary" data-managed-host-copy-bootstrap>Copiar ordre</button>
+      <button class="action-btn primary" data-managed-host-copy-bootstrap data-i18n="Copiar ordre">Copiar ordre</button>
       ${managedHostCopyFeedbackHtml(setup,"bootstrap")}
     </div>`}
     <div class="managed-host-manual-return"><strong>3.</strong><span>Quan l'ordre hagi acabat, torna aquí i prem «Ja he executat l'ordre · Verificar i continuar».</span></div>
@@ -10931,8 +10931,8 @@ function managedHostAssistedActionHtml(setup,preflight){
   const action=nextAction.assisted_action||{};
   const verification=setup.assistedVerification;
   return `<div class="${managedHostGuidanceClass(nextAction)} managed-host-bootstrap-guidance">
-    <div class="setup-kicker">Què he de fer ara?</div>
-    <div class="managed-host-result-head"><h3>${esc(nextAction.title)}</h3><span class="overview-badge temporary_access">Requereix la teva acció</span></div>
+    <div class="setup-kicker" data-i18n="Què he de fer ara?">Què he de fer ara?</div>
+    <div class="managed-host-result-head"><h3>${esc(nextAction.title)}</h3><span class="overview-badge temporary_access" data-i18n="Requereix la teva acció">Requereix la teva acció</span></div>
     <p>${esc(nextAction.detail)}</p>
     <ol class="managed-host-manual-steps">
       <li>Obre el Shell del node Proxmox <strong>${esc(action.node)}</strong>.</li>
@@ -10940,7 +10940,7 @@ function managedHostAssistedActionHtml(setup,preflight){
     </ol>
     <pre class="managed-host-command">${esc(action.command||"")}</pre>
     <div class="managed-host-bootstrap-actions">
-      <button class="action-btn primary" data-managed-host-copy-assisted>Copiar ordre</button>
+      <button class="action-btn primary" data-managed-host-copy-assisted data-i18n="Copiar ordre">Copiar ordre</button>
       ${managedHostCopyFeedbackHtml(setup,"assisted")}
     </div>
     <div class="managed-host-manual-return"><strong>3.</strong><span>Torna aquí i prem «Ja he executat l'ordre · Verificar i continuar».</span></div>
@@ -10961,13 +10961,13 @@ function managedHostRestartActionHtml(setup,preflight){
   const verification=setup.restartVerification;
   const automatic=restart.mode==="automatic";
   return `<div class="${managedHostGuidanceClass(nextAction)} managed-host-bootstrap-guidance">
-    <div class="setup-kicker">Què he de fer ara?</div>
-    <div class="managed-host-result-head"><h3>${esc(nextAction.title)}</h3><span class="overview-badge temporary_access">Reinici pendent</span></div>
+    <div class="setup-kicker" data-i18n="Què he de fer ara?">Què he de fer ara?</div>
+    <div class="managed-host-result-head"><h3>${esc(nextAction.title)}</h3><span class="overview-badge temporary_access" data-i18n="Reinici pendent">Reinici pendent</span></div>
     <p>${esc(nextAction.detail)}</p>
-    ${automatic?`<div class="managed-host-deferred-summary"><strong>PCC pot executar el reinici</strong><span>No es repetirà el canvi de features; després PCC esperarà que el contenidor torni a estar running.</span></div>`:`
+    ${automatic?`<div class="managed-host-deferred-summary"><strong data-i18n="PCC pot executar el reinici">PCC pot executar el reinici</strong><span>No es repetirà el canvi de features; després PCC esperarà que el contenidor torni a estar running.</span></div>`:`
       <ol class="managed-host-manual-steps"><li>Obre el Shell del node Proxmox <strong>${esc(restart.node)}</strong>.</li><li>Copia i executa aquesta ordre:</li></ol>
       <pre class="managed-host-command">${esc(restart.command||"")}</pre>
-      <div class="managed-host-bootstrap-actions"><button class="action-btn primary" data-managed-host-copy-restart>Copiar ordre</button>${managedHostCopyFeedbackHtml(setup,"restart")}</div>
+      <div class="managed-host-bootstrap-actions"><button class="action-btn primary" data-managed-host-copy-restart data-i18n="Copiar ordre">Copiar ordre</button>${managedHostCopyFeedbackHtml(setup,"restart")}</div>
       <div class="managed-host-manual-return"><strong>3.</strong><span>Torna aquí quan el contenidor estigui running.</span></div>`}
     ${verification?.status==="checking"?`<div class="setup-feedback info managed-host-live-status" role="status"><span></span><strong>${esc(verification.message||`Reiniciant ${restart.name||"el contenidor"}…`)}</strong><small>PCC comprova Proxmox i continuarà automàticament quan el guest estigui preparat.</small></div>`:""}
     ${verification?.status==="failed"?`<div class="setup-feedback error" role="alert"><strong>${esc(verification.message)}</strong>${verification.detail?`<small>${esc(verification.detail)}</small>`:""}</div>`:""}
@@ -10978,13 +10978,13 @@ function managedHostRestartActionHtml(setup,preflight){
 function managedHostCopyFeedbackHtml(setup,target){
   const feedback=setup.copyFeedback;
   if(!feedback||feedback.target!==target)return "";
-  if(feedback.status==="copied")return `<span class="managed-host-copy-status" role="status">✓ Copiat</span>`;
+  if(feedback.status==="copied")return `<span class="managed-host-copy-status" role="status" data-i18n="✓ Copiat">✓ Copiat</span>`;
   return `<span class="managed-host-copy-status error" role="alert">${esc(feedback.message||"No s'ha pogut copiar. Selecciona l'ordre manualment.")}</span>`;
 }
 
 function managedHostPlanHtml(plan){
   return `<div class="managed-host-plan">
-    <h3>Pla de preparació</h3>
+    <h3 data-i18n="Pla de preparació">Pla de preparació</h3>
     ${managedHostPlanDetailsHtml(plan)}
     ${plan.executable?`
       <div class="setup-form">
@@ -11019,7 +11019,7 @@ function managedHostSessionHtml(session,selected){
       : `Preparant ${name}…`;
   return `<div class="managed-host-session ${esc(session.status)}">
     <div class="managed-host-operation-head">
-      <div><span class="setup-kicker">Operació de preparació</span><h3>${esc(title)}</h3><p>${running?"PCC està treballant. No cal fer res ni buscar el progrés més avall.":session.status==="completed"?"Validació final i registre managed completats.":"Revisa la fase marcada i el missatge d'error."}</p></div>
+      <div><span class="setup-kicker" data-i18n="Operació de preparació">Operació de preparació</span><h3>${esc(title)}</h3><p>${running?"PCC està treballant. No cal fer res ni buscar el progrés més avall.":session.status==="completed"?"Validació final i registre managed completats.":"Revisa la fase marcada i el missatge d'error."}</p></div>
       ${overviewBadge(session.status)}
     </div>
     <div class="managed-host-operation-progress">${(session.progress||[]).map(item=>`
@@ -11027,7 +11027,7 @@ function managedHostSessionHtml(session,selected){
         <span class="managed-host-phase-indicator"></span><div><strong>${esc(item.label)}</strong><small>${esc(item.detail||"")}</small></div><em>${esc(managedHostSessionStatusLabel(item.status))}</em>
       </div>`).join("")}</div>
     ${session.error?`<div class="setup-feedback error" role="alert"><strong>La fase no s'ha pogut completar.</strong><small>${esc(session.error)}</small></div>`:""}
-    ${session.status==="completed"?`<div class="setup-feedback success"><strong>Managed App Host validat i registrat.</strong><small>Apps ja reconeix ${esc(name)} com a host managed.</small></div>`:""}
+    ${session.status==="completed"?`<div class="setup-feedback success"><strong data-i18n="Managed App Host validat i registrat.">Managed App Host validat i registrat.</strong><small>Apps ja reconeix ${esc(name)} com a host managed.</small></div>`:""}
     ${managedHostSetup.plan?`<details class="managed-host-technical managed-host-operation-plan"><summary>Pla i rollback</summary>${managedHostPlanDetailsHtml(managedHostSetup.plan)}</details>`:""}
   </div>`;
 }

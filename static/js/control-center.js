@@ -400,9 +400,9 @@ async function setDefaultInstallHost(resourceId,enabled){
 
 
 function appPolicyDescription(mode){
-  if(mode==="readonly") return "Només inventari i monitorització.";
-  if(mode==="limited") return "Operació quotidiana i actualitzacions; sense instal·lar ni desinstal·lar.";
-  if(mode==="managed") return "Instal·lacions, actualitzacions i desinstal·lacions.";
+  if(mode==="readonly") return window.PCCI18n.t("Només inventari i monitorització.");
+  if(mode==="limited") return window.PCCI18n.t("Operació quotidiana i actualitzacions; sense instal·lar ni desinstal·lar.");
+  if(mode==="managed") return window.PCCI18n.t("Instal·lacions, actualitzacions i desinstal·lacions.");
   return "";
 }
 
@@ -423,7 +423,7 @@ function openContainerAppPolicyDialog(resourceId){
   dialog.innerHTML=`
     <div class="container-policy-dialog" role="dialog" aria-modal="true" aria-labelledby="containerPolicyTitle">
       <div class="container-policy-dialog-head">
-        <div><div class="detail-label">GESTIÓ D'APLICACIONS</div><h3 id="containerPolicyTitle">${esc(x.name||x.id)}</h3><div class="resource-muted">Defineix què pot fer PCC amb les aplicacions d'aquest CT.</div></div>
+        <div><div class="detail-label" data-i18n="GESTIÓ D'APLICACIONS">GESTIÓ D'APLICACIONS</div><h3 id="containerPolicyTitle">${esc(x.name||x.id)}</h3><div class="resource-muted" data-i18n="Defineix què pot fer PCC amb les aplicacions d'aquest CT.">Defineix què pot fer PCC amb les aplicacions d'aquest CT.</div></div>
         <button type="button" class="icon-btn" aria-label="Tancar" onclick="closeContainerAppPolicyDialog()">×</button>
       </div>
       <div class="app-policy-options">
@@ -434,18 +434,18 @@ function openContainerAppPolicyDialog(resourceId){
         ].map(([mode,title,description])=>`
           <button type="button" class="app-policy-option ${policy===mode?"selected":""}" data-policy="${mode}">
             <span class="app-policy-radio">${policy===mode?"●":"○"}</span>
-            <span><strong>${title}</strong><small>${description}</small></span>
+            <span><strong>${esc(window.PCCI18n.t(title))}</strong><small>${esc(window.PCCI18n.t(description))}</small></span>
           </button>`).join("")}
       </div>
       <div class="container-policy-error" data-policy-error hidden></div>
       <div class="container-policy-placement">
-        <div class="detail-label">DESTÍ D'INSTAL·LACIONS</div>
+        <div class="detail-label" data-i18n="DESTÍ D'INSTAL·LACIONS">DESTÍ D'INSTAL·LACIONS</div>
         <label class="default-install-toggle ${policy!=="managed"||!appManagement.install_placement_allowed?"disabled":""}">
           <input type="checkbox" ${appManagement.default_install_host?"checked":""}
                  ${policy!=="managed"||!appManagement.install_placement_allowed?"disabled":""}>
-          <span>Host predeterminat per instal·lar aplicacions</span>
+          <span data-i18n="Host predeterminat per instal·lar aplicacions">Host predeterminat per instal·lar aplicacions</span>
         </label>
-        ${policy==="managed"&&!appManagement.install_placement_allowed?'<div class="resource-muted app-policy-note">Aquest host encara no està preparat com a destí de noves instal·lacions.</div>':""}
+        ${policy==="managed"&&!appManagement.install_placement_allowed?'<div class="resource-muted app-policy-note" data-i18n="Aquest host encara no està preparat com a destí de noves instal·lacions.">Aquest host encara no està preparat com a destí de noves instal·lacions.</div>':""}
       </div>
     </div>`;
   document.body.appendChild(dialog);
@@ -480,18 +480,18 @@ async function loadContainerRuntimeHealth(resource){
     if(!response.ok||data.ok===false)throw new Error(data.error||"No disponible");
     const health=data.health||{};
     if(health.status==="current"){
-      target.innerHTML=`<div class="pcc-runtime-summary ok"><span><strong>Components PCC actualitzats</strong><small>Runtime ${esc(health.revision||"")}</small></span><span class="status-dot ok"></span></div>`;
+      target.innerHTML=`<div class="pcc-runtime-summary ok"><span><strong data-i18n="Components PCC actualitzats">Components PCC actualitzats</strong><small>Runtime ${esc(health.revision||"")}</small></span><span class="status-dot ok"></span></div>`;
       return;
     }
     if(health.status==="update_available"){
-      target.innerHTML=`<div class="pcc-runtime-summary warning"><span><strong>Actualització de gestió disponible</strong><small>Els components PCC d'aquest host són anteriors al runtime ${esc(health.revision||"")}.</small></span><button type="button" class="mini-btn attention" data-pcc-runtime-update data-i18n="Actualitzar">Actualitzar</button></div>`;
+      target.innerHTML=`<div class="pcc-runtime-summary warning"><span><strong data-i18n="Actualització de gestió disponible">Actualització de gestió disponible</strong><small>Els components PCC d'aquest host són anteriors al runtime ${esc(health.revision||"")}.</small></span><button type="button" class="mini-btn attention" data-pcc-runtime-update data-i18n="Actualitzar">Actualitzar</button></div>`;
       target.querySelector("[data-pcc-runtime-update]")?.addEventListener("click",()=>openPccRuntimeDialog(resource,data));
       return;
     }
-    target.innerHTML=`<div class="pcc-runtime-summary warning"><span><strong>No s’ha pogut verificar la gestió PCC</strong><small>${esc(health.detail||health.error||"Revisa la connectivitat del Managed App Host.")}</small></span></div>`;
+    target.innerHTML=`<div class="pcc-runtime-summary warning"><span><strong data-i18n="No s’ha pogut verificar la gestió PCC">No s’ha pogut verificar la gestió PCC</strong><small>${esc(health.detail||health.error||"Revisa la connectivitat del Managed App Host.")}</small></span></div>`;
   }catch(error){
     if(token!==containerRuntimeHealthToken)return;
-    target.innerHTML=`<div class="pcc-runtime-summary warning"><span><strong>Gestió PCC no disponible</strong><small>${esc(error?.message||"No s’ha pogut comprovar el runtime del host.")}</small></span></div>`;
+    target.innerHTML=`<div class="pcc-runtime-summary warning"><span><strong data-i18n="Gestió PCC no disponible">Gestió PCC no disponible</strong><small>${esc(error?.message||"No s’ha pogut comprovar el runtime del host.")}</small></span></div>`;
   }
 }
 
@@ -504,10 +504,10 @@ function openPccRuntimeDialog(resource,data){
   dialog.className="container-policy-dialog-backdrop";
   dialog.onclick=event=>{if(event.target===dialog)closePccRuntimeDialog();};
   dialog.innerHTML=`<div class="container-policy-dialog" role="dialog" aria-modal="true">
-    <div class="container-policy-dialog-head"><div><div class="detail-label">GESTIÓ PCC</div><h3>${esc(resource.name||resource.id)}</h3><div class="resource-muted">Actualitza els components de gestió sense modificar Docker, les apps ni les dades.</div></div><button class="icon-btn" type="button" aria-label="Tancar">×</button></div>
+    <div class="container-policy-dialog-head"><div><div class="detail-label" data-i18n="GESTIÓ PCC">GESTIÓ PCC</div><h3>${esc(resource.name||resource.id)}</h3><div class="resource-muted" data-i18n="Actualitza els components de gestió sense modificar Docker, les apps ni les dades.">Actualitza els components de gestió sense modificar Docker, les apps ni les dades.</div></div><button class="icon-btn" type="button" aria-label="Tancar">×</button></div>
     <div class="pcc-runtime-changes">${(reconcile.changes||[]).map(x=>`<div>✓ ${esc(x)}</div>`).join("")}</div>
     <div class="managed-host-command"><pre>${esc(reconcile.command||"")}</pre></div>
-    <div class="pcc-runtime-dialog-actions"><button type="button" class="mini-btn attention" data-copy-runtime>Copiar ordre per a PVE</button><button type="button" class="mini-btn" data-verify-runtime>Ja l'he executat · Verificar</button></div>
+    <div class="pcc-runtime-dialog-actions"><button type="button" class="mini-btn attention" data-copy-runtime data-i18n="Copiar ordre per a PVE">Copiar ordre per a PVE</button><button type="button" class="mini-btn" data-verify-runtime data-i18n="Ja l'he executat · Verificar">Ja l'he executat · Verificar</button></div>
     <div class="container-policy-error" data-runtime-error hidden></div>
   </div>`;
   document.body.appendChild(dialog);
@@ -596,14 +596,14 @@ function renderResourceDetail(x){
           ● ${
             resourceActionState==="shutdown" ||
             resourceActionState==="stop"
-              ? "Aturant"
+              ? window.PCCI18n.t("Aturant")
               : resourceActionState==="start"
-                ? "Iniciant"
+                ? window.PCCI18n.t("Iniciant")
                 : resourceActionState==="reboot"
-                  ? "Reiniciant"
+                  ? window.PCCI18n.t("Reiniciant")
                   : running
-                    ? "Running"
-                    : "Stopped"
+                    ? window.PCCI18n.t("Running")
+                    : window.PCCI18n.t("Stopped")
           }
         </div>
       </div>
@@ -618,11 +618,11 @@ function renderResourceDetail(x){
               <button class="action-btn disabled" disabled>
                 <span class="state-dot busy"></span>
                 ${
-                  resourceActionState==="reboot" ? "Reiniciant..." :
-                  resourceActionState==="shutdown" ? "Aturant..." :
-                  resourceActionState==="stop" ? "Aturant..." :
-                  resourceActionState==="start" ? "Iniciant..." :
-                  "Processant..."
+                  resourceActionState==="reboot" ? window.PCCI18n.t("Reiniciant...") :
+                  resourceActionState==="shutdown" ? window.PCCI18n.t("Aturant...") :
+                  resourceActionState==="stop" ? window.PCCI18n.t("Aturant...") :
+                  resourceActionState==="start" ? window.PCCI18n.t("Iniciant...") :
+                  window.PCCI18n.t("Processant...")
                 }
               </button>
             `
@@ -656,10 +656,10 @@ function renderResourceDetail(x){
       <div class="resource-stats-grid">
 
         <div class="resource-stat-column resource-info-column">
-          <div class="detail-label">Resource Info</div>
+          <div class="detail-label" data-i18n="Resource Info">Resource Info</div>
 
           <div class="info-row">
-            <span>Tipus</span>
+            <span data-i18n="Tipus">Tipus</span>
             <span>${isVM?"Virtual Machine":"LXC Container"}</span>
           </div>
 
@@ -669,7 +669,7 @@ function renderResourceDetail(x){
           </div>
 
           <div class="info-row">
-            <span>Node</span>
+            <span data-i18n="Node">Node</span>
             <span>${esc(x.node||"—")}</span>
           </div>
 
@@ -688,36 +688,36 @@ function renderResourceDetail(x){
           </div>
 
           <div class="info-row resource-disk-detail-row">
-            <span>Disc</span>
+            <span data-i18n="Disc">Disc</span>
             <span>${resourceDiskHtml(x)}</span>
           </div>
 
           <div class="info-row">
-            <span>Uptime</span>
+            <span data-i18n="Uptime">Uptime</span>
             <span>${running?resourceUptime(x.uptime):"—"}</span>
           </div>
         </div>
 
         <div class="resource-stat-column activity-column">
-          <div class="detail-label">Activity</div>
+          <div class="detail-label" data-i18n="Activity">Activity</div>
 
           <div class="info-row">
-            <span>Disk read</span>
+            <span data-i18n="Disk read">Disk read</span>
             <span>${dataSize(x.diskread)}</span>
           </div>
 
           <div class="info-row">
-            <span>Disk write</span>
+            <span data-i18n="Disk write">Disk write</span>
             <span>${dataSize(x.diskwrite)}</span>
           </div>
 
           <div class="info-row">
-            <span>Network in</span>
+            <span data-i18n="Network in">Network in</span>
             <span>${dataSize(x.netin)}</span>
           </div>
 
           <div class="info-row">
-            <span>Network out</span>
+            <span data-i18n="Network out">Network out</span>
             <span>${dataSize(x.netout)}</span>
           </div>
         </div>
@@ -727,10 +727,10 @@ function renderResourceDetail(x){
       ${!isVM && appManagement.managed_host ? `
         <div class="detail-section app-management-policy app-management-policy-compact">
           <div class="app-policy-compact-main">
-            <div class="detail-label">Gestió d'aplicacions</div>
+            <div class="detail-label" data-i18n="Gestió d'aplicacions">Gestió d'aplicacions</div>
             <div class="app-policy-compact-status">
               <strong>${appPolicyLabel(appPolicy)}</strong>
-              ${appManagement.default_install_host?' · <span class="app-policy-default-inline">Destí predeterminat</span>':""}
+              ${appManagement.default_install_host?' · <span class="app-policy-default-inline" data-i18n="Destí predeterminat">Destí predeterminat</span>':""}
             </div>
           </div>
           <button type="button" class="mini-btn app-policy-configure"
@@ -740,14 +740,14 @@ function renderResourceDetail(x){
 
       ${!isVM && appManagement.managed_host ? `
         <div class="detail-section pcc-runtime-section">
-          <div class="detail-label">Gestió PCC</div>
+          <div class="detail-label" data-i18n="Gestió PCC">Gestió PCC</div>
           <div data-pcc-runtime-health><span class="resource-muted" data-i18n="Comprovant components PCC…">Comprovant components PCC…</span></div>
         </div>
       `:""}
 
       ${apps.length ? `
         <div class="detail-section resource-apps-section">
-          <div class="detail-label">Applications</div>
+          <div class="detail-label" data-i18n="Applications">Applications</div>
 
           <div class="resource-app-list">
             ${apps.map(app=>{
@@ -840,7 +840,7 @@ async function loadContainers(){
   const running=items.filter(x=>x.status==="running").length;
 
   setHead(
-    "Containers & VMs",
+    window.PCCI18n.t("Containers & VMs"),
     "",
     [
       `${items.length} recursos`,
@@ -852,9 +852,9 @@ async function loadContainers(){
     selectedResource=null;
     window.currentResources=[];
     document.getElementById("content").innerHTML=featureState(
-      "Inventari Proxmox no disponible",
+      window.PCCI18n.t("Inventari Proxmox no disponible"),
       statusMessage(containerStatus,"Proxmox"),
-      "L'aplicació continua operativa; només aquesta vista depèn de Proxmox accessible.",
+      window.PCCI18n.t("L'aplicació continua operativa; només aquesta vista depèn de Proxmox accessible."),
       "proxmox"
     );
     bindSystemSetupLinks();
@@ -874,14 +874,14 @@ async function loadContainers(){
         <table class="containers-table">
           <thead>
             <tr>
-              <th>Tipus</th>
-              <th>Nom</th>
+              <th data-i18n="Tipus">Tipus</th>
+              <th data-i18n="Nom">Nom</th>
               <th>ID</th>
-              <th>Estat</th>
+              <th data-i18n="Estat">Estat</th>
               <th>CPU</th>
               <th>RAM</th>
-              <th>Disc</th>
-              <th>Uptime</th>
+              <th data-i18n="Disc">Disc</th>
+              <th data-i18n="Uptime">Uptime</th>
             </tr>
           </thead>
 
@@ -894,10 +894,10 @@ async function loadContainers(){
               ];
 
               const actionLabel=
-                action==="reboot" ? "Reiniciant..." :
-                action==="shutdown" ? "Aturant..." :
-                action==="stop" ? "Aturant..." :
-                action==="start" ? "Iniciant..." :
+                action==="reboot" ? window.PCCI18n.t("Reiniciant...") :
+                action==="shutdown" ? window.PCCI18n.t("Aturant...") :
+                action==="stop" ? window.PCCI18n.t("Aturant...") :
+                action==="start" ? window.PCCI18n.t("Iniciant...") :
                 null;
 
               const cpu=((Number(x.cpu)||0)*100).toFixed(1);
@@ -934,7 +934,7 @@ async function loadContainers(){
                       : `
                         <span class="state-dot ${running?"ok":"stopped"}"></span>
                         <span class="${running?"ok":"stopped-text"}">
-                          ${running?"Running":"Stopped"}
+                          ${running?window.PCCI18n.t("Running"):window.PCCI18n.t("Stopped")}
                         </span>
                       `}
                   </td>

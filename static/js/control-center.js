@@ -6,35 +6,35 @@ function renderProjectsTemplate(){
   const content=document.getElementById("content");
   title.textContent=window.PCCI18n.t("Projectes");
   subtitle.textContent=window.PCCI18n.t("Validació i promoció de projectes · vista preliminar");
-  summary.innerHTML='<span style="opacity:.7">Plantilla · sense operacions habilitades</span>';
+  summary.innerHTML='<span style="opacity:.7" data-i18n="Plantilla · sense operacions habilitades">Plantilla · sense operacions habilitades</span>';
   content.innerHTML=`
     <section style="display:grid;gap:18px;max-width:1180px;margin:0 auto">
       <div style="padding:24px;border:1px solid var(--border,#374151);border-radius:16px;background:var(--card-bg,rgba(127,127,127,.05))">
         <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px">
           <div><div style="font-size:12px;letter-spacing:.09em;text-transform:uppercase;opacity:.65">URIester · Project delivery</div>
-            <h2 style="margin:8px 0">Centre de projectes</h2>
-            <p style="margin:0;opacity:.7">Un únic espai per descobrir projectes, revisar QA i controlar-ne la promoció.</p></div>
-          <span style="border:1px solid currentColor;border-radius:999px;padding:7px 12px;font-size:12px;opacity:.65">Mode demostració</span>
+            <h2 style="margin:8px 0" data-i18n="Centre de projectes">Centre de projectes</h2>
+            <p style="margin:0;opacity:.7" data-i18n="Un únic espai per descobrir projectes, revisar QA i controlar-ne la promoció.">Un únic espai per descobrir projectes, revisar QA i controlar-ne la promoció.</p></div>
+          <span style="border:1px solid currentColor;border-radius:999px;padding:7px 12px;font-size:12px;opacity:.65" data-i18n="Mode demostració">Mode demostració</span>
         </div>
       </div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px">
-        <div style="padding:18px;border:1px solid var(--border,#374151);border-radius:12px"><div style="opacity:.65;font-size:13px">Projectes registrats</div><div style="font-size:27px;font-weight:700;margin-top:7px">—</div><small style="opacity:.6">Pendent de connectar l'inventari</small></div>
-        <div style="padding:18px;border:1px solid var(--border,#374151);border-radius:12px"><div style="opacity:.65;font-size:13px">Pendents de validar</div><div style="font-size:27px;font-weight:700;margin-top:7px">—</div><small style="opacity:.6">Entorn T01</small></div>
-        <div style="padding:18px;border:1px solid var(--border,#374151);border-radius:12px"><div style="opacity:.65;font-size:13px">Pendents de promoció</div><div style="font-size:27px;font-weight:700;margin-top:7px">—</div><small style="opacity:.6">Destinació P01</small></div>
+        <div style="padding:18px;border:1px solid var(--border,#374151);border-radius:12px"><div style="opacity:.65;font-size:13px" data-i18n="Projectes registrats">Projectes registrats</div><div style="font-size:27px;font-weight:700;margin-top:7px">—</div><small style="opacity:.6">Pendent de connectar l'inventari</small></div>
+        <div style="padding:18px;border:1px solid var(--border,#374151);border-radius:12px"><div style="opacity:.65;font-size:13px" data-i18n="Pendents de validar">Pendents de validar</div><div style="font-size:27px;font-weight:700;margin-top:7px">—</div><small style="opacity:.6">Entorn T01</small></div>
+        <div style="padding:18px;border:1px solid var(--border,#374151);border-radius:12px"><div style="opacity:.65;font-size:13px" data-i18n="Pendents de promoció">Pendents de promoció</div><div style="font-size:27px;font-weight:700;margin-top:7px">—</div><small style="opacity:.6">Destinació P01</small></div>
       </div>
       <div style="border:1px solid var(--border,#374151);border-radius:14px;overflow:hidden">
         <div style="padding:18px 20px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;border-bottom:1px solid var(--border,#374151)">
-          <div><h3 style="margin:0 0 5px">Catàleg de projectes</h3><span style="font-size:13px;opacity:.65">Els projectes apareixeran aquí quan s'activi el descobriment.</span></div>
+          <div><h3 style="margin:0 0 5px" data-i18n="Catàleg de projectes">Catàleg de projectes</h3><span style="font-size:13px;opacity:.65">Els projectes apareixeran aquí quan s'activi el descobriment.</span></div>
           <button type="button" disabled title="Disponible en una fase posterior" style="padding:9px 14px;border-radius:8px;opacity:.45;cursor:not-allowed">+ Afegir / descobrir</button>
         </div>
         <div style="padding:38px 20px;text-align:center">
           <div style="font-size:32px;opacity:.6">◇</div>
-          <h3 style="margin:12px 0 6px">Encara no hi ha projectes carregats</h3>
-          <p style="opacity:.65;margin:0">Aquesta vista no consulta repositoris ni executa cap acció.</p>
+          <h3 style="margin:12px 0 6px" data-i18n="Encara no hi ha projectes carregats">Encara no hi ha projectes carregats</h3>
+          <p style="opacity:.65;margin:0" data-i18n="Aquesta vista no consulta repositoris ni executa cap acció.">Aquesta vista no consulta repositoris ni executa cap acció.</p>
         </div>
       </div>
       <div style="border:1px solid var(--border,#374151);border-radius:14px;padding:20px">
-        <h3 style="margin:0 0 14px">Flux de lliurament previst</h3>
+        <h3 style="margin:0 0 14px" data-i18n="Flux de lliurament previst">Flux de lliurament previst</h3>
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px">
           <span style="padding:10px 14px;border:1px solid var(--border,#374151);border-radius:9px">GitHub / qa</span><span aria-hidden="true">→</span>
           <span style="padding:10px 14px;border:1px solid var(--border,#374151);border-radius:9px">Forgejo / qa</span><span aria-hidden="true">→</span>
@@ -472,7 +472,7 @@ async function loadContainerRuntimeHealth(resource){
   const target=document.querySelector("[data-pcc-runtime-health]");
   if(!target||!resource?.app_management?.managed_host)return;
   const token=++containerRuntimeHealthToken;
-  target.innerHTML='<span class="resource-muted">Comprovant components PCC…</span>';
+  target.innerHTML='<span class="resource-muted" data-i18n="Comprovant components PCC…">Comprovant components PCC…</span>';
   try{
     const response=await fetch(`/api/managed-app-hosts/runtime-health/${encodeURIComponent(resource.app_management?.host_id||resource.id)}`,{cache:"no-store"});
     const data=await response.json();
@@ -484,7 +484,7 @@ async function loadContainerRuntimeHealth(resource){
       return;
     }
     if(health.status==="update_available"){
-      target.innerHTML=`<div class="pcc-runtime-summary warning"><span><strong>Actualització de gestió disponible</strong><small>Els components PCC d'aquest host són anteriors al runtime ${esc(health.revision||"")}.</small></span><button type="button" class="mini-btn attention" data-pcc-runtime-update>Actualitzar</button></div>`;
+      target.innerHTML=`<div class="pcc-runtime-summary warning"><span><strong>Actualització de gestió disponible</strong><small>Els components PCC d'aquest host són anteriors al runtime ${esc(health.revision||"")}.</small></span><button type="button" class="mini-btn attention" data-pcc-runtime-update data-i18n="Actualitzar">Actualitzar</button></div>`;
       target.querySelector("[data-pcc-runtime-update]")?.addEventListener("click",()=>openPccRuntimeDialog(resource,data));
       return;
     }
@@ -741,7 +741,7 @@ function renderResourceDetail(x){
       ${!isVM && appManagement.managed_host ? `
         <div class="detail-section pcc-runtime-section">
           <div class="detail-label">Gestió PCC</div>
-          <div data-pcc-runtime-health><span class="resource-muted">Comprovant components PCC…</span></div>
+          <div data-pcc-runtime-health><span class="resource-muted" data-i18n="Comprovant components PCC…">Comprovant components PCC…</span></div>
         </div>
       `:""}
 
@@ -1829,7 +1829,7 @@ function renderAppUpdateAssessment(a){
   section.innerHTML=`
     <div class="update-head">
       <div>
-        <div class="detail-label">Update</div>
+        <div class="detail-label" data-i18n="Update">Update</div>
         <div class="update-version">${versionText}</div>
       </div>
 
@@ -3407,7 +3407,7 @@ function renderGenericUpdateProgress(execution,appName){
     </div>
 
     <div class="update-block">
-      <div class="detail-label">Progress</div>
+      <div class="detail-label" data-i18n="Progress">Progress</div>
       <div class="preflight-checks">
         ${
           cards || `
@@ -3557,7 +3557,7 @@ async function executeGenericPreparedUpdate(sessionId,key){
 
     currentContent.innerHTML=`
       <div class="update-block">
-        <div class="detail-label">Update</div>
+        <div class="detail-label" data-i18n="Update">Update</div>
         <div class="preflight-verdict ready">
           <strong>✓ Actualització completada</strong>
           <span>
@@ -3577,7 +3577,7 @@ async function executeGenericPreparedUpdate(sessionId,key){
 
     currentContent.innerHTML=`
       <div class="update-block">
-        <div class="detail-label">Update</div>
+        <div class="detail-label" data-i18n="Update">Update</div>
         <div class="preflight-verdict blocked">
           <strong>✕ Actualització fallida</strong>
           <span>${esc(String(error.message||error))}</span>
@@ -8204,7 +8204,7 @@ function overviewWidgetContent(zone){
   const provider=zone.config?.widget?.provider;
   if(provider==="projects.pending")return rows.map(r=>`<div class="overview-widget"><span>${esc(r.label)}</span><strong>${esc(r.value)}</strong></div>`).join("")||'<span class="ow-good">Cap acció pendent</span>';
   if(["proxy.domains","backups.coverage"].includes(provider)){if(rows.some(r=>r.id==="pending"))return '<span class="overview-muted">Consultant dades…</span>';return rows.map(r=>`<div class="ow-detail-row"><i class="ow-dot ${r.status==="OK"?"good":r.status==="Crític"?"bad":"warn"}"></i><span>${esc(r.label)}</span><strong>${esc(provider==="backups.coverage"?(r.latest?overviewBackupAge(r.latest):"Sense còpia verificada")+(r.status==="Desconegut"?" · No verificat":r.status==="Avís"?" · En termini":""):r.summary||r.value)}</strong></div>`).join("")||'<span class="ow-good">'+(provider==="proxy.domains"?"Cap domini amb incidències detectades":"Cap backup planificat detectat")+'</span>';}
-  if(provider==="overview.attention"){if(rows.some(r=>r.id==="pending"))return '<span class="overview-muted">Consultant incidències…</span>';return rows.map(r=>`<div class="overview-widget"><span>${esc(r.label)}<small style="display:block;opacity:.65">${esc(r.source.split(".")[0])}</small></span><strong class="${r.status==="Crític"?"ow-bad":"ow-warn"}">${esc(r.summary)}</strong></div>`).join("")||'<span class="ow-good">Cap incidència detectada</span>';}
+  if(provider==="overview.attention"){if(rows.some(r=>r.id==="pending"))return '<span class="overview-muted">Consultant incidències…</span>';return rows.map(r=>`<div class="overview-widget"><span>${esc(r.label)}<small style="display:block;opacity:.65">${esc(r.source.split(".")[0])}</small></span><strong class="${r.status==="Crític"?"ow-bad":"ow-warn"}">${esc(r.summary)}</strong></div>`).join("")||'<span class="ow-good" data-i18n="Cap incidència detectada">Cap incidència detectada</span>';}
   const valid=rows.filter(r=>!["pending","unknown","empty"].includes(r.id));
   const healthy=r=>r.value==="En execució"||String(r.value).startsWith("OK ·");
   const problems=valid.filter(r=>!healthy(r));
@@ -8214,7 +8214,7 @@ function overviewWidgetContent(zone){
   const detail=valid.map(r=>`<div class="ow-detail-row"><i class="ow-dot ${tone(r)}"></i><span>${esc(r.label)}</span><strong>${esc(r.value)}</strong></div>`).join("");
   return `<div class="ow-summary"><div><strong>${valid.length}</strong><small title="Monitoritzats">${zone.config.widget.only_problems?"Resultats":"Total"}</small></div><div class="ow-good"><strong>${valid.length-problems.length}</strong><small>Correctes</small></div><div class="${problems.length?"ow-warn":""}"><strong>${problems.length}</strong><small>Revisar</small></div></div>
     <div class="ow-track"><i style="width:${100*(valid.length-problems.length)/valid.length}%"></i></div>
-    <div class="ow-issues">${problems.slice(0,2).map(r=>`<div class="ow-detail-row"><i class="ow-dot ${tone(r)}"></i><span>${esc(r.label)}</span><strong>${esc(r.summary||r.value)}</strong></div>`).join("")||'<span class="ow-good">Cap incidència detectada</span>'}</div>
+    <div class="ow-issues">${problems.slice(0,2).map(r=>`<div class="ow-detail-row"><i class="ow-dot ${tone(r)}"></i><span>${esc(r.label)}</span><strong>${esc(r.summary||r.value)}</strong></div>`).join("")||'<span class="ow-good" data-i18n="Cap incidència detectada">Cap incidència detectada</span>'}</div>
     <button class="mini-btn ow-detail-button" data-widget-detail="${esc(zone.id)}">Veure detall · ${valid.length}</button>
     <template data-widget-detail-content="${esc(zone.id)}">${detail}</template>`;
 }
@@ -8626,7 +8626,7 @@ function renderOverview(){
             </datalist>
           </label>
         ` : ""}
-      ${overviewCustomize ? `<button class="action-btn" id="overviewCancel">Cancel·lar</button>` : ""}
+      ${overviewCustomize ? `<button class="action-btn" id="overviewCancel" data-i18n="Cancel·lar">Cancel·lar</button>` : ""}
         <button class="action-btn primary" id="overviewCustomize" ${journey?.prominent?"hidden":""}>
           ${overviewCustomize?"Desar":"Personalitzar Overview"}
         </button>
@@ -8713,7 +8713,7 @@ function wireOverviewWidgetEditor(){
   async function edit(initial,zoneId){
     const dialog=document.createElement("dialog");
     dialog.style.cssText="max-width:min(680px,90vw);width:100%;padding:20px;background:#111b2b;color:#e5edf8;border:1px solid #35465e;border-radius:12px;color-scheme:dark";
-    dialog.innerHTML='<h2>Definició del widget</h2><p>Modifica o importa el JSON. Els canvis es desen amb l’Overview.</p><textarea aria-label="JSON del widget" rows="14" style="width:100%;box-sizing:border-box;background:#0d1421;color:#e5edf8;border:1px solid #35465e;padding:10px"></textarea><p role="alert"></p><button class="action-btn" data-save>Aplicar</button> <button class="action-btn" data-export>Exportar JSON</button> <button class="action-btn" data-cancel>Cancel·lar</button>';
+    dialog.innerHTML='<h2>Definició del widget</h2><p>Modifica o importa el JSON. Els canvis es desen amb l’Overview.</p><textarea aria-label="JSON del widget" rows="14" style="width:100%;box-sizing:border-box;background:#0d1421;color:#e5edf8;border:1px solid #35465e;padding:10px"></textarea><p role="alert"></p><button class="action-btn" data-save>Aplicar</button> <button class="action-btn" data-export>Exportar JSON</button> <button class="action-btn" data-cancel data-i18n="Cancel·lar">Cancel·lar</button>';
     const input=dialog.querySelector("textarea"), error=dialog.querySelector("[role=alert]");
     input.value=initial?JSON.stringify(initial,null,2):"";
     const file=document.createElement("input");file.type="file";file.accept=".json,.pccwidget,application/json";file.setAttribute("aria-label","Importar fitxer de widget");
@@ -8829,7 +8829,7 @@ function wireOverviewInteractions(){
     if(!zone||!overviewCustomize)return;
     const rect=overviewLogicalRect(zone);
     const dialog=document.createElement("dialog");dialog.className="ow-detail-dialog";
-    dialog.innerHTML='<h2>Dimensions</h2><form><label>Amplada <input name="w" type="number" min="1" max="12" step="any" required></label> × <label>Alçada <input name="h" type="number" min="1" max="12" step="any" required></label><p class="overview-muted" role="alert"></p><button class="action-btn primary" type="submit">Aplicar</button> <button class="action-btn" type="button">Cancel·lar</button></form>';
+    dialog.innerHTML='<h2>Dimensions</h2><form><label>Amplada <input name="w" type="number" min="1" max="12" step="any" required></label> × <label>Alçada <input name="h" type="number" min="1" max="12" step="any" required></label><p class="overview-muted" role="alert"></p><button class="action-btn primary" type="submit">Aplicar</button> <button class="action-btn" type="button" data-i18n="Cancel·lar">Cancel·lar</button></form>';
     const form=dialog.querySelector("form");form.elements.w.value=rect.w;form.elements.h.value=rect.h;
     form.querySelector('[type="button"]').onclick=()=>dialog.close();
     form.onsubmit=e=>{e.preventDefault();const w=Number(form.elements.w.value),h=Number(form.elements.h.value);const next={...rect,w,h};if((w!==rect.w||h!==rect.h)&&!overviewCanPlaceRect(next,zone.id)){form.querySelector('[role="alert"]').textContent=window.PCCI18n.t("No hi ha prou espai en aquesta posició. Mou el widget o tria una mida menor.");return;}const model=overviewModelFromDom();const target=model.zones.find(z=>z.id===zone.id);Object.assign(target,next);overviewDraft=overviewApplyDraftLayout(model);overviewMarkDraftDirty();dialog.close();renderOverview();};
@@ -8839,7 +8839,7 @@ function wireOverviewInteractions(){
     const zone=overviewActiveModel().zones.find(z=>z.id===button.dataset.zoneColor);
     if(!zone||!overviewCustomize)return;
     const dialog=document.createElement("dialog");dialog.className="ow-detail-dialog";
-    dialog.innerHTML='<h2>Color del widget</h2><form><p><label>Color <input name="accent" type="color"></label> <label><input name="neutral" type="checkbox"> Sense accent</label></p><button class="action-btn primary" type="submit">Aplicar</button> <button class="action-btn" type="button">Cancel·lar</button></form>';
+    dialog.innerHTML='<h2>Color del widget</h2><form><p><label>Color <input name="accent" type="color"></label> <label><input name="neutral" type="checkbox"> Sense accent</label></p><button class="action-btn primary" type="submit">Aplicar</button> <button class="action-btn" type="button" data-i18n="Cancel·lar">Cancel·lar</button></form>';
     const form=dialog.querySelector("form");
     const ids=new Set(overviewColorSelection.has(zone.id)?overviewColorSelection:[zone.id]);
     if(ids.size>1)dialog.querySelector("h2").textContent=`Color de ${ids.size} widgets`;
@@ -9948,7 +9948,7 @@ function settingsIntegrationsHtml(providers){
           </div>
           <div class="settings-integration-actions">
             ${overviewBadge(status.status)}
-            ${id==="proxmox"?`<button class="action-btn" data-open-system-setup="proxmox">Configurar</button>`:""}
+            ${id==="proxmox"?`<button class="action-btn" data-open-system-setup="proxmox" data-i18n="Configurar">Configurar</button>`:""}
           </div>
         </div>
       `).join("")}
@@ -10364,7 +10364,7 @@ pveum aclmod / -token 'controlcenter@pve!pcc-token' -role PCCOperator</pre>
           <label class="setup-check"><input id="setupVerifyTls" type="checkbox" checked><span>Verificar certificat TLS<small>Recomanat. Desactiva-ho només si aquest Proxmox usa un certificat self-signed que reconeixes i en el qual confies.</small></span></label>
         </div>
         <div class="setup-actions">
-          <button id="setupValidate" class="action-btn">Comprovar connexió</button>
+          <button id="setupValidate" class="action-btn" data-i18n="Comprovar connexió">Comprovar connexió</button>
           <button id="setupSave" class="action-btn primary" disabled>Connectar i continuar</button>
         </div>
       </div>` : `
@@ -10430,7 +10430,7 @@ function systemSetupHtml(journey,{embedded=false,focus=null}={}){
             <em>${item.guidance_skipped?"Ara no":item.optional?"Opcional":"Necessari"}</em>
             <div class="journey-actions">
               ${item.id==="proxmox" && !journey.setup?.setup_required
-                ? `<button class="mini-btn" data-focus-system-setup="proxmox">Configurar</button>`
+                ? `<button class="mini-btn" data-focus-system-setup="proxmox" data-i18n="Configurar">Configurar</button>`
                 : ""}
               ${item.action==="managed_app_host"?managedAppHostSetupAction({inSetup:true}):""}
               ${item.action && item.action!=="managed_app_host" && item.id!=="proxmox" && item.state!=="ready"
@@ -10491,7 +10491,7 @@ function managedHostWorkspaceFooterHtml(setup=managedHostSetup){
   }
   if(setup.batchActive&&setup.batchRun){
     const run=setup.batchRun;
-    if(run.running)return `<span class="managed-host-footer-status">Preparant hosts automàticament (${run.done||0}/${run.total||0})…</span><button class="action-btn managed-host-primary-action" disabled>Preparant…</button>`;
+    if(run.running)return `<span class="managed-host-footer-status">Preparant hosts automàticament (${run.done||0}/${run.total||0})…</span><button class="action-btn managed-host-primary-action" disabled data-i18n="Preparant…">Preparant…</button>`;
     return `<span class="managed-host-footer-status success">Batch finalitzat: ${run.ok||0} correctes · ${(run.failed||[]).length} amb incidències.</span><button class="action-btn managed-host-primary-action" data-close-managed-host-workspace>Finalitzar</button>`;
   }
   const selected=(setup.candidates||[]).find(item=>item.id===setup.selected);
@@ -10519,7 +10519,7 @@ function managedHostWorkspaceFooterHtml(setup=managedHostSetup){
   if(setup.session?.status==="completed")
     return `<span class="managed-host-footer-status success">Host validat i registrat.</span><button class="action-btn managed-host-primary-action" data-close-managed-host-workspace>Finalitzar</button>`;
   if(setup.session)
-    return `<span class="managed-host-footer-status">Preparació en curs. No tanquis PCC.</span><button class="action-btn managed-host-primary-action" disabled>Preparant…</button>`;
+    return `<span class="managed-host-footer-status">Preparació en curs. No tanquis PCC.</span><button class="action-btn managed-host-primary-action" disabled data-i18n="Preparant…">Preparant…</button>`;
   return `<span class="managed-host-footer-status">Preflight complet.</span><button class="action-btn" data-managed-host-preflight>Repetir preflight</button>`;
 }
 function managedHostActionLivesInline(nextAction={}){
@@ -14065,7 +14065,7 @@ async function renderSshSettings(storage=false){
  const api=async(path,body)=>{const response=await fetch("/api/security/ssh"+path,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{cache:"no-store"});if(!response.ok)throw Error("Error HTTP "+response.status);return response.json();};
  try{
  const data=await api("");
- root.innerHTML=`<div class="settings-list"><h2>${storage?"Emmagatzematge extern":"Seguretat / SSH"}</h2><p>${storage?"Integració opcional de servidors d’emmagatzematge. Actualment compatible amb TrueNAS.":"Gestiona les identitats i els accessos als servidors des d’un únic lloc."}</p><h3>Connexions</h3>${data.connections.filter(x=>!storage||x.module==="TrueNAS / Discos").length?data.connections.filter(x=>!storage||x.module==="TrueNAS / Discos").map(x=>`<div class="settings-row"><div><strong>${esc(x.host||"")}</strong><p>${esc(x.user||"")} · ${esc(x.ref||"Identitat antiga")}</p></div><span>${esc(x.module)}</span></div>`).join(""):"<p>No hi ha connexions SSH registrades a l'inventari central.</p>"}<h3>Identitats SSH</h3>${data.identities.length?data.identities.map(x=>`<div class="settings-row"><strong>${esc(x.label||x.ref)}</strong><span>${esc(x.fingerprint||"SSH")}</span></div>`).join(""):"<p>No hi ha identitats SSH reutilitzables registrades.</p>"}<div class="setup-actions">${storage?`<button class="action-btn" id="sshTrueNAS">Afegir o configurar emmagatzematge extern</button>`:`<button class="action-btn" id="sshOpen">Configurar accés a Proxmox</button>`}</div><div id="sshWizard" hidden><div class="setup-method"><h3 id="sshTitle">Accés a Proxmox</h3><div class="setup-form"><label>Host<input id="sshHost" value="${esc(data.proxmox_host||"")}"></label><label>Usuari<input id="sshUser" value="root"></label><label class="setup-wide">Identitat<select id="sshIdentity"><option value="">Selecciona una identitat</option>${data.identities.map(x=>`<option value="${esc(x.ref)}">${esc(x.label||x.ref)}</option>`).join("")}</select></label></div><div class="setup-actions"><label>Nom de la identitat<input id="sshLabel" maxlength="100"></label><button class="action-btn" id="sshImport">Importar clau</button><input type="file" id="sshFile" hidden><button class="action-btn" id="sshGenerate">Nova identitat</button><button class="action-btn" id="sshNext">Continuar</button></div><div id="sshStep2" hidden><h3>Autorització i verificació</h3><p id="sshConsoleTarget"></p><p>Executa les instruccions a la consola del servidor amb l’usuari indicat. Compara el fingerprint retornat amb el detectat per PCC.</p><div class="setup-form"><label class="setup-wide">Instruccions per a la consola del servidor<textarea id="sshPublic" readonly rows="3" style="width:100%;background:transparent;color:inherit;border:1px solid #334155;border-radius:6px;padding:8px"></textarea></label></div><div class="setup-actions"><button class="action-btn" id="sshCopy">Copiar instruccions</button></div><div class="setup-form"><label class="setup-wide">Fingerprint detectat <strong id="sshFingerprint"></strong></label><label class="setup-wide">Enganxa el fingerprint SHA256 retornat per la consola del servidor<textarea id="sshHostKey" rows="2" style="width:100%;background:transparent;color:inherit;border:1px solid #334155;border-radius:6px;padding:8px"></textarea></label></div><div class="setup-actions"><button class="action-btn" id="sshVerify">Verificar i desar</button></div></div><p class="setup-feedback" id="sshResult"></p><button class="mini-btn" id="sshClose">Tancar</button></div></div></div>`;
+ root.innerHTML=`<div class="settings-list"><h2>${storage?"Emmagatzematge extern":"Seguretat / SSH"}</h2><p>${storage?"Integració opcional de servidors d’emmagatzematge. Actualment compatible amb TrueNAS.":"Gestiona les identitats i els accessos als servidors des d’un únic lloc."}</p><h3>Connexions</h3>${data.connections.filter(x=>!storage||x.module==="TrueNAS / Discos").length?data.connections.filter(x=>!storage||x.module==="TrueNAS / Discos").map(x=>`<div class="settings-row"><div><strong>${esc(x.host||"")}</strong><p>${esc(x.user||"")} · ${esc(x.ref||"Identitat antiga")}</p></div><span>${esc(x.module)}</span></div>`).join(""):"<p>No hi ha connexions SSH registrades a l'inventari central.</p>"}<h3>Identitats SSH</h3>${data.identities.length?data.identities.map(x=>`<div class="settings-row"><strong>${esc(x.label||x.ref)}</strong><span>${esc(x.fingerprint||"SSH")}</span></div>`).join(""):"<p>No hi ha identitats SSH reutilitzables registrades.</p>"}<div class="setup-actions">${storage?`<button class="action-btn" id="sshTrueNAS">Afegir o configurar emmagatzematge extern</button>`:`<button class="action-btn" id="sshOpen">Configurar accés a Proxmox</button>`}</div><div id="sshWizard" hidden><div class="setup-method"><h3 id="sshTitle" data-i18n="Accés a Proxmox">Accés a Proxmox</h3><div class="setup-form"><label>Host<input id="sshHost" value="${esc(data.proxmox_host||"")}"></label><label>Usuari<input id="sshUser" value="root"></label><label class="setup-wide">Identitat<select id="sshIdentity"><option value="">Selecciona una identitat</option>${data.identities.map(x=>`<option value="${esc(x.ref)}">${esc(x.label||x.ref)}</option>`).join("")}</select></label></div><div class="setup-actions"><label>Nom de la identitat<input id="sshLabel" maxlength="100"></label><button class="action-btn" id="sshImport">Importar clau</button><input type="file" id="sshFile" hidden><button class="action-btn" id="sshGenerate">Nova identitat</button><button class="action-btn" id="sshNext">Continuar</button></div><div id="sshStep2" hidden><h3>Autorització i verificació</h3><p id="sshConsoleTarget"></p><p>Executa les instruccions a la consola del servidor amb l’usuari indicat. Compara el fingerprint retornat amb el detectat per PCC.</p><div class="setup-form"><label class="setup-wide">Instruccions per a la consola del servidor<textarea id="sshPublic" readonly rows="3" style="width:100%;background:transparent;color:inherit;border:1px solid #334155;border-radius:6px;padding:8px"></textarea></label></div><div class="setup-actions"><button class="action-btn" id="sshCopy">Copiar instruccions</button></div><div class="setup-form"><label class="setup-wide">Fingerprint detectat <strong id="sshFingerprint"></strong></label><label class="setup-wide">Enganxa el fingerprint SHA256 retornat per la consola del servidor<textarea id="sshHostKey" rows="2" style="width:100%;background:transparent;color:inherit;border:1px solid #334155;border-radius:6px;padding:8px"></textarea></label></div><div class="setup-actions"><button class="action-btn" id="sshVerify">Verificar i desar</button></div></div><p class="setup-feedback" id="sshResult"></p><button class="mini-btn" id="sshClose" data-i18n="Tancar">Tancar</button></div></div></div>`;
  const el=id=>root.querySelector("#"+id);
  let prepared=null,target="proxmox";
  const payload=()=>({target,host:el("sshHost").value,user:el("sshUser").value,ref:el("sshIdentity").value});
@@ -14099,7 +14099,7 @@ async function loadBackups(){
     backupsData=data;backupsUpdated=new Date();renderBackups();
   }catch(error){
     if(currentPage!=="backups"||request!==backupsRequest)return;
-    document.getElementById("content").innerHTML='<div class="card">No s’han pogut consultar els backups. <button class="action-btn" id="backupRetry">Actualitzar</button></div>';
+    document.getElementById("content").innerHTML='<div class="card">No s’han pogut consultar els backups. <button class="action-btn" id="backupRetry" data-i18n="Actualitzar">Actualitzar</button></div>';
     document.getElementById("backupRetry").onclick=loadBackups;
   }
 }

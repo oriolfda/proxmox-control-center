@@ -9381,31 +9381,30 @@ async function persistOverviewDisconnect(drag){
 }
 
 function overviewResizeCandidate(resize,clientX,clientY){
-  const dx=overviewRoundLogical((clientX-resize.startClientX)/OVERVIEW_VIEWPORT.unitX);
-  const dy=overviewRoundLogical((clientY-resize.startClientY)/OVERVIEW_VIEWPORT.unitY);
-  const minW=1;
-  const minH=1;
+  const free=(overviewActiveModel()?.positioning||"free")==="free";
+  const quantize=free?v=>v:overviewRoundLogical;
+  const dx=quantize((clientX-resize.startClientX)/OVERVIEW_VIEWPORT.unitX);
+  const dy=quantize((clientY-resize.startClientY)/OVERVIEW_VIEWPORT.unitY);
   const edge=resize.edge||"";
-  let {x,y,w,h}=resize.startRect;
-
-  if(edge.includes("e"))w=Math.max(minW,w+dx);
-  if(edge.includes("s"))h=Math.max(minH,h+dy);
-  if(edge.includes("w")){
-    const nextW=Math.max(minW,w-dx);
-    x=x+(w-nextW);
-    w=nextW;
+  const start=resize.startRect;
+  const clamp=v=>Math.max(1,Math.min(12,v));
+  function at(t){
+    let {x,y,w,h}=start;
+    if(edge.includes("e"))w=clamp(w+dx*t);
+    if(edge.includes("s"))h=clamp(h+dy*t);
+    if(edge.includes("w")){w=clamp(w-dx*t);x=start.x+start.w-w;}
+    if(edge.includes("n")){h=clamp(h-dy*t);y=start.y+start.h-h;}
+    return {x:quantize(x),y:quantize(y),w:quantize(w),h:quantize(h)};
   }
-  if(edge.includes("n")){
-    const nextH=Math.max(minH,h-dy);
-    y=y+(h-nextH);
-    h=nextH;
+  const candidate=at(1);
+  if(!free||overviewCanPlaceRect(candidate,resize.zoneId))return candidate;
+  // Stop at the nearest legal boundary rather than rejecting the entire resize.
+  let lo=0,hi=1,best=at(0);
+  for(let i=0;i<24;i++){
+    const mid=(lo+hi)/2,rect=at(mid);
+    if(overviewCanPlaceRect(rect,resize.zoneId)){lo=mid;best=rect;}else hi=mid;
   }
-  return {
-    x:overviewRoundLogical(x),
-    y:overviewRoundLogical(y),
-    w:overviewRoundLogical(w),
-    h:overviewRoundLogical(h)
-  };
+  return best;
 }
 
 function overviewApplyResizeRect(zoneId,rect){

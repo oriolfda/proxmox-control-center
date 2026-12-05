@@ -11537,7 +11537,12 @@ function bindManagedHostInteractions(rerender){
     button.onclick=()=>{
       const id=button.dataset.managedHostToggle;
       const selected=new Set(managedHostSetup.selectedIds||[]);
-      if(selected.has(id))selected.delete(id);else selected.add(id);
+      const managed=(managedHostSetup.candidates||[]).find(x=>x.id===id)?.classification==="managed";
+      if(selected.has(id))selected.delete(id);else {
+        if(managed)selected.clear();
+        else for(const old of selected)if((managedHostSetup.candidates||[]).find(x=>x.id===old)?.classification==="managed")selected.delete(old);
+        selected.add(id);
+      }
       managedHostSetup.selectedIds=[...selected];
       rerender();
     };

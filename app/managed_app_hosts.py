@@ -252,8 +252,7 @@ def build_candidates(resources, site_config):
                 or f"La policy {policy.mode} no permet preparar ni usar placement."
             )
         elif classification == "managed":
-            selectable = False
-            reasons.append("Ja és un Managed App Host validat.")
+            reasons.append("Ja gestionat · disponible per comprovar i reparar.")
 
         score = 0
         if selectable:
@@ -262,7 +261,7 @@ def build_candidates(resources, site_config):
                 for value in re.split(r"[;,]", str(resource.get("tags") or ""))
                 if value.strip()
             }
-            if "pcc-app-host-candidate" in tags:
+            if classification != "managed" and "pcc-app-host-candidate" in tags:
                 score += 100
             score += 20 if resource.get("type") == "lxc" else 10
             score += 10 if int(resource.get("maxmem") or 0) >= 4 * 1024 ** 3 else 0
@@ -401,6 +400,9 @@ def build_preflight(
             policy.reason
             or f"Host policy {policy.mode} forbids preparation."
         )
+
+    if host and _policy_class(host, policy) == "managed":
+        return build_managed_review(resource, guest)
 
     checks = []
     running = resource.get("status") == "running"
@@ -867,3 +869,37 @@ def managed_site_host(
             "instance_fingerprint": instance_fingerprint,
         },
     )
+
+def build_managed_review(resource, guest):
+    """Review existing registration without re-enrolment or credential rotation."""
+    import shlex
+    identity = resource_identity(resource)
+    accessible = bool(guest.get("accessible"))
+    permissions = guest.get("update_permissions") == "yes"
+    wrappers = bool(guest.get("permissions_ready") and guest.get("lifecycle_wrapper"))
+    ready = accessible and permissions and wrappers
+    checks = [
+        _check("restricted_access", "Accés SSH existent", "ok" if accessible else "blocker", "Identitat PCC existent; no es modifica."),
+        _check("lifecycle_wrapper", "Wrappers PCC", "ok" if wrappers else "blocker", "Cal recuperar el runtime PCC si no respon."),
+    ]
+    assisted = {}
+    if accessible and wrappers and not permissions and resource.get("type") == "lxc":
+        from app.managed_host_repair import repair_command
+        assisted = {"kind": "copy_paste", "check_id": "update_permissions",
+                    "title": "Reparar permisos d’actualització",
+                    "detail": "Autoritza accés Docker (equivalent a root) i lectura ACL dels Compose descoberts. No reinicia apps ni modifica credencials.",
+                    "node": resource.get("node"), "vmid": int(resource["vmid"]),
+                    "command": repair_command(resource["vmid"]), "restart_required": False}
+    checks.append(_check("update_permissions", "Accés Docker i lectura Compose",
+        "ok" if permissions else "needs_prepare" if assisted else "blocker",
+        "Permisos efectius verificats." if permissions else "Falta accés Docker o lectura d’un Compose descobert.",
+        resolution=RESOLUTION_READY if permissions else RESOLUTION_MANUAL if assisted else RESOLUTION_BLOCKER,
+        assisted_action=assisted))
+    next_action = ({"id":"complete","title":"Host verificat","detail":"No cal fer canvis."}
+        if ready else {"id":"assisted_step","title":assisted["title"],"detail":assisted["detail"],"check_id":"update_permissions","assisted_action":assisted}
+        if assisted else {"id":"resolve_incompatibility","title":"Revisió bloquejada","detail":"Cal recuperar l’accés o runtime existent abans de reparar."})
+    return {"schema_version":MANAGED_APP_HOST_SCHEMA_VERSION,"resource_id":identity,
+        "resource":_resource_document(resource),"read_only":True,"mode":"review_managed",
+        "ready":ready,"status":"ready" if ready else "needs_prepare" if assisted else "blocked",
+        "checks":checks,"next_action":next_action,
+        "summary":{"ok":sum(c["status"]=="ok" for c in checks),"manual":int(bool(assisted)),"blocker":sum(c["status"]=="blocker" for c in checks),"automatic":0,"deferred":0,"warning":0}}

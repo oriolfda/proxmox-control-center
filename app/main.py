@@ -2130,8 +2130,10 @@ async def _inspect_managed_host_guest(resource):
     storage_root = host.get("managed_storage_root") or "/srv/pcc/apps"
     quoted_storage = shlex.quote(storage_root)
 
+    from app.managed_host_repair import inspection_command
     command = "\n".join((
         "set -eu",
+        inspection_command(),
         "printf 'architecture=%s\\n' \"$(uname -m)\"",
         ". /etc/os-release; printf 'os_id=%s\\n' \"${ID:-unknown}\"; printf 'os_version=%s\\n' \"${VERSION_ID:-unknown}\"",
         "command -v docker >/dev/null 2>&1 && printf 'docker=yes\\n' || printf 'docker=no\\n'",
@@ -2154,6 +2156,7 @@ async def _inspect_managed_host_guest(resource):
     return {
         "accessible": True,
         "restricted_access": True,
+        "update_permissions": values.get("update_permissions"),
         "architecture": values.get("architecture"),
         "os_id": values.get("os_id"),
         "os_version": values.get("os_version"),

@@ -703,4 +703,4 @@ class ManagedAdoptedCandidateRegressionTests(unittest.TestCase):
         self.assertTrue(host.install_placement_allowed)
         candidates = build_candidates([item], site().with_host(host))
         self.assertEqual(candidates[0]["classification"], "managed")
-        self.assertFalse(candidates[0]["selectable"])
+        self.assertTrue(candidates[0]["selectable"])

@@ -8077,7 +8077,14 @@ async function overviewSaveDesignMode(){
   refreshOverviewModuleWidgets();
 }
 
+let overviewModuleBusy=false;
+let overviewThroughputLast=0;
 async function refreshOverviewModuleWidgets(samples=false){
+  if(overviewModuleBusy)return;
+  overviewModuleBusy=true;
+  try{await refreshOverviewModuleWidgetsImpl(samples);}finally{overviewModuleBusy=false;}
+}
+async function refreshOverviewModuleWidgetsImpl(samples=false){
   const model=overviewCache;
   if(!samples&&!model?.zones?.some(z=>z.visible!==false&&["overview.attention","backups.coverage","projects.pending","network.interfaces","proxy.domains","overview.infrastructure","overview.resources","overview.capacity","overview.ssl","overview.zfs","overview.io","overview.traffic","overview.internet","overview.deployments"].includes(z.config?.widget?.provider)))return;
   try{const response=await fetch("/api/overview/widgets/modules"+(samples?"?samples=true":""),{cache:"no-store"});const data=await response.json();if(!response.ok||!data.ok||model!==overviewCache)return;const projectRows=await window.readOverviewProjectActions?.();if(model!==overviewCache)return;if(projectRows){data.samples["projects.pending"]=projectRows;for(const zone of model.zones){const p=zone.config?.widget?.provider;if(p==="projects.pending"){const selection=zone.config.widget.selection||[];data.zones[zone.id]=projectRows.filter(r=>!selection.length||selection.includes(r.id));}if(p==="overview.attention"&&data.zones[zone.id])data.zones[zone.id]=data.zones[zone.id].filter(r=>r.source!=="projects.pending").concat(projectRows.map(r=>({...r,id:"projects.pending/"+r.id,source:"projects.pending"})));}}for(const zone of model.zones)if(data.zones[zone.id])zone.widgets=data.zones[zone.id];model.widget_samples={...model.widget_samples,...data.samples};if(!overviewCustomize&&currentPage==="overview")updateOverviewLive();}catch(e){console.warn("Overview modules",e);}
@@ -13070,6 +13077,13 @@ document.getElementById("settingsButton")?.addEventListener("click",()=>{
 });
 
 render();
+setInterval(()=>{
+  if(document.visibilityState!=="visible"||overviewCustomize||onboardingActive)return;
+  const widgets=(overviewCache?.zones||[]).filter(z=>z.visible!==false&&["overview.traffic","overview.io"].includes(z.config?.widget?.provider));
+  if(!widgets.length)return;
+  const interval=Math.min(...widgets.map(z=>Math.max(5,Number(z.config.widget.refresh_seconds)||60)));
+  if(!overviewModuleBusy&&Date.now()-overviewThroughputLast>=interval*1000){overviewThroughputLast=Date.now();refreshOverviewModuleWidgets();}
+},1000);
 setInterval(()=>{if(document.visibilityState==="visible")refreshGlobalState().catch(console.warn);},60000);
 refreshTimer=setInterval(()=>{
   if(document.visibilityState!=="visible")return;

@@ -38,8 +38,9 @@ def validate_widget(value):
     ):
         raise ValueError("Invalid selection")
     refresh = value.get("refresh_seconds", 60)
-    if type(refresh) is not int or not 30 <= refresh <= 3600:
-        raise ValueError("Invalid refresh interval")
+    minimum = 5 if value["provider"] in {"overview.traffic", "overview.io"} else 30
+    if type(refresh) is not int or not minimum <= refresh <= 3600:
+        raise ValueError(f"Interval de refresc: enter entre {minimum} i 3600 segons")
     only = value.get("only_problems", False)
     if type(only) is not bool:
         raise ValueError("Invalid problem filter")

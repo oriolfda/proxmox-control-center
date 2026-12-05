@@ -8236,7 +8236,8 @@ function overviewZoneHtml(zone,journey){
 
       <div class="overview-zone-actions">
         ${zone.type==="widget" ? `<button class="mini-btn" data-widget-edit="${esc(zone.id)}">Configurar / exportar</button>` : ""}
-        <button class="mini-btn" data-zone-layout="${esc(zone.id)}">${layout.w}×${layout.h} · Color</button>
+        <button class="mini-btn" data-zone-layout="${esc(zone.id)}">${Number(layout.w.toFixed(2))}×${Number(layout.h.toFixed(2))}</button>
+        <button class="mini-btn" data-zone-color="${esc(zone.id)}">Color</button>
         <button class="mini-btn" data-zone-disconnect="${esc(zone.id)}">Desconnectar</button>
         <button class="mini-btn" data-zone-remove="${esc(zone.id)}">Treure</button>
       </div>
@@ -8780,10 +8781,23 @@ function wireOverviewInteractions(){
     if(!zone||!overviewCustomize)return;
     const rect=overviewLogicalRect(zone);
     const dialog=document.createElement("dialog");dialog.className="ow-detail-dialog";
-    dialog.innerHTML='<h2>Dimensions i color</h2><form><label>Amplada <input name="w" type="number" min="1" max="12" step="1" required></label> × <label>Alçada <input name="h" type="number" min="1" max="12" step="1" required></label><p><label>Color <input name="accent" type="color"></label> <label><input name="neutral" type="checkbox"> Sense accent</label></p><p class="overview-muted" role="alert"></p><button class="action-btn primary" type="submit">Aplicar</button> <button class="action-btn" type="button">Cancel·lar</button></form>';
-    const form=dialog.querySelector("form");form.elements.w.value=Math.round(rect.w);form.elements.h.value=Math.round(rect.h);form.elements.accent.value=zone.config?.accent||"#60a5fa";form.elements.neutral.checked=!zone.config?.accent;form.elements.accent.oninput=()=>{form.elements.neutral.checked=false;};form.elements.accent.onchange=()=>{form.elements.neutral.checked=false;};
+    dialog.innerHTML='<h2>Dimensions</h2><form><label>Amplada <input name="w" type="number" min="1" max="12" step="any" required></label> × <label>Alçada <input name="h" type="number" min="1" max="12" step="any" required></label><p class="overview-muted" role="alert"></p><button class="action-btn primary" type="submit">Aplicar</button> <button class="action-btn" type="button">Cancel·lar</button></form>';
+    const form=dialog.querySelector("form");form.elements.w.value=rect.w;form.elements.h.value=rect.h;
     form.querySelector('[type="button"]').onclick=()=>dialog.close();
-    form.onsubmit=e=>{e.preventDefault();const w=Number(form.elements.w.value),h=Number(form.elements.h.value);const next={...rect,w,h};if((w!==rect.w||h!==rect.h)&&!overviewCanPlaceRect(next,zone.id)){form.querySelector('[role="alert"]').textContent="No hi ha prou espai en aquesta posició. Mou el widget o tria una mida menor.";return;}const model=overviewModelFromDom();const target=model.zones.find(z=>z.id===zone.id);Object.assign(target,next);target.config={...target.config};if(form.elements.neutral.checked)delete target.config.accent;else target.config.accent=form.elements.accent.value;overviewDraft=overviewApplyDraftLayout(model);overviewMarkDraftDirty();dialog.close();renderOverview();};
+    form.onsubmit=e=>{e.preventDefault();const w=Number(form.elements.w.value),h=Number(form.elements.h.value);const next={...rect,w,h};if((w!==rect.w||h!==rect.h)&&!overviewCanPlaceRect(next,zone.id)){form.querySelector('[role="alert"]').textContent="No hi ha prou espai en aquesta posició. Mou el widget o tria una mida menor.";return;}const model=overviewModelFromDom();const target=model.zones.find(z=>z.id===zone.id);Object.assign(target,next);overviewDraft=overviewApplyDraftLayout(model);overviewMarkDraftDirty();dialog.close();renderOverview();};
+    dialog.addEventListener("close",()=>dialog.remove());document.body.append(dialog);dialog.showModal();
+  });
+  document.querySelectorAll("[data-zone-color]").forEach(button=>button.onclick=()=>{
+    const zone=overviewActiveModel().zones.find(z=>z.id===button.dataset.zoneColor);
+    if(!zone||!overviewCustomize)return;
+    const dialog=document.createElement("dialog");dialog.className="ow-detail-dialog";
+    dialog.innerHTML='<h2>Color del widget</h2><form><p><label>Color <input name="accent" type="color"></label> <label><input name="neutral" type="checkbox"> Sense accent</label></p><button class="action-btn primary" type="submit">Aplicar</button> <button class="action-btn" type="button">Cancel·lar</button></form>';
+    const form=dialog.querySelector("form");
+    form.elements.accent.value=zone.config?.accent||"#60a5fa";
+    form.elements.neutral.checked=!zone.config?.accent;
+    form.elements.accent.oninput=()=>{form.elements.neutral.checked=false;};
+    form.querySelector('[type="button"]').onclick=()=>dialog.close();
+    form.onsubmit=e=>{e.preventDefault();const model=overviewModelFromDom();const target=model.zones.find(z=>z.id===zone.id);if(!target)return;target.config={...target.config};if(form.elements.neutral.checked)delete target.config.accent;else target.config.accent=form.elements.accent.value;overviewDraft=model;overviewMarkDraftDirty();dialog.close();renderOverview();};
     dialog.addEventListener("close",()=>dialog.remove());document.body.append(dialog);dialog.showModal();
   });
   document.querySelectorAll("[data-zone-disconnect]").forEach(button=>{

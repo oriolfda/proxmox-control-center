@@ -1675,6 +1675,7 @@ async def overview_disk_widgets():
 
 _overview_module_cache = {}
 _overview_rate_samples = {}
+_overview_rate_history = {}
 _overview_module_lock = asyncio.Lock()
 
 
@@ -1710,6 +1711,15 @@ async def overview_module_widgets(samples: bool = False):
                 old = previous[1].get(key)
                 if old and all(isinstance(v, (int, float)) for v in (*values, *old)) and all(v >= o for v, o in zip(values, old)):
                     rates.append({"id": key, "label": key, "values": [(v-o)/(now-previous[0]) for v,o in zip(values,old)]})
+        history = _overview_rate_history.setdefault(kind, {})
+        for item in rates:
+            points = history.setdefault(item["id"], [])
+            points.append({"t": now, "values": item["values"]})
+            points[:] = [p for p in points if now - p["t"] <= 1800][-360:]
+            item["history"] = points.copy()
+        for key in list(history):
+            if key not in counters:
+                del history[key]
         return {"rates": rates}
     providers = {
         "backups.coverage": get_backups,

@@ -254,6 +254,15 @@ class ConnectableOverviewTests(unittest.TestCase):
         self.assertEqual(grid["w"], 3.25)
         self.assertEqual(grid["h"], 1.5)
 
+    def test_hidden_connections_round_trip(self):
+        from app.overview_config import default_overview_config
+        original = default_overview_config()
+        hidden = OverviewConfig.from_dict(original.with_renderer("none").to_dict())
+        self.assertEqual(hidden.renderer, "none")
+        self.assertEqual(hidden.connections, original.connections)
+        self.assertEqual(hidden.zones, original.zones)
+        self.assertEqual(hidden.with_renderer("physical").connections, original.connections)
+
     def test_renderer_and_positioning_preferences_preserve_geometry(self):
         config = OverviewConfig(
             renderer="physical",

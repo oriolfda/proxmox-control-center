@@ -8199,10 +8199,10 @@ function overviewZoneHtml(zone,journey){
              data-feature="${esc(zone.feature_id)}"
              data-outside-margin="${overviewRectViolatesCanvasMargin(layout) ? "true" : "false"}"
              style="--px:${viewport.px}px;--py:${viewport.py}px;--pw:${viewport.pw}px;--ph:${viewport.ph}px;--zone-accent:${/^#[0-9a-f]{6}$/i.test(zone.config?.accent||"")?zone.config.accent:"transparent"}">
-      <i class="zone-connector top" data-side="top"></i>
+      ${overviewActiveModel()?.renderer==="none"?"":`<i class="zone-connector top" data-side="top"></i>
       <i class="zone-connector right" data-side="right"></i>
       <i class="zone-connector bottom" data-side="bottom"></i>
-      <i class="zone-connector left" data-side="left"></i>
+      <i class="zone-connector left" data-side="left"></i>`}
 
       <header class="overview-zone-head" ${zone.type==="widget"?'style="box-sizing:border-box;height:30px;min-height:30px;max-height:30px;flex:0 0 30px;padding:4px 8px;background:transparent;gap:6px;align-items:center"':""}>
         <div style="min-width:0">
@@ -8351,6 +8351,7 @@ function overviewDraftConnections(){
 function overviewRenderConnections(preview=null){
   const svg=document.querySelector(".overview-connections");
   if(!svg)return;
+  if(overviewActiveModel()?.renderer==="none"){svg.innerHTML="";return;}
   const canvas=document.getElementById("overviewCanvas");
   if(canvas){const width=Math.max(canvas.clientWidth,...(overviewActiveModel()?.zones||[]).filter(z=>z.visible!==false).map(z=>overviewViewportForRect(overviewLogicalRect(z)).px+overviewViewportForRect(overviewLogicalRect(z)).pw+overviewCanvasMargin()));const height=Math.max(canvas.clientHeight,OVERVIEW_VIEWPORT.height,...(overviewActiveModel()?.zones||[]).filter(z=>z.visible!==false).map(z=>overviewViewportForRect(overviewLogicalRect(z)).py+overviewViewportForRect(overviewLogicalRect(z)).ph+overviewCanvasMargin()));svg.setAttribute("viewBox",`0 0 ${width} ${height}`);svg.style.width=width+"px";svg.style.height=height+"px";}
   const tempRects=overviewDrag?.tempRects||{};
@@ -8489,6 +8490,7 @@ function renderOverview(){
     "Overview",
     "Zones connectables amb widgets interns i integracions opcionals.",
     [
+      renderer==="none" ? "Sense enllaços" :
       renderer==="physical" ? "Physical connectors" :
       renderer==="magnetic" ? "Magnetic connectors" :
       "Technical dock",
@@ -8548,6 +8550,7 @@ function renderOverview(){
           <label>
             Estil
             <select id="overviewRenderer">
+              <option value="none" ${renderer==="none"?"selected":""}>Sense enllaços</option>
               <option value="physical" ${renderer==="physical"?"selected":""}>Physical</option>
               <option value="magnetic" ${renderer==="magnetic"?"selected":""}>Magnetic</option>
               <option value="technical" ${renderer==="technical"?"selected":""}>Technical</option>
@@ -8793,11 +8796,12 @@ function wireOverviewInteractions(){
     const dialog=document.createElement("dialog");dialog.className="ow-detail-dialog";
     dialog.innerHTML='<h2>Color del widget</h2><form><p><label>Color <input name="accent" type="color"></label> <label><input name="neutral" type="checkbox"> Sense accent</label></p><button class="action-btn primary" type="submit">Aplicar</button> <button class="action-btn" type="button">Cancel·lar</button></form>';
     const form=dialog.querySelector("form");
+    const choices=document.createElement("fieldset");choices.innerHTML="<legend>Widgets als quals aplicar el color</legend>";choices.style.cssText="max-height:220px;overflow:auto;display:grid;gap:4px";for(const item of overviewActiveModel().zones.filter(z=>z.visible!==false)){const label=document.createElement("label"),check=document.createElement("input");check.type="checkbox";check.name="targets";check.value=item.id;check.checked=item.id===zone.id;label.append(check,document.createTextNode(" "+(item.config?.widget?.title||item.label||featureLabel(item.feature_id))));choices.append(label);}form.prepend(choices);
     form.elements.accent.value=zone.config?.accent||"#60a5fa";
     form.elements.neutral.checked=!zone.config?.accent;
     form.elements.accent.oninput=()=>{form.elements.neutral.checked=false;};
     form.querySelector('[type="button"]').onclick=()=>dialog.close();
-    form.onsubmit=e=>{e.preventDefault();const model=overviewModelFromDom();const target=model.zones.find(z=>z.id===zone.id);if(!target)return;target.config={...target.config};if(form.elements.neutral.checked)delete target.config.accent;else target.config.accent=form.elements.accent.value;overviewDraft=model;overviewMarkDraftDirty();dialog.close();renderOverview();};
+    form.onsubmit=e=>{e.preventDefault();const ids=new Set(Array.from(form.querySelectorAll('[name="targets"]:checked'),input=>input.value));if(!ids.size)return;for(const target of overviewDraft.zones){if(!ids.has(target.id))continue;target.config={...target.config};if(form.elements.neutral.checked)delete target.config.accent;else target.config.accent=form.elements.accent.value;}overviewMarkDraftDirty();dialog.close();renderOverview();};
     dialog.addEventListener("close",()=>dialog.remove());document.body.append(dialog);dialog.showModal();
   });
   document.querySelectorAll("[data-zone-disconnect]").forEach(button=>{

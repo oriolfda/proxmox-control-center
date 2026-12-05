@@ -16,7 +16,7 @@ OVERVIEW_CONFIG_DIR_ENV = "PCC_OVERVIEW_CONFIG_DIR"
 
 VALID_SIDES = frozenset({"top", "right", "bottom", "left"})
 VALID_SIZES = frozenset({"compact", "medium", "large"})
-VALID_RENDERERS = frozenset({"physical", "magnetic", "technical"})
+VALID_RENDERERS = frozenset({"physical", "magnetic", "technical", "none"})
 VALID_POSITIONING = frozenset({"free", "sticky"})
 
 SIZE_UNITS = {

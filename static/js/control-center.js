@@ -8487,47 +8487,6 @@ function renderOverview(){
   document.getElementById("content").innerHTML=`
     ${journey?.prominent?systemSetupHtml(journey,{embedded:true}):""}
     <section class="connectable-overview ${esc(renderer)} ${overviewCustomize?"customizing":"operational"} ${journey?.prominent?"guidance-prominent":""}">
-      <div class="overview-controls">
-        <button class="action-btn primary" id="overviewCustomize" ${journey?.prominent?"hidden":""}>
-          ${overviewCustomize?"Desar":"Personalitzar Overview"}
-        </button>
-        ${overviewCustomize ? `
-          <button class="action-btn" id="overviewCancel">Cancel·lar</button><button class="action-btn" id="overviewLibraryToggle" aria-expanded="${overviewLibraryOpen}">Biblioteca</button>
-          <label>
-            Estil
-            <select id="overviewRenderer">
-              <option value="physical" ${renderer==="physical"?"selected":""}>Physical</option>
-              <option value="magnetic" ${renderer==="magnetic"?"selected":""}>Magnetic</option>
-              <option value="technical" ${renderer==="technical"?"selected":""}>Technical</option>
-            </select>
-          </label>
-          <label>
-            Posicionament
-            <select id="overviewPositioning">
-              <option value="free" ${positioning==="free"?"selected":""}>Lliure</option>
-              <option value="sticky" ${positioning==="sticky"?"selected":""}>Sticky</option>
-            </select>
-          </label>
-          <label>
-            Marge del llenç
-            <input id="overviewCanvasMargin"
-                   type="number"
-                   min="0"
-                   max="96"
-                   step="1"
-                   list="overviewCanvasMarginPresets"
-                   value="${esc(data.canvas_margin ?? 32)}">
-            <datalist id="overviewCanvasMarginPresets">
-              <option value="0"></option>
-              <option value="8"></option>
-              <option value="16"></option>
-              <option value="24"></option>
-              <option value="32"></option>
-            </datalist>
-          </label>
-        ` : ""}
-      </div>
-
       <div class="overview-workbench">
         ${overviewCustomize ? `<aside class="zone-library" id="overviewZoneLibrary" ${overviewLibraryOpen?"":"hidden"}>
           <h2>Amplia el teu Control Center</h2>
@@ -8569,6 +8528,46 @@ function renderOverview(){
       </div>
     </section>`;
 
+  document.getElementById("summary").insertAdjacentHTML("beforeend",`<div class="overview-controls" style="display:flex;align-items:center;gap:6px;margin:0;flex-wrap:wrap">
+        <button class="action-btn primary" id="overviewCustomize" ${journey?.prominent?"hidden":""}>
+          ${overviewCustomize?"Desar":"Personalitzar Overview"}
+        </button>
+        ${overviewCustomize ? `
+          <button class="action-btn" id="overviewCancel">Cancel·lar</button><button class="action-btn" id="overviewLibraryToggle" aria-expanded="${overviewLibraryOpen}">Biblioteca</button>
+          <label>
+            Estil
+            <select id="overviewRenderer">
+              <option value="physical" ${renderer==="physical"?"selected":""}>Physical</option>
+              <option value="magnetic" ${renderer==="magnetic"?"selected":""}>Magnetic</option>
+              <option value="technical" ${renderer==="technical"?"selected":""}>Technical</option>
+            </select>
+          </label>
+          <label>
+            Posicionament
+            <select id="overviewPositioning">
+              <option value="free" ${positioning==="free"?"selected":""}>Lliure</option>
+              <option value="sticky" ${positioning==="sticky"?"selected":""}>Sticky</option>
+            </select>
+          </label>
+          <label>
+            Marge del llenç
+            <input id="overviewCanvasMargin"
+                   type="number"
+                   min="0"
+                   max="96"
+                   step="1"
+                   list="overviewCanvasMarginPresets"
+                   value="${esc(data.canvas_margin ?? 32)}">
+            <datalist id="overviewCanvasMarginPresets">
+              <option value="0"></option>
+              <option value="8"></option>
+              <option value="16"></option>
+              <option value="24"></option>
+              <option value="32"></option>
+            </datalist>
+          </label>
+        ` : ""}
+      </div>`);
   bindSystemSetupInteractions(()=>renderOverview());
   bindSystemSetupLinks();
   document.getElementById("overviewCustomize")?.addEventListener("click",async ()=>{

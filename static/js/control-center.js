@@ -8529,11 +8529,9 @@ function renderOverview(){
     </section>`;
 
   document.getElementById("summary").insertAdjacentHTML("beforeend",`<div class="overview-controls" style="display:flex;align-items:center;gap:6px;margin:0;flex-wrap:wrap">
-        <button class="action-btn primary" id="overviewCustomize" ${journey?.prominent?"hidden":""}>
-          ${overviewCustomize?"Desar":"Personalitzar Overview"}
-        </button>
+        
         ${overviewCustomize ? `
-          <button class="action-btn" id="overviewCancel">Cancel·lar</button><button class="action-btn" id="overviewLibraryToggle" aria-expanded="${overviewLibraryOpen}">Biblioteca</button>
+          <button class="action-btn" id="overviewLibraryToggle" aria-expanded="${overviewLibraryOpen}">Biblioteca</button>
           <label>
             Estil
             <select id="overviewRenderer">
@@ -8567,6 +8565,10 @@ function renderOverview(){
             </datalist>
           </label>
         ` : ""}
+      ${overviewCustomize ? `<button class="action-btn" id="overviewCancel">Cancel·lar</button>` : ""}
+        <button class="action-btn primary" id="overviewCustomize" ${journey?.prominent?"hidden":""}>
+          ${overviewCustomize?"Desar":"Personalitzar Overview"}
+        </button>
       </div>`);
   bindSystemSetupInteractions(()=>renderOverview());
   bindSystemSetupLinks();

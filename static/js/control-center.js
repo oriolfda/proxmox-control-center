@@ -8202,9 +8202,9 @@ function overviewWidgetContent(zone){
   if(typeof overviewWidgetDefinition(zone)?.html==="string")return `<iframe class="pcc-programmable-widget" data-programmable-widget="${esc(zone.id)}" sandbox="allow-scripts" title="${esc(zone.config.widget.title)}" style="border:0;width:100%;height:100%;min-height:0;display:block;pointer-events:${overviewCustomize?"none":"auto"}"></iframe>`;
   const rows=zone.widgets||[];
   const provider=zone.config?.widget?.provider;
-  if(provider==="projects.pending")return rows.map(r=>`<div class="overview-widget"><span>${esc(r.label)}</span><strong>${esc(r.value)}</strong></div>`).join("")||'<span class="ow-good">Cap acció pendent</span>';
-  if(["proxy.domains","backups.coverage"].includes(provider)){if(rows.some(r=>r.id==="pending"))return '<span class="overview-muted">Consultant dades…</span>';return rows.map(r=>`<div class="ow-detail-row"><i class="ow-dot ${r.status==="OK"?"good":r.status==="Crític"?"bad":"warn"}"></i><span>${esc(r.label)}</span><strong>${esc(provider==="backups.coverage"?(r.latest?overviewBackupAge(r.latest):"Sense còpia verificada")+(r.status==="Desconegut"?" · No verificat":r.status==="Avís"?" · En termini":""):r.summary||r.value)}</strong></div>`).join("")||'<span class="ow-good">'+(provider==="proxy.domains"?"Cap domini amb incidències detectades":"Cap backup planificat detectat")+'</span>';}
-  if(provider==="overview.attention"){if(rows.some(r=>r.id==="pending"))return '<span class="overview-muted">Consultant incidències…</span>';return rows.map(r=>`<div class="overview-widget"><span>${esc(r.label)}<small style="display:block;opacity:.65">${esc(r.source.split(".")[0])}</small></span><strong class="${r.status==="Crític"?"ow-bad":"ow-warn"}">${esc(r.summary)}</strong></div>`).join("")||'<span class="ow-good" data-i18n="Cap incidència detectada">Cap incidència detectada</span>';}
+  if(provider==="projects.pending")return rows.map(r=>`<div class="overview-widget"><span>${esc(r.label)}</span><strong>${esc(r.value)}</strong></div>`).join("")||'<span class="ow-good" data-i18n="Cap acció pendent">Cap acció pendent</span>';
+  if(["proxy.domains","backups.coverage"].includes(provider)){if(rows.some(r=>r.id==="pending"))return '<span class="overview-muted" data-i18n="Consultant dades…">Consultant dades…</span>';return rows.map(r=>`<div class="ow-detail-row"><i class="ow-dot ${r.status==="OK"?"good":r.status==="Crític"?"bad":"warn"}"></i><span>${esc(r.label)}</span><strong>${esc(provider==="backups.coverage"?(r.latest?overviewBackupAge(r.latest):"Sense còpia verificada")+(r.status==="Desconegut"?" · No verificat":r.status==="Avís"?" · En termini":""):r.summary||r.value)}</strong></div>`).join("")||'<span class="ow-good">'+(provider==="proxy.domains"?window.PCCI18n.t("Cap domini amb incidències detectades"):window.PCCI18n.t("Cap backup planificat detectat"))+'</span>';}
+  if(provider==="overview.attention"){if(rows.some(r=>r.id==="pending"))return '<span class="overview-muted" data-i18n="Consultant incidències…">Consultant incidències…</span>';return rows.map(r=>`<div class="overview-widget"><span>${esc(r.label)}<small style="display:block;opacity:.65">${esc(r.source.split(".")[0])}</small></span><strong class="${r.status==="Crític"?"ow-bad":"ow-warn"}">${esc(r.summary)}</strong></div>`).join("")||'<span class="ow-good" data-i18n="Cap incidència detectada">Cap incidència detectada</span>';}
   const valid=rows.filter(r=>!["pending","unknown","empty"].includes(r.id));
   const healthy=r=>r.value==="En execució"||String(r.value).startsWith("OK ·");
   const problems=valid.filter(r=>!healthy(r));
@@ -8212,7 +8212,7 @@ function overviewWidgetContent(zone){
   if(!["apps.status","containers.pressure","disks.temperature","disks.health"].includes(provider)||!valid.length)
     return rows.map(r=>`<div class="overview-widget"><span>${esc(r.label)}</span><strong>${esc(overviewMetricValue(r))}</strong></div>`).join("");
   const detail=valid.map(r=>`<div class="ow-detail-row"><i class="ow-dot ${tone(r)}"></i><span>${esc(r.label)}</span><strong>${esc(r.value)}</strong></div>`).join("");
-  return `<div class="ow-summary"><div><strong>${valid.length}</strong><small title="Monitoritzats">${zone.config.widget.only_problems?"Resultats":"Total"}</small></div><div class="ow-good"><strong>${valid.length-problems.length}</strong><small>Correctes</small></div><div class="${problems.length?"ow-warn":""}"><strong>${problems.length}</strong><small>Revisar</small></div></div>
+  return `<div class="ow-summary"><div><strong>${valid.length}</strong><small title="Monitoritzats">${zone.config.widget.only_problems?"Resultats":"Total"}</small></div><div class="ow-good"><strong>${valid.length-problems.length}</strong><small data-i18n="Correctes">Correctes</small></div><div class="${problems.length?"ow-warn":""}"><strong>${problems.length}</strong><small data-i18n="Revisar">Revisar</small></div></div>
     <div class="ow-track"><i style="width:${100*(valid.length-problems.length)/valid.length}%"></i></div>
     <div class="ow-issues">${problems.slice(0,2).map(r=>`<div class="ow-detail-row"><i class="ow-dot ${tone(r)}"></i><span>${esc(r.label)}</span><strong>${esc(r.summary||r.value)}</strong></div>`).join("")||'<span class="ow-good" data-i18n="Cap incidència detectada">Cap incidència detectada</span>'}</div>
     <button class="mini-btn ow-detail-button" data-widget-detail="${esc(zone.id)}">Veure detall · ${valid.length}</button>
@@ -8265,7 +8265,7 @@ function overviewZoneHtml(zone,journey){
                   <strong>${esc(overviewMetricValue(widget))}</strong>
                 </div>
               `).join("")
-            : `<div class="overview-muted">Sense widgets disponibles.</div>`
+            : `<div class="overview-muted" data-i18n="Sense widgets disponibles.">Sense widgets disponibles.</div>`
         }
       </div>
 
@@ -8549,13 +8549,13 @@ function renderOverview(){
     <section class="connectable-overview ${esc(renderer)} ${overviewCustomize?"customizing":"operational"} ${journey?.prominent?"guidance-prominent":""}">
       <div class="overview-workbench">
         ${overviewCustomize ? `<aside class="zone-library" id="overviewZoneLibrary" ${overviewLibraryOpen?"":"hidden"}>
-          <h2>Amplia el teu Control Center</h2>
-          <p>Arrossega una Zone opcional cap al sistema. Afegir-la no configura automàticament cap provider.</p>
+          <h2 data-i18n="Amplia el teu Control Center">Amplia el teu Control Center</h2>
+          <p data-i18n="Arrossega una Zone opcional cap al sistema. Afegir-la no configura automàticament cap provider.">Arrossega una Zone opcional cap al sistema. Afegir-la no configura automàticament cap provider.</p>
           <div class="zone-library-list">
-            <h3>Widgets</h3>
+            <h3 data-i18n="Widgets">Widgets</h3>
             ${(overviewCache?.widget_catalog||[]).map(widget=>`<button class="zone-library-item" data-widget-add="${esc(widget.id)}">${esc(widget.title)}</button>`).join("")}
-            <button class="action-btn" id="overviewWidgetImport">Importar / crear widget</button><button class="action-btn" id="overviewWidgetExample">Exportar exemple SDK</button><button class="action-btn" id="overviewCapabilityExplorer">Explorar dades / SDK</button>
-            <h3>Zones</h3>
+            <button class="action-btn" id="overviewWidgetImport" data-i18n="Importar / crear widget">Importar / crear widget</button><button class="action-btn" id="overviewWidgetExample" data-i18n="Exportar exemple SDK">Exportar exemple SDK</button><button class="action-btn" id="overviewCapabilityExplorer" data-i18n="Explorar dades / SDK">Explorar dades / SDK</button>
+            <h3 data-i18n="Zones">Zones</h3>
             ${
               overviewAvailableZones(data).length
                 ? overviewAvailableZones(data).map(item=>`
@@ -8713,7 +8713,7 @@ function wireOverviewWidgetEditor(){
   async function edit(initial,zoneId){
     const dialog=document.createElement("dialog");
     dialog.style.cssText="max-width:min(680px,90vw);width:100%;padding:20px;background:#111b2b;color:#e5edf8;border:1px solid #35465e;border-radius:12px;color-scheme:dark";
-    dialog.innerHTML='<h2>Definició del widget</h2><p>Modifica o importa el JSON. Els canvis es desen amb l’Overview.</p><textarea aria-label="JSON del widget" rows="14" style="width:100%;box-sizing:border-box;background:#0d1421;color:#e5edf8;border:1px solid #35465e;padding:10px"></textarea><p role="alert"></p><button class="action-btn" data-save>Aplicar</button> <button class="action-btn" data-export>Exportar JSON</button> <button class="action-btn" data-cancel data-i18n="Cancel·lar">Cancel·lar</button>';
+    dialog.innerHTML='<h2 data-i18n="Definició del widget">Definició del widget</h2><p data-i18n="Modifica o importa el JSON. Els canvis es desen amb l’Overview.">Modifica o importa el JSON. Els canvis es desen amb l’Overview.</p><textarea aria-label="JSON del widget" rows="14" style="width:100%;box-sizing:border-box;background:#0d1421;color:#e5edf8;border:1px solid #35465e;padding:10px"></textarea><p role="alert"></p><button class="action-btn" data-save data-i18n="Aplicar">Aplicar</button> <button class="action-btn" data-export data-i18n="Exportar JSON">Exportar JSON</button> <button class="action-btn" data-cancel data-i18n="Cancel·lar">Cancel·lar</button>';
     const input=dialog.querySelector("textarea"), error=dialog.querySelector("[role=alert]");
     input.value=initial?JSON.stringify(initial,null,2):"";
     const file=document.createElement("input");file.type="file";file.accept=".json,.pccwidget,application/json";file.setAttribute("aria-label","Importar fitxer de widget");
@@ -8829,7 +8829,7 @@ function wireOverviewInteractions(){
     if(!zone||!overviewCustomize)return;
     const rect=overviewLogicalRect(zone);
     const dialog=document.createElement("dialog");dialog.className="ow-detail-dialog";
-    dialog.innerHTML='<h2>Dimensions</h2><form><label>Amplada <input name="w" type="number" min="1" max="12" step="any" required></label> × <label>Alçada <input name="h" type="number" min="1" max="12" step="any" required></label><p class="overview-muted" role="alert"></p><button class="action-btn primary" type="submit">Aplicar</button> <button class="action-btn" type="button" data-i18n="Cancel·lar">Cancel·lar</button></form>';
+    dialog.innerHTML='<h2 data-i18n="Dimensions">Dimensions</h2><form><label>Amplada <input name="w" type="number" min="1" max="12" step="any" required></label> × <label>Alçada <input name="h" type="number" min="1" max="12" step="any" required></label><p class="overview-muted" role="alert"></p><button class="action-btn primary" type="submit" data-i18n="Aplicar">Aplicar</button> <button class="action-btn" type="button" data-i18n="Cancel·lar">Cancel·lar</button></form>';
     const form=dialog.querySelector("form");form.elements.w.value=rect.w;form.elements.h.value=rect.h;
     form.querySelector('[type="button"]').onclick=()=>dialog.close();
     form.onsubmit=e=>{e.preventDefault();const w=Number(form.elements.w.value),h=Number(form.elements.h.value);const next={...rect,w,h};if((w!==rect.w||h!==rect.h)&&!overviewCanPlaceRect(next,zone.id)){form.querySelector('[role="alert"]').textContent=window.PCCI18n.t("No hi ha prou espai en aquesta posició. Mou el widget o tria una mida menor.");return;}const model=overviewModelFromDom();const target=model.zones.find(z=>z.id===zone.id);Object.assign(target,next);overviewDraft=overviewApplyDraftLayout(model);overviewMarkDraftDirty();dialog.close();renderOverview();};
@@ -8839,7 +8839,7 @@ function wireOverviewInteractions(){
     const zone=overviewActiveModel().zones.find(z=>z.id===button.dataset.zoneColor);
     if(!zone||!overviewCustomize)return;
     const dialog=document.createElement("dialog");dialog.className="ow-detail-dialog";
-    dialog.innerHTML='<h2>Color del widget</h2><form><p><label>Color <input name="accent" type="color"></label> <label><input name="neutral" type="checkbox"> Sense accent</label></p><button class="action-btn primary" type="submit">Aplicar</button> <button class="action-btn" type="button" data-i18n="Cancel·lar">Cancel·lar</button></form>';
+    dialog.innerHTML='<h2 data-i18n="Color del widget">Color del widget</h2><form><p><label>Color <input name="accent" type="color"></label> <label><input name="neutral" type="checkbox"> Sense accent</label></p><button class="action-btn primary" type="submit" data-i18n="Aplicar">Aplicar</button> <button class="action-btn" type="button" data-i18n="Cancel·lar">Cancel·lar</button></form>';
     const form=dialog.querySelector("form");
     const ids=new Set(overviewColorSelection.has(zone.id)?overviewColorSelection:[zone.id]);
     if(ids.size>1)dialog.querySelector("h2").textContent=`Color de ${ids.size} widgets`;
@@ -9164,7 +9164,7 @@ function overviewCreateGhost(event,drag){
     <header class="overview-zone-head">
       <div>
         <h2>${esc(draft.label||featureLabel(drag.id))}</h2>
-        <span>Feature → Zone → Widgets</span>
+        <span data-i18n="Feature → Zone → Widgets">Feature → Zone → Widgets</span>
       </div>
       ${overviewBadge("not_configured")}
     </header>
@@ -9957,11 +9957,11 @@ function settingsIntegrationsHtml(providers){
 
 function settingsOverviewHtml(overview){
   return `
-    <h2>Overview</h2>
-    <p class="overview-muted">El renderer canvia només la representació. El posicionament decideix com es comporten els pròxims drops.</p>
+    <h2 data-i18n="Overview">Overview</h2>
+    <p class="overview-muted" data-i18n="El renderer canvia només la representació. El posicionament decideix com es comporten els pròxims drops.">El renderer canvia només la representació. El posicionament decideix com es comporten els pròxims drops.</p>
     <div class="settings-list">
       <div class="settings-row">
-        <div><strong>Estil de connexió</strong><span>${esc(overview.renderer)}</span></div>
+        <div><strong data-i18n="Estil de connexió">Estil de connexió</strong><span>${esc(overview.renderer)}</span></div>
         <select id="settingsOverviewRenderer">
           <option value="physical" ${overview.renderer==="physical"?"selected":""}>Physical</option>
           <option value="magnetic" ${overview.renderer==="magnetic"?"selected":""}>Magnetic</option>
@@ -9969,14 +9969,14 @@ function settingsOverviewHtml(overview){
         </select>
       </div>
       <div class="settings-row">
-        <div><strong>Posicionament</strong><span>${esc(overview.positioning||"free")}</span></div>
+        <div><strong data-i18n="Posicionament">Posicionament</strong><span>${esc(overview.positioning||"free")}</span></div>
         <select id="settingsOverviewPositioning">
           <option value="free" ${(overview.positioning||"free")==="free"?"selected":""}>Lliure</option>
           <option value="sticky" ${overview.positioning==="sticky"?"selected":""}>Sticky</option>
         </select>
       </div>
       <div class="settings-row">
-        <div><strong>Zones visibles</strong><span>${overview.zones.filter(zone=>zone.visible!==false).length}</span></div>
+        <div><strong data-i18n="Zones visibles">Zones visibles</strong><span>${overview.zones.filter(zone=>zone.visible!==false).length}</span></div>
         <span>${overview.connections.length} connexions</span>
       </div>
     </div>`;

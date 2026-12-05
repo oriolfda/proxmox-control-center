@@ -8689,7 +8689,7 @@ function wireOverviewWidgetEditor(){
     dialog.querySelector("[data-save]").onclick=async()=>{
       try{
         const widget=await validate();
-        const feature=widget.provider.split(".")[0];
+        const feature=({"overview.capacity":"disks","overview.zfs":"disks","overview.io":"disks","overview.ssl":"proxy","overview.traffic":"network","overview.internet":"network","overview.deployments":"projects"}[widget.provider] || widget.provider.split(".")[0]);
         const zones=overviewDraft.zones;
         const existing=zones.find(z=>z.id===zoneId);
         if(existing){
@@ -8984,7 +8984,7 @@ function overviewZoneDraft(id,fromLibrary){
   if(!fromLibrary)
     return overviewActiveModel()?.zones?.find(zone=>zone.id===id)||null;
   const widget=(overviewCache?.widget_catalog||[]).find(w=>w.id===id);
-  if(widget)return {id:overviewWidgetInstanceId(),type:"widget",feature_id:widget.provider.split(".")[0],section_id:"main",size:"medium",visible:true,config:{widget},label:widget.title,widgets:[]};
+  if(widget)return {id:overviewWidgetInstanceId(),type:"widget",feature_id:({"overview.capacity":"disks","overview.zfs":"disks","overview.io":"disks","overview.ssl":"proxy","overview.traffic":"network","overview.internet":"network","overview.deployments":"projects"}[widget.provider] || widget.provider.split(".")[0]),section_id:"main",size:"medium",visible:true,config:{widget},label:widget.title,widgets:[]};
   return {
     id:`zone-${id}`,
     type:"feature",

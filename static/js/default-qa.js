@@ -91,11 +91,11 @@ async function pollOperations(){
     adoptedTracking.delete(key);defaultInFlight.delete(key);refreshAfterOperation=true;
     recordRowResult(mount,key,status.state==="succeeded",(status.state==="succeeded"? "Desplegament completat · ":status.state==="rolled_back"?"Error · versió anterior restaurada · ":"Recuperació pendent · ")+op.target.replace(/^(test|prod)-/,"").toUpperCase());
    }else paintProjectProgress(rowFor(op.project),op.project+" · Desplegant a "+op.target.replace(/^(test|prod)-/,"").toUpperCase());
-  }catch(_){paintProjectProgress(rowFor(op.project),op.project+" · Connexió temporalment no disponible…");}
+  }catch(_){paintProjectProgress(rowFor(op.project),op.project+window.PCCI18n.t(" · Connexió temporalment no disponible…"));}
  }
  const pending=readPending();
  for(const [id,op] of Object.entries(pending)){
-  try{const status=await operationState(op.operation_id);if(["succeeded","failed","unknown"].includes(status.status)){delete pending[id];writePending(pending);recordRowResult(mount,id,status.status==="succeeded",status.status==="succeeded"?"Operació completada · T01":"Operació no confirmada · "+status.status);refreshAfterOperation=true;}else paintProjectProgress(rowFor(id),id+" · Operació en curs");}catch(_){paintProjectProgress(rowFor(id),id+" · Connexió temporalment no disponible…");}
+  try{const status=await operationState(op.operation_id);if(["succeeded","failed","unknown"].includes(status.status)){delete pending[id];writePending(pending);recordRowResult(mount,id,status.status==="succeeded",status.status==="succeeded"?window.PCCI18n.t("Operació completada · T01"):window.PCCI18n.t("Operació no confirmada · ")+status.status);refreshAfterOperation=true;}else paintProjectProgress(rowFor(id),id+window.PCCI18n.t(" · Operació en curs"));}catch(_){paintProjectProgress(rowFor(id),id+window.PCCI18n.t(" · Connexió temporalment no disponible…"));}
  }
  if(refreshAfterOperation&&!adoptedTracking.size&&!Object.keys(readPending()).length){void render();}
  scheduleOperationRefresh();
@@ -177,7 +177,7 @@ async function render(snapshotOnly=false){
   const defaultConfigured=inventory.configured===true;
   const draft=document.createElement("section");
   if(lastOperationMessage&&!defaultInFlight.size&&!adoptedTracking.size)notice(draft,lastOperationMessage,lastOperationError);
-  const title=document.createElement("h3");title.textContent="Projectes · Cicle de desplegament";const toolbar=document.createElement("div");toolbar.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap";toolbar.appendChild(title);const filter=document.createElement("select");filter.setAttribute("aria-label",window.PCCI18n.t("Filtrar projectes"));filter.style.cssText="margin-left:auto;max-width:180px;padding:4px 8px;background:transparent;color:inherit;border:1px solid var(--border,#334155);border-radius:6px;font-size:12px";for(const [id,label] of [["all","Tots"],["attention","Requereixen atenció"],["ready","Validats T01"]]){const option=document.createElement("option");option.value=id;option.textContent=label;option.selected=projectFilter===id;filter.appendChild(option);}filter.onchange=()=>{projectFilter=filter.value;applyProjectFilter(mount);};toolbar.appendChild(filter);draft.appendChild(toolbar);
+  const title=document.createElement("h3");title.textContent=window.PCCI18n.t("Projectes · Cicle de desplegament");const toolbar=document.createElement("div");toolbar.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap";toolbar.appendChild(title);const filter=document.createElement("select");filter.setAttribute("aria-label",window.PCCI18n.t("Filtrar projectes"));filter.style.cssText="margin-left:auto;max-width:180px;padding:4px 8px;background:transparent;color:inherit;border:1px solid var(--border,#334155);border-radius:6px;font-size:12px";for(const [id,label] of [["all","Tots"],["attention","Requereixen atenció"],["ready",window.PCCI18n.t("Validats T01")]]){const option=document.createElement("option");option.value=id;option.textContent=window.PCCI18n.t(label);option.selected=projectFilter===id;filter.appendChild(option);}filter.onchange=()=>{projectFilter=filter.value;applyProjectFilter(mount);};toolbar.appendChild(filter);draft.appendChild(toolbar);
 
 
   const add=document.createElement("button");add.textContent="+ Nou projecte";add.type="button";add.disabled=!defaultConfigured;toolbar.appendChild(styledButton(add));
@@ -196,7 +196,7 @@ async function render(snapshotOnly=false){
   await Promise.all(Object.entries(pending).map(async ([id,operation])=>{
    if(!/^[0-9a-f]{32}$/.test(operation.operation_id))return;
    try{const status=await operationState(operation.operation_id);operationStates[id]=status;
-    if(["succeeded","failed","unknown"].includes(status.status)){delete pending[id];writePending(pending);recordRowResult(mount,id,status.status==="succeeded",status.status==="succeeded"?"Operació completada · T01":"Operació no confirmada · "+status.status);}
+    if(["succeeded","failed","unknown"].includes(status.status)){delete pending[id];writePending(pending);recordRowResult(mount,id,status.status==="succeeded",status.status==="succeeded"?window.PCCI18n.t("Operació completada · T01"):window.PCCI18n.t("Operació no confirmada · ")+status.status);}
    }catch(_){operationStates[id]={status:"unavailable"};}
   }));
 
@@ -213,7 +213,7 @@ async function render(snapshotOnly=false){
   const wrapper=document.createElement("div");wrapper.style.cssText="width:100%;overflow-x:auto";
   const table=document.createElement("table");table.className="pj-table";table.style.width="100%";
   const head=document.createElement("thead");const header=document.createElement("tr");
-  for(const label of ["Projecte","Orquestrador","Git / branca","Versió desplegada","Estat","Accions"]){const th=document.createElement("th");th.textContent=label;header.appendChild(th);}
+  for(const label of ["Projecte","Orquestrador","Git / branca","Versió desplegada","Estat","Accions"]){const th=document.createElement("th");th.textContent=window.PCCI18n.t(label);header.appendChild(th);}
   head.appendChild(header);table.appendChild(head);
   const body=document.createElement("tbody");
   const grouped=new Map();
@@ -229,6 +229,7 @@ async function render(snapshotOnly=false){
    const validated=!!p.deployed_commit&&p.validated_commit===p.deployed_commit;
    const newerQA=/^[0-9a-f]{40}$/.test(p.qa_commit||"")&&p.qa_commit!==p.deployed_commit;
    cell(row,engine==="O01"?(newerQA?"Nova QA pendent":validated?"Validat":p.deployed_commit?"Pendent de validar":"Sense desplegament verificat"):entry?.error?"Estat no disponible":s?.requires_manual_recovery?"Recuperació pendent":b?.adoption?(b.adoption.pending_operation?"Desplegament en curs":b.adoption.last_operation?.state==="manual_recovery"?"Recuperació pendent":!b.adoption.commit?"Instal·lació no disponible":b.target_id.startsWith("prod-")?(b.adoption.last_successful_deployment===b.adoption.commit?"Desplegat a producció":"Instal·lació adoptada"):b.adoption.validated_commit===b.adoption.commit?"Validat":"Pendent de validar"):b?.target_id.startsWith("prod-")&&s?.commit?"Desplegat a producció":s?.validated?"Validat":s?.ready_for_manual_validation?"Pendent de validar":s?.state||"Sense desplegament");
+   row.dataset.routeState=row.cells[4].textContent;
    const actions=document.createElement("td");row.appendChild(actions);
    const operation=operationStates[p.id];
    if(operation){const state=document.createElement("span");state.className="pj-notice"+(operation.status==="failed"?" error":"");state.setAttribute("role","status");state.setAttribute("aria-live","polite");state.textContent="Operació "+operation.status+" · "+p.id;actions.appendChild(state);}
@@ -237,7 +238,7 @@ async function render(snapshotOnly=false){
     const allowed=Array.isArray(p.available_actions)?p.available_actions:[];
     const permitted=newerQA?(allowed.includes("deploy")?["deploy"]:[]):allowed.filter(a=>a==="deploy"||a==="approve");
     for(const action of permitted){
-     const btn=document.createElement("button");btn.type="button";btn.textContent=action==="deploy"?"Desplegar T01":"Validar T01";
+     const btn=document.createElement("button");btn.type="button";btn.dataset.actionKind=action==="deploy"?"deploy":"approve";btn.textContent=action==="deploy"?window.PCCI18n.t("Desplegar T01"):window.PCCI18n.t("Validar T01");
      btn.onclick=async()=>{
       const expectedSha=action==="approve"?p.deployed_commit:null;
       if(action==="approve"&&!/^[0-9a-f]{40}$/.test(expectedSha||""))return;
@@ -252,55 +253,55 @@ async function render(snapshotOnly=false){
        const next=readPending();next[p.id]={operation_id:data.operation_id,action};writePending(next);
        lastOperationMessage="";lastOperationError=false;paintProjectProgress(projectRow(mount,p.id),p.id+" · Operació acceptada per O01");scheduleOperationRefresh();
        await render();
-      }catch(error){recordRowResult(mount,p.id,false,"Operació no confirmada: "+error.message);btn.disabled=false;}
+      }catch(error){recordRowResult(mount,p.id,false,window.PCCI18n.t("Operació no confirmada: ")+error.message);btn.disabled=false;}
      };
      actions.appendChild(btn);
     }
    }else if(b?.adoption){
     actions.textContent="Adoptat · ";
-    const check=document.createElement("button");check.textContent=window.PCCI18n.t("Comprovar instal·lació");check.onclick=async()=>{try{const result=await get(endpoint(b.project_id,b.target_id)+"/adopted-preflight",{method:"POST"});notice(mount,"Instal·lació compatible · "+b.target_id+" · "+result.commit.slice(0,12));}catch(e){notice(mount,e.message,true);}};actions.appendChild(check);
+    const check=document.createElement("button");check.textContent=window.PCCI18n.t("Comprovar instal·lació");check.onclick=async()=>{try{const result=await get(endpoint(b.project_id,b.target_id)+"/adopted-preflight",{method:"POST"});notice(mount,window.PCCI18n.t("Instal·lació compatible · ")+b.target_id+" · "+result.commit.slice(0,12));}catch(e){notice(mount,e.message,true);}};actions.appendChild(check);
     if(b.target_id.startsWith("test-")){
-     const approve=document.createElement("button");approve.textContent="Validar "+targetLabel(b);approve.disabled=!!b.adoption.pending_operation||b.adoption.last_operation?.state==="manual_recovery"||!b.adoption.commit||b.adoption.validated_commit===b.adoption.commit;
+     const approve=document.createElement("button");approve.dataset.actionKind="approve";approve.textContent=window.PCCI18n.t("Validar ")+targetLabel(b);approve.disabled=!!b.adoption.pending_operation||b.adoption.last_operation?.state==="manual_recovery"||!b.adoption.commit||b.adoption.validated_commit===b.adoption.commit;
      approve.onclick=async()=>{if(!await dialog("Validar "+targetLabel(b),"Confirma que l’aplicació funciona correctament a QA.",{confirmLabel:"Validar "+targetLabel(b)}))return;try{await get(endpoint(b.project_id,b.target_id)+"/approve-adopted",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({commit:b.adoption.commit,approved:true})});finishDefaultOperation(mount,b.project_id+" / "+b.target_id,true,"QA validada");}catch(e){finishDefaultOperation(mount,b.project_id+" / "+b.target_id,false,e.message);}};actions.appendChild(approve);
-     const deploy=document.createElement("button");deploy.textContent="Desplegar "+targetLabel(b);deploy.disabled=!gitVersion?.available||!!b.adoption.pending_operation||b.adoption.last_operation?.state==="manual_recovery";
-     deploy.onclick=async()=>{const commit=gitVersion.commit;const v=await dialog("Desplegar instal·lació existent",b.target_id+" · "+commit+" · Es preserven les dades i la configuració.",{confirmLabel:"Desplegar "+targetLabel(b),fields:[]});if(!v)return;const key=b.project_id+" / "+b.target_id;beginDefaultOperation(mount,key,"Desplegant a "+targetLabel(b));adoptedTracking.set(key,{project:b.project_id,target:b.target_id,commit});scheduleOperationRefresh();try{await get(endpoint(b.project_id,b.target_id)+"/deploy-adopted",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({commit,confirmed:true})});}catch(e){if(/^HTTP 4(?!09)/.test(e.message)){adoptedTracking.delete(key);finishDefaultOperation(mount,key,false,e.message);}}};actions.appendChild(deploy);
+     const deploy=document.createElement("button");deploy.dataset.actionKind="deploy";deploy.textContent=window.PCCI18n.t("Desplegar ")+targetLabel(b);deploy.disabled=!gitVersion?.available||!!b.adoption.pending_operation||b.adoption.last_operation?.state==="manual_recovery";
+     deploy.onclick=async()=>{const commit=gitVersion.commit;const v=await dialog("Desplegar instal·lació existent",b.target_id+" · "+commit+" · Es preserven les dades i la configuració.",{confirmLabel:"Desplegar "+targetLabel(b),fields:[]});if(!v)return;const key=b.project_id+" / "+b.target_id;beginDefaultOperation(mount,key,window.PCCI18n.t("Desplegant a ")+targetLabel(b));adoptedTracking.set(key,{project:b.project_id,target:b.target_id,commit});scheduleOperationRefresh();try{await get(endpoint(b.project_id,b.target_id)+"/deploy-adopted",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({commit,confirmed:true})});}catch(e){if(/^HTTP 4(?!09)/.test(e.message)){adoptedTracking.delete(key);finishDefaultOperation(mount,key,false,e.message);}}};actions.appendChild(deploy);
     }
     if(b.target_id.startsWith("prod-")){
      const qa=statuses.find(x=>x.binding.project_id===b.project_id&&x.binding.target_id.startsWith("test-"))?.binding?.adoption;
      if(qa?.commit&&qa.validated_commit===qa.commit&&qa.last_successful_deployment===qa.commit&&(b.adoption.last_successful_deployment!==qa.commit||b.adoption.last_operation?.state==="manual_recovery")){
-      const promote=document.createElement("button");promote.textContent="Promocionar a "+targetLabel(b);
-      promote.onclick=async()=>{if(!await dialog("Promocionar a "+targetLabel(b),qa.commit+" → "+b.target_id+" · Instal·lació existent",{confirmLabel:"Promocionar i desplegar a "+targetLabel(b)}))return;promote.disabled=true;const key=b.project_id+" / "+b.target_id;beginDefaultOperation(mount,key,"Promoció i desplegament");try{await get(endpoint(b.project_id,b.target_id)+"/promote-adopted",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({commit:qa.commit,confirmed:true}),signal:AbortSignal.timeout(180000)});adoptedTracking.set(key,{project:b.project_id,target:b.target_id,commit:qa.commit});scheduleOperationRefresh();}catch(e){finishDefaultOperation(mount,key,false,"Promoció no confirmada: "+e.message);promote.disabled=false;}};actions.appendChild(promote);
+      const promote=document.createElement("button");promote.dataset.actionKind="promote";promote.textContent=window.PCCI18n.t("Promocionar a ")+targetLabel(b);
+      promote.onclick=async()=>{if(!await dialog("Promocionar a "+targetLabel(b),qa.commit+" → "+b.target_id+" · Instal·lació existent",{confirmLabel:window.PCCI18n.t("Promocionar i desplegar a ")+targetLabel(b)}))return;promote.disabled=true;const key=b.project_id+" / "+b.target_id;beginDefaultOperation(mount,key,"Promoció i desplegament");try{await get(endpoint(b.project_id,b.target_id)+"/promote-adopted",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({commit:qa.commit,confirmed:true}),signal:AbortSignal.timeout(180000)});adoptedTracking.set(key,{project:b.project_id,target:b.target_id,commit:qa.commit});scheduleOperationRefresh();}catch(e){finishDefaultOperation(mount,key,false,window.PCCI18n.t("Promoció no confirmada: ")+e.message);promote.disabled=false;}};actions.appendChild(promote);
      }
     }
    }else if(b?.target_id.startsWith("prod-")){
     const qa=statuses.find(x=>x.binding.project_id===b.project_id&&x.binding.target_id.startsWith("test-"));
     if(qa?.status?.validated&&!qa.status.requires_manual_recovery&&s?.commit!==qa.status.commit){
-     const promote=document.createElement("button");promote.textContent="Promocionar a "+targetLabel(b);promote.onclick=async()=>{
+     const promote=document.createElement("button");promote.dataset.actionKind="promote";promote.textContent=window.PCCI18n.t("Promocionar a ")+targetLabel(b);promote.onclick=async()=>{
       try{
        const services=(await get("/api/deployer/git-services")).services;
        const ids=[...new Set(services.flatMap(x=>Object.keys(x.identities||{})))];
        const preferred=[...new Set(services.map(x=>x.promoter).filter(Boolean))];
        if(!preferred.length)throw Error("Configura una identitat de promoció a Settings");
-       const v=await dialog("Promocionar a "+targetLabel(b),b.project_id+" · "+qa.status.commit+" → "+b.target_id+(preferred.length===1?" · "+preferred[0]:""),{confirmLabel:"Promocionar i desplegar a "+targetLabel(b),fields:preferred.length===1?[]:[{name:"identity",label:window.PCCI18n.t("Identitat de promoció"),options:ids.map(id=>({id,name:id}))}]});
+       const v=await dialog("Promocionar a "+targetLabel(b),b.project_id+" · "+qa.status.commit+" → "+b.target_id+(preferred.length===1?" · "+preferred[0]:""),{confirmLabel:window.PCCI18n.t("Promocionar i desplegar a ")+targetLabel(b),fields:preferred.length===1?[]:[{name:"identity",label:window.PCCI18n.t("Identitat de promoció"),options:ids.map(id=>({id,name:id}))}]});
        if(!v)return;
        promote.disabled=true;const key=b.project_id+" / "+b.target_id;beginDefaultOperation(mount,key,"Promoció i desplegament");
-       try{await get(endpoint(b.project_id,b.target_id)+"/promote-deploy",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({commit:qa.status.commit,confirmed:true,identity:preferred.length===1?preferred[0]:v.identity})});finishDefaultOperation(mount,key,true,"Producció desplegada · "+b.project_id);}
+       try{await get(endpoint(b.project_id,b.target_id)+"/promote-deploy",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({commit:qa.status.commit,confirmed:true,identity:preferred.length===1?preferred[0]:v.identity})});finishDefaultOperation(mount,key,true,window.PCCI18n.t("Producció desplegada · ")+b.project_id);}
        catch(e){finishDefaultOperation(mount,key,false,e.message);}
       }catch(e){notice(mount,e.message,true);}
      };actions.appendChild(promote);
     }else actions.textContent=s?.state==="healthy"?"Producció desplegada":"Pendent de QA validada";
    }else if(b){
-    const approve=document.createElement("button");approve.type="button";approve.textContent="Validar "+targetLabel(b);approve.disabled=!s?.ready_for_manual_validation;
+    const approve=document.createElement("button");approve.type="button";approve.dataset.actionKind="approve";approve.textContent=window.PCCI18n.t("Validar ")+targetLabel(b);approve.disabled=!s?.ready_for_manual_validation;
     approve.onclick=async()=>{
      const values=await dialog("Validar "+targetLabel(b), "Validar "+p.id+" amb Default Deployer?",{confirmLabel:"Validar "+targetLabel(b),fields:[]});
      if(!values)return;
      approve.disabled=true;
      const operationKey=b.project_id+" / "+b.target_id;beginDefaultOperation(mount,operationKey,"Validació");
      try{await get(endpoint(b.project_id,b.target_id)+"/approve",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({operation_id:s.operation_id,commit:s.commit,approved:true})});finishDefaultOperation(mount,operationKey,true,"QA validada · "+b.project_id);}
-     catch(error){finishDefaultOperation(mount,operationKey,false,"Validació no confirmada: "+error.message);approve.disabled=false;}
+     catch(error){finishDefaultOperation(mount,operationKey,false,window.PCCI18n.t("Validació no confirmada: ")+error.message);approve.disabled=false;}
     };
     actions.appendChild(approve);
-    const deploy=document.createElement("button");deploy.type="button";deploy.textContent="Desplegar prova a "+targetLabel(b);
+    const deploy=document.createElement("button");deploy.type="button";deploy.dataset.actionKind="deploy";deploy.textContent=window.PCCI18n.t("Desplegar prova a ")+targetLabel(b);
     deploy.disabled=!s?.deployment_execution_enabled||!!entry.error||!!s?.requires_manual_recovery||!b.project_id.startsWith("test-")||!b.target_id.startsWith("test-");
     deploy.onclick=async()=>{
      const available=gitVersion?.available?gitVersion.commit:"";
@@ -309,12 +310,12 @@ async function render(snapshotOnly=false){
      deploy.disabled=true;
      const operationKey=b.project_id+" / "+b.target_id;beginDefaultOperation(mount,operationKey,"Desplegament");
      try{await get(endpoint(b.project_id,b.target_id)+"/deploy-test",{method:"POST",headers:{"Content-Type":"application/json","X-PCC-QA-Approval-Token":values.token},body:JSON.stringify({operation_id:"op-"+Date.now(),commit:values.commit,confirmed:true})});finishDefaultOperation(mount,operationKey,true,"Desplegament QA completat · "+b.project_id);}
-     catch(error){finishDefaultOperation(mount,operationKey,false,"Desplegament no confirmat: "+error.message);deploy.disabled=false;}
+     catch(error){finishDefaultOperation(mount,operationKey,false,window.PCCI18n.t("Desplegament no confirmat: ")+error.message);deploy.disabled=false;}
     };
     actions.appendChild(deploy);
    }
    if(engine==="Default"&&b){
-    const edit=document.createElement("button");edit.textContent=b.adoption?"Editar adopció":"Adoptar instal·lació";edit.onclick=async()=>{try{const a=b.adoption||{};const v=await dialog("Adoptar instal·lació existent",b.target_id+" · Només lectura del servidor; no desplega.",{confirmLabel:window.PCCI18n.t("Verificar i desar"),fields:[{name:"path",label:"Directori",value:a.path||""},{name:"compose",label:"Fitxer Compose",value:a.compose||"compose.yml"},{name:"name",label:"Projecte Docker",value:a.name||""},{name:"lock",label:window.PCCI18n.t("Bloqueig compartit"),value:a.lock||""},{name:"persistence",label:window.PCCI18n.t("Directoris persistents (separats per comes)"),value:(a.persistence||[]).join(",")}]});if(!v)return;await get("/api/deployer/adoption",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...v,project_id:b.project_id,target_id:b.target_id})});lastOperationMessage="Adopció registrada · "+b.target_id;lastOperationError=false;await render();}catch(e){notice(mount,e.message,true);}};actions.appendChild(edit);
+    const edit=document.createElement("button");edit.textContent=b.adoption?"Editar adopció":"Adoptar instal·lació";edit.onclick=async()=>{try{const a=b.adoption||{};const v=await dialog("Adoptar instal·lació existent",b.target_id+" · Només lectura del servidor; no desplega.",{confirmLabel:window.PCCI18n.t("Verificar i desar"),fields:[{name:"path",label:"Directori",value:a.path||""},{name:"compose",label:"Fitxer Compose",value:a.compose||"compose.yml"},{name:"name",label:"Projecte Docker",value:a.name||""},{name:"lock",label:window.PCCI18n.t("Bloqueig compartit"),value:a.lock||""},{name:"persistence",label:window.PCCI18n.t("Directoris persistents (separats per comes)"),value:(a.persistence||[]).join(",")}]});if(!v)return;await get("/api/deployer/adoption",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...v,project_id:b.project_id,target_id:b.target_id})});lastOperationMessage=window.PCCI18n.t("Adopció registrada · ")+b.target_id;lastOperationError=false;await render();}catch(e){notice(mount,e.message,true);}};actions.appendChild(edit);
    }
    if(!actions.children.length)actions.textContent=window.PCCI18n.t("Sense accions disponibles");
    if(engine==="Default"&&b){
@@ -332,7 +333,7 @@ async function render(snapshotOnly=false){
   for(const id of hidden)unified.delete(id);
   if(hidden.length){const restore=styledButton(document.createElement("button"));restore.textContent="Restaurar projectes ocults ("+hidden.length+")";restore.onclick=async()=>{if(await dialog("Restaurar projectes","Tornar a mostrar tots els projectes ocults?",{confirmLabel:"Restaurar"})){try{await saveProjectView({action:"restore"});render();}catch(e){notice(mount,e.message,true);}}};draft.appendChild(restore);}
   body.replaceChildren();header.replaceChildren();
-  for(const label of ["Projecte","QA","PROD","Acció"]){const th=document.createElement("th");th.textContent=label;header.appendChild(th);}
+  for(const label of ["Projecte","QA","PROD",window.PCCI18n.t("Acció")]){const th=document.createElement("th");th.textContent=label;header.appendChild(th);}
   const detail=document.createElement("aside");detail.style.cssText="min-width:0;display:grid;align-content:start;gap:12px;padding:14px;border:1px solid var(--border,#334155);border-radius:10px";
   const preferences=projectView.preferences||{};
   const activeEngines=(id,routes)=>{const all=[...new Set(routes.map(x=>x.engine))];const active=all.filter(e=>!(projectView.detached?.[id]||[]).includes(e));return active.length?active:all;};
@@ -346,7 +347,7 @@ async function render(snapshotOnly=false){
    const sandbox=routes.find(x=>x.b?.target_id.startsWith("test-"));
    const observed=actual||legacy||sandbox;
    const commit=observed?.row.cells[3].textContent;
-   const status=observed?.row.cells[4].textContent;
+   const status=observed?.row.dataset.routeState;
    // An adopted checkout is authoritative. Never transfer approval from a
    // different binding based solely on a matching abbreviated SHA.
    return {observed,commit,status};
@@ -374,7 +375,7 @@ async function render(snapshotOnly=false){
       const a=await dialog("Instal·lació "+target.replace(/^(test|prod)-/,""),"Configuració detectada. Revisa els mounts: "+mounts+" · .env: "+(found.env_exists?"detectat":"no detectat")+".\\nBloqueig seleccionat: "+lockChoice.lock+".",{fields:[{name:"path",label:window.PCCI18n.t("Directori d’instal·lació"),value:found.path},{name:"compose",label:"Fitxer Compose",value:found.compose},{name:"name",label:"Projecte Docker",value:found.name},{name:"lock",label:window.PCCI18n.t("Bloqueig compartit (proposat)"),value:lockChoice.lock},{name:"persistence",label:window.PCCI18n.t("Directoris persistents (separats per comes)"),value:found.persistence.join(",")}]});if(!a)return;const coordinated=await dialog("Confirmar coordinació","Abans de registrar: confirma que els altres orquestradors utilitzen "+a.lock+" o que ja no poden desplegar en aquest entorn. PCC no modifica la configuració dels altres motors.",{confirmLabel:window.PCCI18n.t("Coordinació confirmada")});if(!coordinated)return;configs.push({...a,target_id:target,lock_coordination_confirmed:true});
      }
      const send=(path,body)=>get("/api/deployer/"+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
-     await send("attach-existing",{...v,id,installations:configs});notice(mount,"Orquestrador registrat · "+id);await render();
+     await send("attach-existing",{...v,id,installations:configs});notice(mount,window.PCCI18n.t("Orquestrador registrat · ")+id);await render();
     }catch(e){notice(mount,e.message,true);}};
    }
    const engines=activeEngines(id,routes);const engine=effectiveEngine(id,routes);
@@ -395,7 +396,7 @@ async function render(snapshotOnly=false){
     const observed=actual.find(x=>prod?x.b.target_id.startsWith("prod-"):x.b.target_id.startsWith("test-"))||route;
     const panel=document.createElement("section");panel.style.cssText="padding:14px;border:1px solid var(--border,#334155);border-radius:8px;display:grid;gap:8px";
     const heading=document.createElement("strong");heading.textContent=(prod?"PROD":"QA")+" · "+(observed?.b?.target_id.replace(/^(test|prod)-/,"")||(prod?(productionPlans[id]?.host||"No verificat"):"T01"));panel.appendChild(heading);
-    const status=document.createElement("div");status.textContent=observed?(prod?observed.row.cells[4].textContent:sharedQA(routes).status)+" · "+observed.row.cells[3].textContent:(prod&&productionPlans[id]?"Pendent de primera instal·lació":"Sense estat verificat");panel.appendChild(status);
+    const status=document.createElement("div");status.textContent=observed?window.PCCI18n.t(prod?observed.row.dataset.routeState:sharedQA(routes).status)+" · "+observed.row.cells[3].textContent:window.PCCI18n.t(prod&&productionPlans[id]?"Pendent de primera instal·lació":"Sense estat verificat");panel.appendChild(status);
     if(prod&&engine==="Default"&&!observed&&actual.some(x=>x.b?.adoption)){const plan=styledButton(document.createElement("button"));plan.textContent=productionPlans[id]?"Editar destinació PROD":"Assignar destinació PROD";plan.onclick=async()=>{try{const hosts=(await get("/api/deployer/hosts")).hosts.filter(x=>"test-"+x.id!==actual.find(y=>y.b?.target_id.startsWith("test-"))?.b.target_id);const v=await dialog("Destinació PROD","Només es desa la destinació. No es desplega res.",{fields:[{name:"host",label:"Entorn",options:hosts,value:productionPlans[id]?.host},{name:"branch",label:"Branca",value:productionPlans[id]?.branch||"main"}]});if(!v)return;await get("/api/deployer/production-plans",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,...v})});render();}catch(e){notice(mount,e.message,true);}};panel.appendChild(plan);}
     detail.appendChild(panel);
    }
@@ -405,34 +406,34 @@ async function render(snapshotOnly=false){
    const row=document.createElement("tr");row.dataset.key=id;row.style.cursor="pointer";rows.set(id,row);
    const engine=effectiveEngine(id,routes);
    const shared=sharedQA(routes),qa=shared.observed,prod=routes.find(x=>x.b?.target_id.startsWith("prod-"));
-   cell(row,id);cell(row,qa?shared.status:"No verificat");cell(row,prod?prod.row.cells[4].textContent:productionPlans[id]?"Pendent d’instal·lació":"No verificat");
+   cell(row,id);cell(row,window.PCCI18n.t(qa?shared.status:"No verificat"));cell(row,prod?prod.row.dataset.routeState:productionPlans[id]?"Pendent d’instal·lació":"No verificat");
    const actions=cell(row,"");const buttons=routes.filter(x=>x.engine===engine).flatMap(x=>Array.from(x.row.cells[5].querySelectorAll("button")));
    const qaValidated=shared.status==="Validat";
    const qaFull=qa?.b?.adoption?.commit||qa?.row.dataset.fullCommit;
    const prodFull=prod?.b?.adoption?.commit||prod?.row.dataset.fullCommit;
-   const productionCurrent=qaValidated&&prod?.row.cells[4].textContent==="Desplegat a producció"&&/^[a-f0-9]{40}$/.test(qaFull||"")&&qaFull===prodFull;
+   const productionCurrent=qaValidated&&prod?.row.dataset.routeState==="Desplegat a producció"&&/^[a-f0-9]{40}$/.test(qaFull||"")&&qaFull===prodFull;
    const gitTip=qa?.row.cells[2].textContent.split(" · ").pop(),deployed=qa?.row.cells[3].textContent;
    const newer=!!gitTip&&/^[a-f0-9]{12}$/.test(gitTip)&&gitTip!==deployed;
    const busy=routes.some(x=>x.b?.adoption?.pending_operation||pending[x.b?.project_id||id]||[...defaultInFlight.keys()].some(k=>k.startsWith((x.b?.project_id||id)+" / ")));
    const recovery=routes.some(x=>x.b?.adoption?.last_operation?.state==="manual_recovery");
-   const prodState=prod?.row.cells[4].textContent;
+   const prodState=prod?.row.dataset.routeState;
    const prodTip=prod?.row.cells[2].textContent.split(" · ").pop();
    const knownProdTip=/^[a-f0-9]{12}$/.test(prodTip||"");
    const knownProdCommit=/^[a-f0-9]{40}$/.test(prodFull||"");
    const prodBusy=!!prod?.b?.adoption?.pending_operation||prodState==="Desplegament en curs";
    const prodError=prod?.b?.adoption?.last_operation?.state==="manual_recovery"||/Error|Recuperació pendent/i.test(prodState||"");
-   row.cells[2].textContent=prodError?"Error de desplegament":prodBusy?"Desplegament en curs":!prod?(productionPlans[id]?"Pendent d’instal·lació":"No verificat"):knownProdTip&&knownProdCommit&&prodTip!==prodFull.slice(0,12)?"Pendent de desplegament":productionCurrent&&!newer?"Al dia":qaValidated&&!newer&&knownProdCommit&&/^[a-f0-9]{40}$/.test(qaFull||"")&&qaFull!==prodFull?"Pendent de promoció":prodState==="Desplegat a producció"?"Versió desplegada":prodState||"No verificat";
+   row.cells[2].textContent=window.PCCI18n.t(prodError?"Error de desplegament":prodBusy?"Desplegament en curs":!prod?(productionPlans[id]?"Pendent d’instal·lació":"No verificat"):knownProdTip&&knownProdCommit&&prodTip!==prodFull.slice(0,12)?"Pendent de desplegament":productionCurrent&&!newer?"Al dia":qaValidated&&!newer&&knownProdCommit&&/^[a-f0-9]{40}$/.test(qaFull||"")&&qaFull!==prodFull?"Pendent de promoció":prodState==="Desplegat a producció"?"Versió desplegada":prodState||"No verificat");
    const qaRecovery=routes.some(x=>!x.b?.target_id?.startsWith("prod-")&&x.b?.adoption?.last_operation?.state==="manual_recovery");
-   const available=buttons.filter(x=>!x.disabled&&!busy&&(!recovery||(!qaRecovery&&(/^(Desplegar|Validar|Promocionar)/.test(x.textContent)))));
-   const main=newer?available.find(x=>/^Desplegar/.test(x.textContent)&&!/producció|PROD/i.test(x.textContent)):productionCurrent&&!prodError?null:qaValidated?available.find(x=>/^Promocionar/.test(x.textContent)):available.find(x=>/^Validar/.test(x.textContent));
+   const available=buttons.filter(x=>!x.disabled&&!busy&&(!recovery||(!qaRecovery&&(["deploy","approve","promote"].includes(x.dataset.actionKind)))));
+   const main=newer?available.find(x=>x.dataset.actionKind==="deploy"):productionCurrent&&!prodError?null:qaValidated?available.find(x=>x.dataset.actionKind==="promote"):available.find(x=>x.dataset.actionKind==="approve");
    if(!main&&engine==="Default"&&qaValidated&&!newer&&!prod&&!busy&&!recovery&&qa?.b?.adoption&&productionPlans[id]){
-    const install=document.createElement("button");install.textContent="Instal·lar a "+productionPlans[id].host.toUpperCase();
+    const install=document.createElement("button");install.textContent=window.PCCI18n.t("Instal·lar a ")+productionPlans[id].host.toUpperCase();
     install.onclick=async()=>{let requirements;try{requirements=await get("/api/deployer/production-requirements/"+encodeURIComponent(qa.b.project_id));}catch(e){recordRowResult(mount,qa.b.project_id+" / "+qa.b.target_id,false,e.message);return;}const v=await dialog("Primera instal·lació PROD","Es promocionarà el commit validat i es crearà una instal·lació nova. No es copiaran dades ni secrets de QA. El directori pare ha d’existir.",{confirmLabel:window.PCCI18n.t("Promocionar i instal·lar"),fields:[{name:"path",label:"Directori PROD",value:qa.b.adoption.path,hint:requirements.destination.path?"Disponible a PROD":"Directori no disponible; modifica’l",required:true},{name:"name",label:"Projecte Docker",value:qa.b.adoption.name,hint:requirements.destination.name?"Disponible a PROD":"Nom ocupat; modifica’l",required:true},...requirements.fields.map(f=>({name:"env_"+f.key,label:f.key,value:f.value,secret:f.secret,hint:f.hint,placeholder:"<your-value-here>",required:true}))]});if(!v)return;const env=requirements.fields.map(f=>f.key+"="+(f.secret?JSON.stringify(v["env_"+f.key]):v["env_"+f.key])).join("\n");const key=qa.b.project_id+" / prod-"+productionPlans[id].host;beginDefaultOperation(mount,key,"Primera instal·lació PROD");try{const accepted=await get("/api/deployer/install-production",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({path:v.path,name:v.name,env,id:qa.b.project_id,commit:qaFull,confirmed:true})});adoptedTracking.set(key,{project:qa.b.project_id,target:accepted.target,commit:qaFull});scheduleOperationRefresh();}catch(e){finishDefaultOperation(mount,key,false,e.message);}};
     actions.appendChild(install);
-   }else if(main){const btn=main.cloneNode(true);btn.onclick=e=>{e.stopPropagation();main.click();};actions.appendChild(btn);}else actions.textContent=recovery?"Recuperació pendent":busy?"En curs":productionCurrent&&!newer?"Al dia":"Sense acció disponible";
+   }else if(main){const btn=main.cloneNode(true);btn.onclick=e=>{e.stopPropagation();main.click();};actions.appendChild(btn);}else actions.textContent=window.PCCI18n.t(recovery?"Recuperació pendent":busy?"En curs":productionCurrent&&!newer?"Al dia":"Sense acció disponible");
    row.onclick=()=>choose(id);body.appendChild(row);
-   const result=rowResults.get(id)||routes.map(x=>rowResults.get(x.b?.project_id)).find(Boolean);const error=recovery||result?.success===false||routes.some(x=>/Error|Recuperació pendent|Estat no disponible/i.test(x.row.cells[4]?.textContent||""));const status=error?"red":busy||newer||!qaValidated||!productionCurrent||actions.querySelector("button")?"yellow":"green";row.dataset.projectStatus="true";row.dataset.status=status;row.dataset.qaValidated=String(qaValidated);row.cells[0].prepend(projectLed(status));row.hidden=!projectMatches(row);if(result&&!busy&&!actions.querySelector("button"))paintRowResult(row,result);
-   if(busy){const active=routes.find(x=>x.b?.adoption?.pending_operation);if(active){const b=active.b;adoptedTracking.set(b.project_id+" / "+b.target_id,{project:b.project_id,target:b.target_id,commit:b.adoption.pending_operation.commit});}const local=[...defaultInFlight.entries()].find(([k])=>routes.some(x=>k.startsWith((x.b?.project_id||id)+" / ")));paintProjectProgress(row,id+" · "+(local?.[1].action|| (active?"Desplegant a "+targetLabel(active.b):"Operació en curs")));}
+   const result=rowResults.get(id)||routes.map(x=>rowResults.get(x.b?.project_id)).find(Boolean);const error=recovery||result?.success===false||routes.some(x=>/Error|Recuperació pendent|Estat no disponible/i.test(x.row.dataset.routeState||""));const status=error?"red":busy||newer||!qaValidated||!productionCurrent||actions.querySelector("button")?"yellow":"green";row.dataset.projectStatus="true";row.dataset.status=status;row.dataset.qaValidated=String(qaValidated);row.cells[0].prepend(projectLed(status));row.hidden=!projectMatches(row);if(result&&!busy&&!actions.querySelector("button"))paintRowResult(row,result);
+   if(busy){const active=routes.find(x=>x.b?.adoption?.pending_operation);if(active){const b=active.b;adoptedTracking.set(b.project_id+" / "+b.target_id,{project:b.project_id,target:b.target_id,commit:b.adoption.pending_operation.commit});}const local=[...defaultInFlight.entries()].find(([k])=>routes.some(x=>k.startsWith((x.b?.project_id||id)+" / ")));paintProjectProgress(row,id+" · "+(local?.[1].action|| (active?window.PCCI18n.t("Desplegant a ")+targetLabel(active.b):"Operació en curs")));}
   }
   if(snapshotOnly)return Array.from(body.rows).map(row=>{const action=row.cells[3]?.querySelector("button");const label=row.dataset.key||row.cells[0].textContent.trim();const qa=row.cells[1].textContent,prod=row.cells[2].textContent;return {id:label,label,qa,prod,value:qa+" · "+prod,status:row.dataset.status==="green"?"OK":row.dataset.status==="red"?"Crític":"Avís",actions:action?[action.textContent]:[]};});
   table.appendChild(body);wrapper.appendChild(table);
@@ -529,7 +530,7 @@ await send("git-identities/confirm",{id:s.id,identity:v.identity,repository:v.re
   const label=document.createElement("span");label.textContent=b.project_id+" · "+b.target_id;line.appendChild(label);
   const edit=styledButton(document.createElement("button"));edit.textContent=b.adoption?"Editar adopció":"Adoptar instal·lació";line.appendChild(edit);
   edit.onclick=async()=>{try{const a=b.adoption||{};const v=await dialog("Adoptar instal·lació existent",b.target_id+" · Només lectura del servidor; no desplega.",{confirmLabel:window.PCCI18n.t("Verificar i desar"),fields:[{name:"path",label:"Directori",value:a.path||""},{name:"compose",label:"Fitxer Compose",value:a.compose||"compose.yml"},{name:"name",label:"Projecte Docker",value:a.name||""},{name:"lock",label:window.PCCI18n.t("Bloqueig compartit"),value:a.lock||""},{name:"persistence",label:window.PCCI18n.t("Directoris persistents (separats per comes)"),value:(a.persistence||[]).join(",")}]});if(v)await post("adoption",{...v,project_id:b.project_id,target_id:b.target_id});}catch(e){notice(mount,e.message,true);}};
-  if(b.adoption){const check=styledButton(document.createElement("button"));check.textContent=window.PCCI18n.t("Comprovar instal·lació");line.appendChild(check);check.onclick=async()=>{try{const result=await get(endpoint(b.project_id,b.target_id)+"/adopted-preflight",{method:"POST"});notice(mount,"Instal·lació compatible · "+b.target_id+" · "+result.commit.slice(0,12));}catch(e){notice(mount,e.message,true);}};}
+  if(b.adoption){const check=styledButton(document.createElement("button"));check.textContent=window.PCCI18n.t("Comprovar instal·lació");line.appendChild(check);check.onclick=async()=>{try{const result=await get(endpoint(b.project_id,b.target_id)+"/adopted-preflight",{method:"POST"});notice(mount,window.PCCI18n.t("Instal·lació compatible · ")+b.target_id+" · "+result.commit.slice(0,12));}catch(e){notice(mount,e.message,true);}};}
  }
  action(window.PCCI18n.t("Afegir entorn"),async()=>{
  const v=await dialog(window.PCCI18n.t("Afegir entorn"),window.PCCI18n.t("Indica la connexió existent. No es modificarà el servidor."),{fields:[{name:"id",label:"Identificador"},{name:"address",label:"IP"},{name:"user",label:"Usuari SSH existent"}]});if(!v)return;

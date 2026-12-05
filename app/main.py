@@ -1734,7 +1734,8 @@ async def overview_module_widgets(samples: bool = False):
         async with _overview_module_lock:
             cache_key = {"overview.capacity": "storage", "overview.zfs": "storage", "overview.deployments": "projects.pending"}.get(provider, provider)
             cached = _overview_module_cache.get(cache_key)
-            if cached and time.monotonic() - cached[0] < 60:
+            interval = min((z.config["widget"].get("refresh_seconds", 60) for z in zones if z.config["widget"]["provider"] == provider), default=60) if provider in {"overview.traffic", "overview.io"} else 60
+            if cached and time.monotonic() - cached[0] < interval:
                 return provider, cached[1]
             try:
                 data = await providers[provider]()

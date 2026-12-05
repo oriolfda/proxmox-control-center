@@ -12525,7 +12525,7 @@ function networkModel(iface){
 function networkLink(iface){
   if(iface.type==="wifi"){
     const w=iface.wifi||{};
-    if(!w.connected)return "Sense connexió";
+    if(!w.connected)return window.PCCI18n.t("Sense connexió");
     const width=(w.tx_bitrate||"").match(/(\d+)MHz/)?.[1];
     return [
       w.ssid,
@@ -12536,7 +12536,7 @@ function networkLink(iface){
   }
 
   return iface.ethernet?.speed||
-    (iface.carrier?"Link actiu":"Sense link");
+    (iface.carrier?window.PCCI18n.t("Link actiu"):window.PCCI18n.t("Sense link"));
 }
 
 function networkStatus(iface){
@@ -12593,7 +12593,7 @@ function networkCard(iface,data){
           </div>
         </div>
         <span class="network-state ${status==="UP"||status==="CONNECTAT"?"ok":"off"}">
-          ${status}
+          ${esc(window.PCCI18n.t(status))}
         </span>
       </div>
 
@@ -12601,7 +12601,7 @@ function networkCard(iface,data){
 
       <div class="network-main">
         <div><span>IP</span><b>${esc(ip)}</b></div>
-        <div><span>Link</span><b>${esc(networkLink(iface))}</b></div>
+        <div><span>${esc(window.PCCI18n.t("Link"))}</span><b>${esc(networkLink(iface))}</b></div>
       </div>
 
       <div class="network-traffic">
@@ -12685,17 +12685,17 @@ function networkSpeedPanel(interfaceName){
             <small>ms</small>
           </div>
           <div class="network-speed-result">
-            <span>DOWNLOAD</span>
+            <span>${esc(window.PCCI18n.t("DOWNLOAD"))}</span>
             <strong>—</strong>
             <small>Mbps</small>
           </div>
           <div class="network-speed-result">
-            <span>UPLOAD</span>
+            <span>${esc(window.PCCI18n.t("UPLOAD"))}</span>
             <strong>—</strong>
             <small>Mbps</small>
           </div>
         </div>
-        <div class="network-speed-error">${esc(t.error||"Error al Speed test")}</div>
+        <div class="network-speed-error">${esc(t.error||window.PCCI18n.t("Error al Speed test"))}</div>
       </div>`;
   }
 
@@ -12715,12 +12715,12 @@ function networkSpeedPanel(interfaceName){
   const pct=Math.max(0,Math.min(100,Number(t.progress||0)));
 
   const phaseLabel=
-    phase==="connecting" ? "Connectant amb el servidor…" :
-    phase==="download" ? "Download" :
-    phase==="upload" ? "Upload" :
-    phase==="finishing" ? "Finalitzant…" :
-    phase==="complete" ? "Completat" :
-    "Speed test";
+    phase==="connecting" ? window.PCCI18n.t("Connectant amb el servidor…") :
+    phase==="download" ? window.PCCI18n.t("Download") :
+    phase==="upload" ? window.PCCI18n.t("Upload") :
+    phase==="finishing" ? window.PCCI18n.t("Finalitzant…") :
+    phase==="complete" ? window.PCCI18n.t("Completat") :
+    window.PCCI18n.t("Speed test");
 
   const live=
     (phase==="download"||phase==="upload") &&
@@ -12745,13 +12745,13 @@ function networkSpeedPanel(interfaceName){
         </div>
 
         <div class="network-speed-result ${t.download_mbps!=null?"complete":""}">
-          <span>DOWNLOAD</span>
+          <span>${esc(window.PCCI18n.t("DOWNLOAD"))}</span>
           <strong>${download}</strong>
           <small>Mbps</small>
         </div>
 
         <div class="network-speed-result ${t.upload_mbps!=null?"complete":""}">
-          <span>UPLOAD</span>
+          <span>${esc(window.PCCI18n.t("UPLOAD"))}</span>
           <strong>${upload}</strong>
           <small>Mbps</small>
         </div>
@@ -12769,8 +12769,8 @@ function networkSpeedPanel(interfaceName){
       ` : `
         <div class="network-speed-complete">
           ${historical
-            ? `Últim test · ${networkSpeedDate(t.finished_at)}`
-            : "✓ Speed test completat"}
+            ? `${window.PCCI18n.t("Últim test")} · ${networkSpeedDate(t.finished_at)}`
+            : window.PCCI18n.t("✓ Speed test completat")}
         </div>
       `}
 
@@ -12807,7 +12807,7 @@ async function startNetworkSpeedTest(interfaceName){
     );
     const d=await r.json();
 
-    if(!r.ok||!d.ok)throw new Error(d.error||"No s'ha pogut iniciar");
+    if(!r.ok||!d.ok)throw new Error(d.error||window.PCCI18n.t("No s'ha pogut iniciar"));
 
     networkSpeedTest.test_id=d.test_id;
 
@@ -12821,7 +12821,7 @@ async function startNetworkSpeedTest(interfaceName){
         );
         const sd=await sr.json();
 
-        if(!sr.ok||!sd.ok)throw new Error(sd.error||"Speed test");
+        if(!sr.ok||!sd.ok)throw new Error(sd.error||window.PCCI18n.t("Speed test"));
 
         networkSpeedTest=sd;
 
@@ -12867,33 +12867,33 @@ function networkDetail(iface,data){
 
   const specific=iface.type==="wifi" ? `
     <div class="network-compact-section">
-      <h3>Connexió Wi-Fi</h3>
+      <h3>${esc(window.PCCI18n.t("Connexió Wi-Fi"))}</h3>
       <div class="network-detail-grid">
-        <div><span>Xarxa</span><b>${esc(w.ssid||"—")}</b></div>
-        <div><span>Senyal</span><b>${w.signal_dbm!=null?`${w.signal_dbm} dBm`:"—"}</b></div>
-        <div><span>Freqüència</span><b>${w.frequency_mhz?`${w.frequency_mhz} MHz`:"—"}</b></div>
+        <div><span>${esc(window.PCCI18n.t("Xarxa"))}</span><b>${esc(w.ssid||"—")}</b></div>
+        <div><span>${esc(window.PCCI18n.t("Senyal"))}</span><b>${w.signal_dbm!=null?`${w.signal_dbm} dBm`:"—"}</b></div>
+        <div><span>${esc(window.PCCI18n.t("Freqüència"))}</span><b>${w.frequency_mhz?`${w.frequency_mhz} MHz`:"—"}</b></div>
         <div><span>BSSID</span><b>${esc(w.bssid||"—")}</b></div>
-        <div><span>↓ Link</span><b>${esc(w.rx_bitrate||"—")}</b></div>
-        <div><span>↑ Link</span><b>${esc(w.tx_bitrate||"—")}</b></div>
+        <div><span>${esc(window.PCCI18n.t("↓ Link"))}</span><b>${esc(w.rx_bitrate||"—")}</b></div>
+        <div><span>${esc(window.PCCI18n.t("↑ Link"))}</span><b>${esc(w.tx_bitrate||"—")}</b></div>
       </div>
     </div>` : `
     <div class="network-compact-section">
-      <h3>Connexió Ethernet</h3>
+      <h3>${esc(window.PCCI18n.t("Connexió Ethernet"))}</h3>
       <div class="network-detail-grid">
-        <div><span>Link</span><b>${iface.carrier?"Connectat":"Sense link"}</b></div>
-        <div><span>Velocitat</span><b>${esc(e.speed||"—")}</b></div>
-        <div><span>Dúplex</span><b>${esc(e.duplex||"—")}</b></div>
-        <div><span>Autonegociació</span><b>${esc(e.autonegotiation||"—")}</b></div>
+        <div><span>${esc(window.PCCI18n.t("Link"))}</span><b>${iface.carrier?window.PCCI18n.t("Connectat"):window.PCCI18n.t("Sense link")}</b></div>
+        <div><span>${esc(window.PCCI18n.t("Velocitat"))}</span><b>${esc(e.speed||"—")}</b></div>
+        <div><span>${esc(window.PCCI18n.t("Dúplex"))}</span><b>${esc(e.duplex||"—")}</b></div>
+        <div><span>${esc(window.PCCI18n.t("Autonegociació"))}</span><b>${esc(e.autonegotiation||"—")}</b></div>
       </div>
     </div>`;
 
-  let dependency="Sense dependències detectades.";
+  let dependency=window.PCCI18n.t("Sense dependències detectades.");
   if(bridge){
     const members=(data.bridges?.[bridge]||[]).filter(x=>x!==iface.name);
-    dependency=`${bridge} · ${members.length} interfícies virtuals connectades`;
+    dependency=`${bridge} · ${members.length} ${window.PCCI18n.t("interfícies virtuals connectades")}`;
   }
   if(iface.type==="wifi")
-    dependency="Interfície Wi-Fi amb routing gestionat pel host.";
+    dependency=window.PCCI18n.t("Interfície Wi-Fi amb routing gestionat pel host.");
 
   const speedForThis=networkSpeedPanel(iface.name);
 
@@ -12925,27 +12925,27 @@ function networkDetail(iface,data){
             onclick="startNetworkSpeedTest('${esc(iface.name)}')"
             ${!canSpeed||speedRunning?"disabled":""}>
             <span class="action-icon">↕</span>
-            ${speedRunning?"Test en curs…":"Speed test"}
+            ${speedRunning?window.PCCI18n.t("Test en curs…"):window.PCCI18n.t("Speed test")}
           </button>
 
           ${canReconnect?`
             <button class="action-btn" disabled>
               <span class="action-icon">↻</span>
-              Reconnect
+              ${esc(window.PCCI18n.t("Reconnect"))}
             </button>
           `:""}
 
           <button class="action-btn" disabled>
             <span class="action-icon">▶</span>
-            Up
+            ${esc(window.PCCI18n.t("Up"))}
           </button>
 
           <button
             class="action-btn danger"
             disabled
-            title="${protectedManagement?"Protegit: connexió de gestió del PVE":""}">
+            title="${protectedManagement?window.PCCI18n.t("Protegit: connexió de gestió del PVE"):""}">
             <span class="action-icon">■</span>
-            Down
+            ${esc(window.PCCI18n.t("Down"))}
           </button>
         </div>
       </div>
@@ -12954,13 +12954,13 @@ function networkDetail(iface,data){
 
       <div class="network-detail-body">
         <div class="network-compact-section">
-          <h3>Adaptador</h3>
+          <h3>${esc(window.PCCI18n.t("Adaptador"))}</h3>
           <div class="network-detail-grid">
-            <div><span>Estat</span><b>${networkStatus(iface)}</b></div>
+            <div><span>${esc(window.PCCI18n.t("Estat"))}</span><b>${esc(window.PCCI18n.t(networkStatus(iface)))}</b></div>
             <div><span>IP</span><b>${esc(networkPrimaryIP(iface,data))}</b></div>
             <div><span>MAC</span><b>${esc(iface.mac||"—")}</b></div>
-            <div><span>Bridge</span><b>${esc(bridge||"—")}</b></div>
-            <div><span>Driver</span><b>${esc(iface.driver||"—")}</b></div>
+            <div><span>${esc(window.PCCI18n.t("Bridge"))}</span><b>${esc(bridge||"—")}</b></div>
+            <div><span>${esc(window.PCCI18n.t("Driver"))}</span><b>${esc(iface.driver||"—")}</b></div>
             <div><span>PCI</span><b>${esc(iface.bus||"—")}</b></div>
           </div>
         </div>
@@ -12968,17 +12968,17 @@ function networkDetail(iface,data){
         ${specific}
 
         <div class="network-compact-section">
-          <h3>Trànsit</h3>
+          <h3>${esc(window.PCCI18n.t("Trànsit"))}</h3>
           <div class="network-detail-grid">
-            <div><span>↓ Acumulat</span><b>${networkBytes(st.rx_bytes)}</b></div>
-            <div><span>↑ Acumulat</span><b>${networkBytes(st.tx_bytes)}</b></div>
-            <div><span>Errors ↓ / ↑</span><b>${st.rx_errors||0} / ${st.tx_errors||0}</b></div>
-            <div><span>Drops ↓ / ↑</span><b>${st.rx_dropped||0} / ${st.tx_dropped||0}</b></div>
+            <div><span>${esc(window.PCCI18n.t("↓ Acumulat"))}</span><b>${networkBytes(st.rx_bytes)}</b></div>
+            <div><span>${esc(window.PCCI18n.t("↑ Acumulat"))}</span><b>${networkBytes(st.tx_bytes)}</b></div>
+            <div><span>${esc(window.PCCI18n.t("Errors ↓ / ↑"))}</span><b>${st.rx_errors||0} / ${st.tx_errors||0}</b></div>
+            <div><span>${esc(window.PCCI18n.t("Drops ↓ / ↑"))}</span><b>${st.rx_dropped||0} / ${st.tx_dropped||0}</b></div>
           </div>
         </div>
 
         <div class="network-compact-section">
-          <h3>Ús i routing</h3>
+          <h3>${esc(window.PCCI18n.t("Ús i routing"))}</h3>
           <div class="network-dependency">${esc(dependency)}</div>
         </div>
       </div>
@@ -12999,14 +12999,14 @@ async function loadNetwork(){
     data.available===false
   ){
     setHead(
-      "Xarxa",
-      "Adaptadors físics, trànsit i connectivitat del Proxmox",
-      ["No configurat"]
+      window.PCCI18n.t("Xarxa"),
+      window.PCCI18n.t("Adaptadors físics, trànsit i connectivitat del Proxmox"),
+      [window.PCCI18n.t("No configurat")]
     );
     document.getElementById("content").innerHTML=featureState(
-      "Xarxa no disponible",
-      statusMessage(data,"Gestió de xarxa per SSH"),
-      "Aquesta pantalla necessita una connexió SSH explícita al host de xarxa. No és necessària per usar la resta del Control Center.",
+      window.PCCI18n.t("Xarxa no disponible"),
+      statusMessage(data,window.PCCI18n.t("Gestió de xarxa per SSH")),
+      window.PCCI18n.t("Aquesta pantalla necessita una connexió SSH explícita al host de xarxa. No és necessària per usar la resta del Control Center."),
       "network"
     );
     bindSystemSetupLinks();
@@ -13026,9 +13026,9 @@ async function loadNetwork(){
   )||data.interfaces[0];
 
   setHead(
-    "Xarxa",
-    "Adaptadors físics, trànsit i connectivitat del Proxmox",
-    [`${data.interfaces.length} adaptadors físics`]
+    window.PCCI18n.t("Xarxa"),
+    window.PCCI18n.t("Adaptadors físics, trànsit i connectivitat del Proxmox"),
+    [`${data.interfaces.length} ${window.PCCI18n.t("adaptadors físics")}`]
   );
 
   document.getElementById("content").innerHTML=`

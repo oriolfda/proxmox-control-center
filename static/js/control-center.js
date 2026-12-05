@@ -1840,12 +1840,12 @@ function renderAppUpdateAssessment(a){
 
     <div class="update-summary">
       <div class="info-row">
-        <span>Latest</span>
+        <span data-i18n="Latest">Latest</span>
         <span>${esc(a.latest||"—")}</span>
       </div>
 
       <div class="info-row">
-        <span>Upgrade path</span>
+        <span data-i18n="Upgrade path">Upgrade path</span>
         <span>${pathText}</span>
       </div>
 
@@ -2378,7 +2378,7 @@ function renderAppUpdatePanel(app,hosts){
             <div class="meta">Update Intelligence · CT${app.ct}</div>
           </div>
         </div>
-        <div class="status warn">● Update</div>
+        <div class="status warn" data-i18n="● Update">● Update</div>
       </div>
     </div>
 
@@ -2500,7 +2500,7 @@ async function startUpdatePreflight(key){
   if(content){
     content.innerHTML=`
       <div class="update-block">
-        <div class="detail-label">Preparing update</div>
+        <div class="detail-label" data-i18n="Preparing update">Preparing update</div>
         <div class="update-loading">
           <span class="state-dot busy"></span>
           Executant comprovacions prèvies...
@@ -2552,7 +2552,7 @@ async function startUpdatePreflight(key){
     if(content){
       content.innerHTML=`
         <div class="update-block">
-          <div class="detail-label">Preflight</div>
+          <div class="detail-label" data-i18n="Preflight">Preflight</div>
           <div class="status ko">
             ✕ No s'han pogut executar les comprovacions
           </div>
@@ -2751,7 +2751,7 @@ function renderAppUpdatePreflight(app,preflight){
   if(summary.has_blockers){
     verdict=`
       <div class="preflight-verdict blocked">
-        <strong>✕ Actualització bloquejada</strong>
+        <strong data-i18n="✕ Actualització bloquejada">✕ Actualització bloquejada</strong>
         <span>
           Hi ha comprovacions que impedeixen continuar.
         </span>
@@ -2760,7 +2760,7 @@ function renderAppUpdatePreflight(app,preflight){
   }else if(summary.has_manual_actions){
     verdict=`
       <div class="preflight-verdict manual">
-        <strong>✋ Acció manual necessària</strong>
+        <strong data-i18n="✋ Acció manual necessària">✋ Acció manual necessària</strong>
         <span>
           Cal completar els passos manuals abans de continuar.
         </span>
@@ -2769,7 +2769,7 @@ function renderAppUpdatePreflight(app,preflight){
   }else if(summary.has_unknowns){
     verdict=`
       <div class="preflight-verdict unknown">
-        <strong>⚠ Preparat amb punts per revisar</strong>
+        <strong data-i18n="⚠ Preparat amb punts per revisar">⚠ Preparat amb punts per revisar</strong>
         <span>
           No hi ha cap bloqueig, però hi ha informació
           que no s'ha pogut verificar.
@@ -2780,7 +2780,7 @@ function renderAppUpdatePreflight(app,preflight){
   }else if(summary.requires_confirmation){
     verdict=`
       <div class="preflight-verdict warning">
-        <strong>⚠ Actualització amb advertiments</strong>
+        <strong data-i18n="⚠ Actualització amb advertiments">⚠ Actualització amb advertiments</strong>
         <span>
           Cal revisar i acceptar els advertiments
           abans de continuar.
@@ -2790,7 +2790,7 @@ function renderAppUpdatePreflight(app,preflight){
   }else{
     verdict=`
       <div class="preflight-verdict ready">
-        <strong>✓ Preparat per actualitzar</strong>
+        <strong data-i18n="✓ Preparat per actualitzar">✓ Preparat per actualitzar</strong>
         <span>
           Totes les comprovacions han finalitzat
           correctament.
@@ -2801,34 +2801,34 @@ function renderAppUpdatePreflight(app,preflight){
 
   content.innerHTML=`
     <div class="update-block">
-      <div class="detail-label">Preflight</div>
+      <div class="detail-label" data-i18n="Preflight">Preflight</div>
 
       <div class="preflight-summary">
         <div>
           <strong>${counts.pass||0}</strong>
-          <span>Pass</span>
+          <span data-i18n="Pass">Pass</span>
         </div>
         <div>
           <strong>${counts.warning||0}</strong>
-          <span>Warnings</span>
+          <span data-i18n="Warnings">Warnings</span>
         </div>
         <div>
           <strong>${counts.manual||0}</strong>
-          <span>Manual</span>
+          <span data-i18n="Manual">Manual</span>
         </div>
         <div>
           <strong>${counts.blocked||0}</strong>
-          <span>Blocked</span>
+          <span data-i18n="Blocked">Blocked</span>
         </div>
         <div>
           <strong>${counts.unknown||0}</strong>
-          <span>Unknown</span>
+          <span data-i18n="Unknown">Unknown</span>
         </div>
       </div>
     </div>
 
     <div class="update-block">
-      <div class="detail-label">Checks</div>
+      <div class="detail-label" data-i18n="Checks">Checks</div>
       <div class="preflight-checks">
         ${cards}
       </div>
@@ -2839,7 +2839,7 @@ function renderAppUpdatePreflight(app,preflight){
     </div>
 
     <div class="update-block">
-      <div class="detail-label">Execution</div>
+      <div class="detail-label" data-i18n="Execution">Execution</div>
 
       ${
         summary.can_continue
@@ -2891,9 +2891,9 @@ async function startDockerComposePrepare(key,app){
 
   content.innerHTML=`
     <div class="update-block">
-      <div class="detail-label">Prepare Update</div>
+      <div class="detail-label" data-i18n="Prepare Update">Prepare Update</div>
       <div class="preflight-verdict warning">
-        <strong>Preparant protecció</strong>
+        <strong data-i18n="Preparant protecció">Preparant protecció</strong>
         <span>
           Creant un backup natiu verificat abans
           de l'actualització.
@@ -2902,7 +2902,7 @@ async function startDockerComposePrepare(key,app){
     </div>
 
     <div class="update-block">
-      <div class="detail-label">Protection plan</div>
+      <div class="detail-label" data-i18n="Protection plan">Protection plan</div>
       <div class="preflight-checks">
 
         <div class="preflight-check unknown"
@@ -2910,8 +2910,8 @@ async function startDockerComposePrepare(key,app){
           <div class="preflight-check-head">
             <span class="preflight-check-icon warn">○</span>
             <div class="preflight-check-title">
-              <strong>Radarr native backup</strong>
-              <span class="warn">CREATING</span>
+              <strong data-i18n="Radarr native backup">Radarr native backup</strong>
+              <span class="warn" data-i18n="CREATING">CREATING</span>
             </div>
           </div>
           <div class="preflight-check-message">
@@ -2925,8 +2925,8 @@ async function startDockerComposePrepare(key,app){
           <div class="preflight-check-head">
             <span class="preflight-check-icon warn">○</span>
             <div class="preflight-check-title">
-              <strong>Compose definition</strong>
-              <span class="warn">WAITING</span>
+              <strong data-i18n="Compose definition">Compose definition</strong>
+              <span class="warn" data-i18n="WAITING">WAITING</span>
             </div>
           </div>
           <div class="preflight-check-message">
@@ -2939,8 +2939,8 @@ async function startDockerComposePrepare(key,app){
           <div class="preflight-check-head">
             <span class="preflight-check-icon warn">○</span>
             <div class="preflight-check-title">
-              <strong>Final validation</strong>
-              <span class="warn">PENDING</span>
+              <strong data-i18n="Final validation">Final validation</strong>
+              <span class="warn" data-i18n="PENDING">PENDING</span>
             </div>
           </div>
           <div class="preflight-check-message">
@@ -3031,8 +3031,8 @@ async function startDockerComposePrepare(key,app){
         <div class="preflight-check-head">
           <span class="preflight-check-icon ok">✓</span>
           <div class="preflight-check-title">
-            <strong>Radarr native backup</strong>
-            <span class="ok">VERIFIED</span>
+            <strong data-i18n="Radarr native backup">Radarr native backup</strong>
+            <span class="ok" data-i18n="VERIFIED">VERIFIED</span>
           </div>
         </div>
         <div class="preflight-check-message">
@@ -3051,8 +3051,8 @@ async function startDockerComposePrepare(key,app){
         <div class="preflight-check-head">
           <span class="preflight-check-icon ok">✓</span>
           <div class="preflight-check-title">
-            <strong>Compose definition</strong>
-            <span class="ok">VERIFIED</span>
+            <strong data-i18n="Compose definition">Compose definition</strong>
+            <span class="ok" data-i18n="VERIFIED">VERIFIED</span>
           </div>
         </div>
         <div class="preflight-check-message">
@@ -3070,8 +3070,8 @@ async function startDockerComposePrepare(key,app){
         <div class="preflight-check-head">
           <span class="preflight-check-icon ok">✓</span>
           <div class="preflight-check-title">
-            <strong>Final validation</strong>
-            <span class="ok">READY</span>
+            <strong data-i18n="Final validation">Final validation</strong>
+            <span class="ok" data-i18n="READY">READY</span>
           </div>
         </div>
         <div class="preflight-check-message">
@@ -3086,7 +3086,7 @@ async function startDockerComposePrepare(key,app){
       `
         <div class="update-block">
           <div class="preflight-verdict ready">
-            <strong>Preparació completada</strong>
+            <strong data-i18n="Preparació completada">Preparació completada</strong>
             <span>
               Radarr està protegit per a aquesta actualització.
               Encara no s'ha executat cap actualització.
@@ -3117,8 +3117,8 @@ async function startDockerComposePrepare(key,app){
         <div class="preflight-check-head">
           <span class="preflight-check-icon bad">×</span>
           <div class="preflight-check-title">
-            <strong>Protection</strong>
-            <span class="bad">FAILED</span>
+            <strong data-i18n="Protection">Protection</strong>
+            <span class="bad" data-i18n="FAILED">FAILED</span>
           </div>
         </div>
         <div class="preflight-check-message">
@@ -3147,7 +3147,7 @@ async function executePreparedRadarrUpdate(sessionId,key){
   if(action){
     action.innerHTML=`
       <div class="preflight-verdict warning">
-        <strong>Actualitzant Radarr…</strong>
+        <strong data-i18n="Actualitzant Radarr…">Actualitzant Radarr…</strong>
         <span>
           Descarregant la nova imatge, recreant només Radarr
           i validant la versió final. No tanquis aquest panell.
@@ -3160,7 +3160,7 @@ async function executePreparedRadarrUpdate(sessionId,key){
       `
         <div class="update-block" id="radarrUpdateExecution">
           <div class="preflight-verdict warning">
-            <strong>Actualitzant Radarr…</strong>
+            <strong data-i18n="Actualitzant Radarr…">Actualitzant Radarr…</strong>
             <span>
               Descarregant la nova imatge, recreant només Radarr
               i validant la versió final. No tanquis aquest panell.
@@ -3198,7 +3198,7 @@ async function executePreparedRadarrUpdate(sessionId,key){
     if(target){
       target.innerHTML=`
         <div class="preflight-verdict ready">
-          <strong>Actualització completada</strong>
+          <strong data-i18n="Actualització completada">Actualització completada</strong>
           <span>
             Radarr ${esc(result.before)}
             → ${esc(result.after)} · VERIFIED
@@ -3222,7 +3222,7 @@ async function executePreparedRadarrUpdate(sessionId,key){
     if(target){
       target.innerHTML=`
         <div class="preflight-verdict blocked">
-          <strong>Actualització fallida</strong>
+          <strong data-i18n="Actualització fallida">Actualització fallida</strong>
           <span>
             ${esc(String(error.message||error))}
           </span>
@@ -3258,9 +3258,9 @@ async function startUpdatePrepare(key){
 
   content.innerHTML=`
     <div class="update-block">
-      <div class="detail-label">Prepare Update</div>
+      <div class="detail-label" data-i18n="Prepare Update">Prepare Update</div>
       <div class="preflight-verdict warning">
-        <strong>Preparant protecció…</strong>
+        <strong data-i18n="Preparant protecció…">Preparant protecció…</strong>
         <span>
           Executant el pla de protecció requerit abans
           de l'actualització.
@@ -3307,9 +3307,9 @@ async function startUpdatePrepare(key){
 
     content.innerHTML=`
       <div class="update-block">
-        <div class="detail-label">Prepare Update</div>
+        <div class="detail-label" data-i18n="Prepare Update">Prepare Update</div>
         <div class="preflight-verdict ready">
-          <strong>✓ Preparació completada</strong>
+          <strong data-i18n="✓ Preparació completada">✓ Preparació completada</strong>
           <span>
             Les proteccions requerides han estat creades
             i verificades correctament.
@@ -3318,7 +3318,7 @@ async function startUpdatePrepare(key){
       </div>
 
       <div class="update-block update-final-action">
-        <div class="detail-label">Execution</div>
+        <div class="detail-label" data-i18n="Execution">Execution</div>
         <div class="prepare-intro">
           <div class="muted">
             ${esc(assessment.installed||"")}
@@ -3337,9 +3337,9 @@ async function startUpdatePrepare(key){
   }catch(error){
     content.innerHTML=`
       <div class="update-block">
-        <div class="detail-label">Prepare Update</div>
+        <div class="detail-label" data-i18n="Prepare Update">Prepare Update</div>
         <div class="preflight-verdict blocked">
-          <strong>✕ Preparació fallida</strong>
+          <strong data-i18n="✕ Preparació fallida">✕ Preparació fallida</strong>
           <span>${esc(String(error.message||error))}</span>
         </div>
       </div>
@@ -3398,7 +3398,7 @@ function renderGenericUpdateProgress(execution,appName){
     <div class="update-block">
       <div class="detail-label">Actualitzant ${esc(appName)}…</div>
       <div class="preflight-verdict warning">
-        <strong>Actualització en curs</strong>
+        <strong data-i18n="Actualització en curs">Actualització en curs</strong>
         <span>
           El progrés correspon als passos reals executats
           pel motor d'actualització.
@@ -3559,7 +3559,7 @@ async function executeGenericPreparedUpdate(sessionId,key){
       <div class="update-block">
         <div class="detail-label" data-i18n="Update">Update</div>
         <div class="preflight-verdict ready">
-          <strong>✓ Actualització completada</strong>
+          <strong data-i18n="✓ Actualització completada">✓ Actualització completada</strong>
           <span>
             ${esc(app.name)}
             ${esc(finalAssessment.installed||assessment.latest||"")}
@@ -3579,7 +3579,7 @@ async function executeGenericPreparedUpdate(sessionId,key){
       <div class="update-block">
         <div class="detail-label" data-i18n="Update">Update</div>
         <div class="preflight-verdict blocked">
-          <strong>✕ Actualització fallida</strong>
+          <strong data-i18n="✕ Actualització fallida">✕ Actualització fallida</strong>
           <span>${esc(String(error.message||error))}</span>
         </div>
       </div>
@@ -3607,10 +3607,10 @@ async function executePreparedImmichUpdate(sessionId){
 
   content.innerHTML=`
     <div class="update-block">
-      <div class="detail-label">Immich Update</div>
+      <div class="detail-label" data-i18n="Immich Update">Immich Update</div>
 
       <div class="preflight-verdict warning">
-        <strong>Actualitzant a v3.2.2</strong>
+        <strong data-i18n="Actualitzant a v3.2.2">Actualitzant a v3.2.2</strong>
         <span>
           Descarregant imatges, recreant contenidors
           i validant el resultat.
@@ -3640,10 +3640,10 @@ async function executePreparedImmichUpdate(sessionId){
 
     content.innerHTML=`
       <div class="update-block">
-        <div class="detail-label">Immich Update</div>
+        <div class="detail-label" data-i18n="Immich Update">Immich Update</div>
 
         <div class="preflight-verdict ready">
-          <strong>Update completed</strong>
+          <strong data-i18n="Update completed">Update completed</strong>
           <span>
             Immich ${esc(r.from_version||"v3.1.0")}
             → ${esc(r.to_version||"v3.2.2")}
@@ -3656,8 +3656,8 @@ async function executePreparedImmichUpdate(sessionId){
           <div class="preflight-check-head">
             <span class="preflight-check-icon ok">✓</span>
             <div class="preflight-check-title">
-              <strong>Post-update validation</strong>
-              <span class="ok">VERIFIED</span>
+              <strong data-i18n="Post-update validation">Post-update validation</strong>
+              <span class="ok" data-i18n="VERIFIED">VERIFIED</span>
             </div>
           </div>
           <div class="preflight-check-message">
@@ -3714,7 +3714,7 @@ async function executePreparedImmichUpdate(sessionId){
     content.innerHTML=`
       <div class="update-block">
         <div class="preflight-verdict blocked">
-          <strong>Update failed</strong>
+          <strong data-i18n="Update failed">Update failed</strong>
           <span>${esc(String(error.message||error))}</span>
         </div>
       </div>
@@ -3724,8 +3724,8 @@ async function executePreparedImmichUpdate(sessionId){
           <div class="preflight-check-head">
             <span class="preflight-check-icon warn">!</span>
             <div class="preflight-check-title">
-              <strong>Rollback protection</strong>
-              <span class="warn">AVAILABLE</span>
+              <strong data-i18n="Rollback protection">Rollback protection</strong>
+              <span class="warn" data-i18n="AVAILABLE">AVAILABLE</span>
             </div>
           </div>
           <div class="preflight-check-message">
@@ -3764,33 +3764,33 @@ function renderUpdatePanelContent(a){
 
   return `
     <div class="update-block">
-      <div class="detail-label">Version</div>
+      <div class="detail-label" data-i18n="Version">Version</div>
 
       <div class="update-version-grid">
         <div>
-          <span>Installed</span>
+          <span data-i18n="Installed">Installed</span>
           <strong>${esc(a.installed||"—")}</strong>
         </div>
         <div class="update-arrow">→</div>
         <div>
-          <span>Available</span>
+          <span data-i18n="Available">Available</span>
           <strong>${esc(a.latest||"—")}</strong>
         </div>
       </div>
 
       <div class="info-row">
-        <span>Direct upgrade</span>
+        <span data-i18n="Direct upgrade">Direct upgrade</span>
         <span class="${directClass}">${directLabel}</span>
       </div>
     </div>
 
     <div class="update-block">
-      <div class="detail-label">Upgrade path</div>
+      <div class="detail-label" data-i18n="Upgrade path">Upgrade path</div>
 
       <div class="upgrade-path">
         <div class="upgrade-path-version installed">
           <strong>${esc(a.installed||"—")}</strong>
-          <span>Installed</span>
+          <span data-i18n="Installed">Installed</span>
         </div>
 
         ${path.map(release=>`
@@ -3809,7 +3809,7 @@ function renderUpdatePanelContent(a){
 
               ${
                 !(release.signals||[]).length
-                  ? `<span class="release-signal muted">Patch</span>`
+                  ? `<span class="release-signal muted" data-i18n="Patch">Patch</span>`
                   : ""
               }
             </div>
@@ -3822,7 +3822,7 @@ function renderUpdatePanelContent(a){
       issues.length
         ? `
           <div class="update-block">
-            <div class="detail-label">Critical / Known issues</div>
+            <div class="detail-label" data-i18n="Critical / Known issues">Critical / Known issues</div>
 
             <div class="known-issues-list">
               ${issues.map(issue=>`
@@ -3842,7 +3842,7 @@ function renderUpdatePanelContent(a){
 
                     ${
                       issue.relevance==="exact_upgrade_match"
-                        ? `<span class="issue-match">Exact upgrade match</span>`
+                        ? `<span class="issue-match" data-i18n="Exact upgrade match">Exact upgrade match</span>`
                         : ""
                     }
                   </div>
@@ -3867,7 +3867,7 @@ function renderUpdatePanelContent(a){
     }
 
     <div class="update-block">
-      <div class="detail-label">Release notes</div>
+      <div class="detail-label" data-i18n="Release notes">Release notes</div>
 
       <div class="release-list">
         ${path.map(release=>`
@@ -3888,7 +3888,7 @@ function renderUpdatePanelContent(a){
               ${
                 release.notes
                   ? `<div class="release-notes-text">${esc(release.notes)}</div>`
-                  : `<div class="muted">No release-note text available.</div>`
+                  : `<div class="muted" data-i18n="No release-note text available.">No release-note text available.</div>`
               }
 
               ${
@@ -3909,10 +3909,10 @@ function renderUpdatePanelContent(a){
     </div>
 
     <div class="update-block">
-      <div class="detail-label">Validation</div>
+      <div class="detail-label" data-i18n="Validation">Validation</div>
 
       <div class="info-row">
-        <span>TrueNAS catalog</span>
+        <span data-i18n="TrueNAS catalog">TrueNAS catalog</span>
         <span class="${tn.supported && tn.healthy ? "ok":"warn"}">
           ${
             tn.app_version
@@ -3923,19 +3923,19 @@ function renderUpdatePanelContent(a){
       </div>
 
       <div class="info-row">
-        <span>TrueNAS package</span>
+        <span data-i18n="TrueNAS package">TrueNAS package</span>
         <span>${esc(tn.package_version||"—")}</span>
       </div>
 
       <div class="info-row">
-        <span>Official blocking rules</span>
+        <span data-i18n="Official blocking rules">Official blocking rules</span>
         <span class="${rules.length?"warn":"ok"}">
           ${rules.length ? rules.length+" detected":"None detected"}
         </span>
       </div>
 
       <div class="info-row">
-        <span>Upgrade path</span>
+        <span data-i18n="Upgrade path">Upgrade path</span>
         <span class="${directClass}">${directLabel}</span>
       </div>
     </div>

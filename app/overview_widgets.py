@@ -16,7 +16,7 @@ PROVIDERS = {
 }
 PROVIDERS.update({"overview.infrastructure":["overview","Salut de la infraestructura"],"overview.resources":["overview","Recursos del servidor"],"overview.capacity":["disks","Capacitat d’emmagatzematge"],"overview.ssl":["proxy","Certificats SSL"],"overview.zfs":["disks","Salut ZFS"],"overview.io":["disks","Rendiment d’emmagatzematge"],"overview.traffic":["network","Trànsit de xarxa"],"overview.internet":["network","Estat d’Internet"],"overview.deployments":["projects","Estat dels desplegaments"]})
 FIELDS = {"schema_version", "id", "title", "provider", "selection",
-          "only_problems", "warning", "critical", "refresh_seconds", "html", "css", "js"}
+          "only_problems", "warning", "critical", "refresh_seconds", "html", "css", "js", "ssl_filters", "ssl_days"}
 ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}\Z")
 
 
@@ -48,6 +48,15 @@ def validate_widget(value):
                   title=value["title"].strip(), provider=value["provider"],
                   selection=list(dict.fromkeys(selection)),
                   refresh_seconds=refresh, only_problems=only)
+    if value["provider"] == "overview.ssl":
+        allowed = {"expired", "expiring", "missing", "unknown", "valid"}
+        filters = value.get("ssl_filters", sorted(allowed))
+        days = value.get("ssl_days", 30)
+        if not isinstance(filters, list) or any(not isinstance(f, str) or f not in allowed for f in filters):
+            raise ValueError("Invalid SSL filters")
+        if type(days) is not int or not 1 <= days <= 3650:
+            raise ValueError("Invalid SSL expiry threshold")
+        result.update(ssl_filters=list(dict.fromkeys(filters)), ssl_days=days)
     for key in ("warning", "critical"):
         if key in value:
             number = value[key]
@@ -337,8 +346,11 @@ def module_widget_rows(widget, data):
                         if days is None:
                             metric(domain, domain, "Caducitat no verificada" if configured else "Sense certificat", status="Desconegut" if configured else "Avís")
                         else:
-                            metric(domain, domain, "Caducat" if days <= 0 else f"{__import__('math').ceil(days)} dies", status="Crític" if days <= 0 else "Avís" if days <= 30 else "OK")
+                            metric(domain, domain, "Caducat" if days <= 0 else f"{__import__('math').ceil(days)} dies", status="Crític" if days <= 0 else "Avís" if days < widget.get("ssl_days", 30) else "OK")
                             rows[-1]["expires_at"] = expires
+                        rows[-1]["ssl_days_remaining"] = days
+                        rows[-1]["ssl_category"] = ("unknown" if configured else "missing") if days is None else "expired" if days <= 0 else "expiring" if days < widget.get("ssl_days", 30) else "valid"
+            rows.sort(key=lambda r: ({"expired":0,"missing":1,"unknown":2,"expiring":3,"valid":4}[r["ssl_category"]], r["ssl_days_remaining"] if r["ssl_days_remaining"] is not None else 0, r["label"]))
         elif provider in {"overview.io", "overview.traffic"}:
             for item in data.get("rates", []):
                 metric(item["id"], item["label"], " · ".join(rate(v) for v in item["values"]))
@@ -363,6 +375,9 @@ def module_widget_rows(widget, data):
     if widget.get("only_problems"):
         normal = {"OK", "Programat", "Exclòs", "Sense accions disponibles", "UP", "up", "Habilitat"}
         rows = [r for r in rows if r["status"] not in normal]
+    if provider == "overview.ssl":
+        filters = widget.get("ssl_filters", ["expired", "expiring", "missing", "unknown", "valid"])
+        rows = [r for r in rows if r.get("id") == "unknown" or r.get("ssl_category") in filters]
     return rows
 
 

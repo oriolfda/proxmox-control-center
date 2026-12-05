@@ -8675,6 +8675,14 @@ function wireOverviewWidgetEditor(){
     input.addEventListener("input",syncRefresh);file.addEventListener("change",()=>{const f=file.files[0];if(f)f.text().then(()=>setTimeout(syncRefresh,0));});
     refreshLabel.append(refreshInput);input.before(refreshLabel);syncRefresh();
 
+    const sslPicker=document.createElement("fieldset");
+    sslPicker.style.cssText="margin:8px 0;display:grid;gap:5px";
+    sslPicker.innerHTML='<legend>Filtre de certificats SSL</legend><label>Caducitat propera: menys de <input type="number" min="1" max="3650" step="1" style="width:70px" data-ssl-days> dies</label>';
+    const sslOptions=[["expired","Caducats"],["expiring","A punt de caducar"],["missing","Sense certificat"],["unknown","Caducitat no verificada"],["valid","Vigents"]];
+    for(const [key,label] of sslOptions){const line=document.createElement("label"),cb=document.createElement("input");cb.type="checkbox";cb.dataset.sslFilter=key;line.append(cb,document.createTextNode(" "+label));sslPicker.append(line);}
+    function syncSSL(){try{const w=JSON.parse(input.value);sslPicker.hidden=w.provider!=="overview.ssl";sslPicker.style.display=sslPicker.hidden?"none":"grid";sslPicker.querySelector("[data-ssl-days]").value=w.ssl_days??30;for(const cb of sslPicker.querySelectorAll("[data-ssl-filter]"))cb.checked=(w.ssl_filters??sslOptions.map(o=>o[0])).includes(cb.dataset.sslFilter);}catch(e){}}
+    sslPicker.onchange=()=>{try{const w=JSON.parse(input.value);w.ssl_days=Number(sslPicker.querySelector("[data-ssl-days]").value);w.ssl_filters=Array.from(sslPicker.querySelectorAll("[data-ssl-filter]:checked"),cb=>cb.dataset.sslFilter);input.value=JSON.stringify(w,null,2);error.textContent="";}catch(e){error.textContent=e.message;}};
+    input.before(sslPicker);input.addEventListener("input",syncSSL);file.addEventListener("change",()=>{const f=file.files[0];if(f)f.text().then(()=>setTimeout(syncSSL,0));});syncSSL();
     if(initial?.id==="apps.status"){
       const picker=document.createElement("fieldset");picker.innerHTML="<legend>Aplicacions a seguir (màxim 3)</legend>";
       picker.style.cssText="max-height:180px;overflow:auto;margin:8px 0";

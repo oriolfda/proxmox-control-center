@@ -1,5 +1,7 @@
 import time
 
+from app.image_retention import retain_images
+
 from app.update_providers.immich_preflight import (
     _run_remote,
     _inspect_immich,
@@ -75,7 +77,11 @@ def execute_update(host, target_version):
                     "to_version": server_after,
                     "machine_learning_version": ml_after,
                     "states": last_states,
-                    "verified": True
+                    "verified": True,
+                    "image_retention": retain_images(host, [
+                        (before[name]["Config"]["Image"], after[name]["Config"]["Image"])
+                        for name in ("immich-server-1", "immich-machine-learning-1")
+                    ])
                 }
 
         except Exception:

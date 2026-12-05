@@ -1,6 +1,8 @@
 import json
 import shlex
 
+from app.image_retention import retain_images
+
 from app.update_providers.immich_preflight import _run_remote
 
 
@@ -120,5 +122,6 @@ else:
         "app": "radarr",
         "before": RADARR_BEFORE,
         "after": result["version"],
-        "verified": True
+        "verified": True,
+        "image_retention": retain_images(host, [(old_image, new_image)])
     }

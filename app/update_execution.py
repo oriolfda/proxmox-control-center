@@ -1,5 +1,7 @@
 import time
 
+from app.image_retention import retain_plan_images
+
 from app.update_executor import (
     UPDATE_ACTIONS,
     VALIDATE_ACTIONS,
@@ -495,6 +497,9 @@ def execute_update_journaled(
                 "completed",
                 result=result,
             )
+
+        if update_actions is None and validate_actions is None:
+            state["image_retention"]=retain_plan_images(host, session["plan"])
 
         state["status"]="completed"
         state["rollback_required"]=False

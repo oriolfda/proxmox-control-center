@@ -13420,7 +13420,7 @@ function openAppUninstall(ct,name){
         <div class="discover-install-app">
           <div>
             <strong id="appUninstallTitle">
-              Desinstal·lar ${esc(name)}
+              ${window.PCCI18n.t("Desinstal·lar")} ${esc(name)}
             </strong>
             <span>CT${Number(ct)} · URIester</span>
           </div>
@@ -13430,58 +13430,45 @@ function openAppUninstall(ct,name){
       <div class="discover-install-body">
         <div class="discover-install-review">
           <div class="discover-install-review-row">
-            <span>Aplicació</span>
+            <span>${esc(window.PCCI18n.t("Aplicació"))}</span>
             <strong>${esc(name)}</strong>
           </div>
 
           <div class="discover-install-review-row">
-            <span>Destí</span>
+            <span>${esc(window.PCCI18n.t("Destí"))}</span>
             <strong>CT${Number(ct)}</strong>
           </div>
         </div>
 
         <div style="margin-top:18px">
-          <strong>Dades persistents</strong>
-          <p class="muted" style="margin:6px 0 12px">
-            Per defecte URIester eliminarà els serveis i el projecte,
-            però conservarà totes les dades persistents.
-          </p>
+          <strong>${esc(window.PCCI18n.t("Dades persistents"))}</strong>
+          <p class="muted" style="margin:6px 0 12px">${esc(window.PCCI18n.t("Per defecte URIester eliminarà els serveis i el projecte, però conservarà totes les dades persistents."))}</p>
 
           <label style="display:flex;gap:10px;align-items:flex-start">
             <input type="checkbox"
                    id="appUninstallDeleteStorage"
                    onchange="updateAppUninstallDestructiveState()">
             <span>
-              <strong>Eliminar també les dades persistents</strong><br>
-              <span class="muted">
-                Aquesta opció elimina definitivament les dades
-                gestionades per URIester per a aquesta aplicació.
-              </span>
+              <strong>${esc(window.PCCI18n.t("Eliminar també les dades persistents"))}</strong><br>
+              <span class="muted">${esc(window.PCCI18n.t("Aquesta opció elimina definitivament les dades gestionades per URIester per a aquesta aplicació."))}</span>
             </span>
           </label>
 
           <div id="appUninstallDanger"
                class="status ko"
-               style="display:none;margin-top:14px">
-            Les dades persistents s'eliminaran definitivament.
-            Aquesta acció no es pot desfer.
-          </div>
+               style="display:none;margin-top:14px">${esc(window.PCCI18n.t("Les dades persistents s'eliminaran definitivament. Aquesta acció no es pot desfer."))}</div>
         </div>
       </div>
 
       <div class="discover-install-footer">
         <button class="action-btn"
                 type="button"
-                onclick="closeAppUninstallDialog()">
-          Cancel·lar
-        </button>
+                onclick="closeAppUninstallDialog()">${esc(window.PCCI18n.t("Cancel·lar"))}</button>
 
         <button class="action-btn danger"
                 type="button"
                 data-uninstall-start
-                onclick="startAppUninstall()">
-          Desinstal·lar
-        </button>
+                onclick="startAppUninstall()">${esc(window.PCCI18n.t("Desinstal·lar"))}</button>
       </div>
     </div>
   `;
@@ -13510,8 +13497,8 @@ function updateAppUninstallDestructiveState(){
 
   if(button){
     button.textContent=checked
-      ?"Desinstal·lar i eliminar dades"
-      :"Desinstal·lar";
+      ?window.PCCI18n.t("Desinstal·lar i eliminar dades")
+      :window.PCCI18n.t("Desinstal·lar");
   }
 }
 
@@ -13527,12 +13514,12 @@ async function startAppUninstall(){
 
   if(deleteStorage){
     const confirmed=await showConfirm({
-      title:"Eliminar aplicació i dades",
+      title:window.PCCI18n.t("Eliminar aplicació i dades"),
       text:
-        "URIester eliminarà l'aplicació i totes les seves dades persistents gestionades. Aquesta acció no es pot desfer.",
+        window.PCCI18n.t("URIester eliminarà l'aplicació i totes les seves dades persistents gestionades. Aquesta acció no es pot desfer."),
       target:`${context.name} · CT${context.ct}`,
       icon:"×",
-      confirmText:"Eliminar app i dades"
+      confirmText:window.PCCI18n.t("Eliminar app i dades")
     });
 
     if(!confirmed)return;
@@ -13566,7 +13553,7 @@ async function startAppUninstall(){
     if(!response.ok || !result?.ok){
       throw new Error(
         result?.error
-        || "No s'ha pogut iniciar la desinstal·lació."
+        || window.PCCI18n.t("No s'ha pogut iniciar la desinstal·lació.")
       );
     }
 
@@ -13577,8 +13564,8 @@ async function startAppUninstall(){
     if(button){
       button.disabled=false;
       button.textContent=deleteStorage
-        ?"Desinstal·lar i eliminar dades"
-        :"Desinstal·lar";
+        ?window.PCCI18n.t("Desinstal·lar i eliminar dades")
+        :window.PCCI18n.t("Desinstal·lar");
     }
 
     const body=document.querySelector(
@@ -13607,7 +13594,7 @@ function updateAppUninstallProgress(session){
   if(!session)return;
 
   setLifecycleConsoleTitle(
-    "Consola de desinstal·lació"
+    window.PCCI18n.t("Consola de desinstal·lació")
   );
   updateDiscoverInstallConsole(session);
 
@@ -13648,7 +13635,7 @@ function updateAppUninstallProgress(session){
 
   if(timer){
     timer.textContent=
-      `Temps total · ${discoverInstallFormatElapsed(
+      `${window.PCCI18n.t("Temps total")} · ${discoverInstallFormatElapsed(
         discoverInstallTotalElapsed(session)
       )}`;
   }
@@ -13689,8 +13676,8 @@ function updateAppUninstallProgress(session){
 
     if(detail){
       detail.textContent=session.delete_storage
-        ?"L'aplicació i les dades persistents s'han eliminat."
-        :"L'aplicació s'ha eliminat i les dades persistents s'han conservat.";
+        ?window.PCCI18n.t("L'aplicació i les dades persistents s'han eliminat.")
+        :window.PCCI18n.t("L'aplicació s'ha eliminat i les dades persistents s'han conservat.");
     }
 
     return;
@@ -13748,7 +13735,7 @@ function updateAppUninstallProgress(session){
     if(detail){
       detail.textContent=
         current.detail
-        || "URIester està executant aquesta fase.";
+        || window.PCCI18n.t("URIester està executant aquesta fase.");
     }
   }
 }
@@ -13782,10 +13769,10 @@ function showAppUninstallProgress(session){
         <div class="discover-install-app">
           <div>
             <strong data-uninstall-heading>
-              Desinstal·lant ${esc(context.name)}
+              ${window.PCCI18n.t("Desinstal·lant")} ${esc(context.name)}
             </strong>
             <span data-uninstall-total-time>
-              Temps total · 0:00
+              ${window.PCCI18n.t("Temps total")} · 0:00
             </span>
           </div>
         </div>
@@ -13798,32 +13785,24 @@ function showAppUninstallProgress(session){
 
         <div class="muted"
              data-uninstall-detail
-             style="margin-top:16px">
-          URIester està preparant la desinstal·lació.
-        </div>
+             style="margin-top:16px">${esc(window.PCCI18n.t("URIester està preparant la desinstal·lació."))}</div>
       </div>
 
       <div class="discover-install-footer">
         <button class="action-btn"
                 type="button"
-                onclick="openDiscoverInstallConsole()">
-          Consola
-        </button>
+                onclick="openDiscoverInstallConsole()">${esc(window.PCCI18n.t("Consola"))}</button>
 
         <button class="action-btn danger"
                 type="button"
                 data-uninstall-cancel
-                onclick="cancelAppUninstall()">
-          Cancel·lar
-        </button>
+                onclick="cancelAppUninstall()">${esc(window.PCCI18n.t("Cancel·lar"))}</button>
 
         <button class="action-btn"
                 type="button"
                 data-uninstall-close
                 hidden
-                onclick="closeAppUninstallDialog()">
-          Tancar
-        </button>
+                onclick="closeAppUninstallDialog()">${esc(window.PCCI18n.t("Tancar"))}</button>
       </div>
     </div>
   `;
@@ -13831,7 +13810,7 @@ function showAppUninstallProgress(session){
   document.body.appendChild(overlay);
 
   setLifecycleConsoleTitle(
-    "Consola de desinstal·lació"
+    window.PCCI18n.t("Consola de desinstal·lació")
   );
   openDiscoverInstallConsole();
   updateAppUninstallProgress(session);
@@ -13863,7 +13842,7 @@ async function cancelAppUninstall(){
     if(!response.ok || !result?.ok){
       throw new Error(
         result?.error
-        || "No s'ha pogut cancel·lar la desinstal·lació."
+        || window.PCCI18n.t("No s'ha pogut cancel·lar la desinstal·lació.")
       );
     }
 
@@ -13880,7 +13859,7 @@ async function cancelAppUninstall(){
 
     if(detail){
       detail.textContent=
-        `No s'ha pogut cancel·lar: ${error.message}`;
+        `${window.PCCI18n.t("No s'ha pogut cancel·lar")}: ${error.message}`;
     }
   }
 }
@@ -13899,7 +13878,7 @@ async function pollAppUninstallProgress(sessionId){
     if(!response.ok || !result?.ok){
       throw new Error(
         result?.error
-        || "No s'ha pogut consultar la desinstal·lació."
+        || window.PCCI18n.t("No s'ha pogut consultar la desinstal·lació.")
       );
     }
 
@@ -13939,7 +13918,7 @@ async function pollAppUninstallProgress(sessionId){
 
     if(detail){
       detail.textContent=
-        `No s'ha pogut actualitzar el progrés: ${error.message}`;
+        `${window.PCCI18n.t("No s'ha pogut actualitzar el progrés")}: ${error.message}`;
     }
 
     window.setTimeout(

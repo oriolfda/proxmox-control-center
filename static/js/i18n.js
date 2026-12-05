@@ -161,7 +161,16 @@ const catalogs={
     "Pendent de connectar l'inventari": "Pendent de connectar l'inventari",
     "Els projectes apareixeran aquí quan s'activi el descobriment.": "Els projectes apareixeran aquí quan s'activi el descobriment.",
     "Aquesta vista no consulta repositoris ni executa cap acció.": "Aquesta vista no consulta repositoris ni executa cap acció.",
-    "Selecciona una aplicació per veure'n els detalls.": "Selecciona una aplicació per veure'n els detalls."
+    "Selecciona una aplicació per veure'n els detalls.": "Selecciona una aplicació per veure'n els detalls.",
+    "URIester · Project delivery": "URIester · Project delivery",
+    "Entorn T01": "Entorn T01",
+    "Destinació P01": "Destinació P01",
+    "+ Afegir / descobrir": "+ Afegir / descobrir",
+    "Disponible en una fase posterior": "Disponible en una fase posterior",
+    "T01 · Validació": "T01 · Validació",
+    "O01 · Aprovació": "O01 · Aprovació",
+    "P01 · Producció": "P01 · Producció",
+    "Les polítiques de desplegament i promoció (manual / automàtica) es configuraran per projecte.": "Les polítiques de desplegament i promoció (manual / automàtica) es configuraran per projecte."
   },
   "en": {
     "Logs": "Logs",
@@ -322,7 +331,16 @@ const catalogs={
     "Pendent de connectar l'inventari": "Inventory connection pending",
     "Els projectes apareixeran aquí quan s'activi el descobriment.": "Projects will appear here when discovery is enabled.",
     "Aquesta vista no consulta repositoris ni executa cap acció.": "This view does not query repositories or execute actions.",
-    "Selecciona una aplicació per veure'n els detalls.": "Select an application to view its details."
+    "Selecciona una aplicació per veure'n els detalls.": "Select an application to view its details.",
+    "URIester · Project delivery": "URIester · Project delivery",
+    "Entorn T01": "T01 environment",
+    "Destinació P01": "P01 destination",
+    "+ Afegir / descobrir": "+ Add / discover",
+    "Disponible en una fase posterior": "Available in a later phase",
+    "T01 · Validació": "T01 · Validation",
+    "O01 · Aprovació": "O01 · Approval",
+    "P01 · Producció": "P01 · Production",
+    "Les polítiques de desplegament i promoció (manual / automàtica) es configuraran per projecte.": "Deployment and promotion policies (manual / automatic) will be configured per project."
   },
   "es": {
     "Logs": "Registros",
@@ -483,7 +501,16 @@ const catalogs={
     "Pendent de connectar l'inventari": "Pendiente de conectar el inventario",
     "Els projectes apareixeran aquí quan s'activi el descobriment.": "Los proyectos aparecerán aquí cuando se active el descubrimiento.",
     "Aquesta vista no consulta repositoris ni executa cap acció.": "Esta vista no consulta repositorios ni ejecuta acciones.",
-    "Selecciona una aplicació per veure'n els detalls.": "Selecciona una aplicación para ver sus detalles."
+    "Selecciona una aplicació per veure'n els detalls.": "Selecciona una aplicación para ver sus detalles.",
+    "URIester · Project delivery": "URIester · Entrega de proyectos",
+    "Entorn T01": "Entorno T01",
+    "Destinació P01": "Destino P01",
+    "+ Afegir / descobrir": "+ Añadir / descubrir",
+    "Disponible en una fase posterior": "Disponible en una fase posterior",
+    "T01 · Validació": "T01 · Validación",
+    "O01 · Aprovació": "O01 · Aprobación",
+    "P01 · Producció": "P01 · Producción",
+    "Les polítiques de desplegament i promoció (manual / automàtica) es configuraran per projecte.": "Las políticas de despliegue y promoción (manual / automática) se configurarán por proyecto."
   },
   "gl": {
     "Logs": "Rexistros",
@@ -644,7 +671,16 @@ const catalogs={
     "Pendent de connectar l'inventari": "Pendente de conectar o inventario",
     "Els projectes apareixeran aquí quan s'activi el descobriment.": "Os proxectos aparecerán aquí cando se active o descubrimento.",
     "Aquesta vista no consulta repositoris ni executa cap acció.": "Esta vista non consulta repositorios nin executa accións.",
-    "Selecciona una aplicació per veure'n els detalls.": "Selecciona unha aplicación para ver os seus detalles."
+    "Selecciona una aplicació per veure'n els detalls.": "Selecciona unha aplicación para ver os seus detalles.",
+    "URIester · Project delivery": "URIester · Entrega de proxectos",
+    "Entorn T01": "Contorno T01",
+    "Destinació P01": "Destino P01",
+    "+ Afegir / descobrir": "+ Engadir / descubrir",
+    "Disponible en una fase posterior": "Dispoñible nunha fase posterior",
+    "T01 · Validació": "T01 · Validación",
+    "O01 · Aprovació": "O01 · Aprobación",
+    "P01 · Producció": "P01 · Produción",
+    "Les polítiques de desplegament i promoció (manual / automàtica) es configuraran per projecte.": "As políticas de despregamento e promoción (manual / automática) configuraranse por proxecto."
   },
   "eu": {
     "Logs": "Erregistroak",
@@ -805,7 +841,16 @@ const catalogs={
     "Pendent de connectar l'inventari": "Inbentarioa konektatzeko zain",
     "Els projectes apareixeran aquí quan s'activi el descobriment.": "Proiektuak hemen agertuko dira aurkikuntza gaitzean.",
     "Aquesta vista no consulta repositoris ni executa cap acció.": "Ikuspegi honek ez du biltegirik kontsultatzen edo ekintzarik exekutatzen.",
-    "Selecciona una aplicació per veure'n els detalls.": "Hautatu aplikazio bat xehetasunak ikusteko."
+    "Selecciona una aplicació per veure'n els detalls.": "Hautatu aplikazio bat xehetasunak ikusteko.",
+    "URIester · Project delivery": "URIester · Proiektuen entrega",
+    "Entorn T01": "T01 ingurunea",
+    "Destinació P01": "P01 helmuga",
+    "+ Afegir / descobrir": "+ Gehitu / aurkitu",
+    "Disponible en una fase posterior": "Ondorengo fase batean erabilgarri",
+    "T01 · Validació": "T01 · Baliozkotzea",
+    "O01 · Aprovació": "O01 · Onarpena",
+    "P01 · Producció": "P01 · Produkzioa",
+    "Les polítiques de desplegament i promoció (manual / automàtica) es configuraran per projecte.": "Hedapen- eta sustapen-politikak (eskuzkoak / automatikoak) proiektuka konfiguratuko dira."
   }
 };
 const languages={ca:"Català",en:"English",es:"Español",gl:"Galego",eu:"Euskara"};
@@ -839,6 +884,7 @@ function applyInitial(){
  document.querySelectorAll("[data-i18n-initial]").forEach(el=>{const key=el.dataset.i18nInitial;if(el.textContent===key)el.textContent=t(key);});
 }
 function applyMarkedText(){
+ document.querySelectorAll('[data-i18n-title]').forEach(el=>{const value=t(el.dataset.i18nTitle);if(el.title!==value)el.title=value;});
  document.querySelectorAll('[data-i18n]').forEach(el=>{const value=t(el.dataset.i18n);if(el.textContent!==value)el.textContent=value;});
 }
 function apply(){

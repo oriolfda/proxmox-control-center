@@ -85,6 +85,8 @@ for _provider in ["overview.infrastructure", "overview.resources", "overview.cap
 
 OFFICIAL_WIDGETS["overview.internet"] = {"html":"<main></main>","css":"main{display:grid;gap:8px;padding:4px}article{min-width:0;border-bottom:1px solid #334155;padding-bottom:6px}article:last-child{border:0}.pair{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:4px 0}.pair b{display:block;font-size:20px;line-height:1.1}.muted{color:#aabbd0;font-size:10px}small{display:block}","js":"function render(rows){const root=document.querySelector('main');root.replaceChildren();const el=(tag,value,cls,parent=root)=>{const e=document.createElement(tag);e.textContent=value;if(cls)e.className=cls;parent.append(e);return e};for(const r of rows){const a=el('article','');el('strong',r.label,'',a);if(r.status!=='OK'){el('div',r.value,'muted',a);continue}const pair=el('div','','pair',a);for(const [label,key] of [['↓ Descàrrega','download_mbps'],['↑ Pujada','upload_mbps']]){const d=el('div','','',pair);el('small',label,'muted',d);el('b',Number(r[key]).toFixed(0),'',d);el('small','Mbps','muted',d)}el('div','Latència '+Number(r.ping_ms).toFixed(1)+' ms','',a);if(r.finished_at){const date=new Date(Number(r.finished_at)*1000);if(!isNaN(date.getTime()))el('small',date.toLocaleString('ca-ES'),'muted',a)}}}pcc.data().then(render);pcc.subscribe(render);"}
 
+OFFICIAL_WIDGETS['overview.deployments'] = {"html":"<main></main>","css":"main{padding:4px}table{width:100%;border-collapse:collapse;font-size:11px;table-layout:fixed}td,th{text-align:left;padding:5px 3px;border-bottom:1px solid #334155;overflow-wrap:anywhere}th{color:#aabbd0}.good{color:#65d6a0}.warn{color:#f4c56a}.bad{color:#f87171}","js":"function render(rows){const root=document.querySelector('main');root.replaceChildren();const add=(tag,t,parent=root)=>{const e=document.createElement(tag);e.textContent=t;parent.append(e);return e};const table=add('table','');const h=add('tr','',table);for(const t of ['Projecte','QA','PROD'])add('th',t,h);for(const r of rows){const tr=add('tr','',table);add('td',r.label,tr);for(const v of [r.qa,r.prod]){const td=add('td',v||'No verificat',tr);td.className=/^(Validat|Al dia)$/.test(v)?'good':/Error|Recuperació/.test(v)?'bad':'warn'}}}pcc.data().then(render);pcc.subscribe(render);"}
+
 def widget_catalog():
     return [validate_widget(dict(schema_version=SCHEMA_VERSION, id=key,
                                  provider=key, title=label, **OFFICIAL_WIDGETS.get(key, {})))
@@ -321,7 +323,22 @@ def module_widget_rows(widget, data):
                 if item.get("enabled"):
                     for domain in item.get("domains", []):
                         configured = bool(item.get("certificate_id"))
-                        metric(domain, domain, "Configurat" if configured else "Sense certificat", status="Desconegut" if configured else "Avís")
+                        from datetime import datetime, timezone
+                        expires = item.get("certificate_expires_on")
+                        days = None
+                        if configured and expires:
+                            try:
+                                date = datetime.fromisoformat(str(expires).replace("Z", "+00:00"))
+                                if date.tzinfo is None:
+                                    date = date.replace(tzinfo=timezone.utc)
+                                days = (date - datetime.now(timezone.utc)).total_seconds() / 86400
+                            except (ValueError, TypeError):
+                                pass
+                        if days is None:
+                            metric(domain, domain, "Caducitat no verificada" if configured else "Sense certificat", status="Desconegut" if configured else "Avís")
+                        else:
+                            metric(domain, domain, "Caducat" if days <= 0 else f"{__import__('math').ceil(days)} dies", status="Crític" if days <= 0 else "Avís" if days <= 30 else "OK")
+                            rows[-1]["expires_at"] = expires
         elif provider in {"overview.io", "overview.traffic"}:
             for item in data.get("rates", []):
                 metric(item["id"], item["label"], " · ".join(rate(v) for v in item["values"]))

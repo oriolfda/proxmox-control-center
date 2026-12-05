@@ -11,7 +11,7 @@ from pathlib import Path
 from app.remote import run
 
 QUERY = """SELECT id, domain_names, forward_scheme, forward_host, forward_port,
-enabled, certificate_id FROM proxy_host WHERE is_deleted = 0 ORDER BY id"""
+enabled, certificate_id, (SELECT expires_on FROM certificate WHERE certificate.id = proxy_host.certificate_id AND certificate.is_deleted = 0) AS certificate_expires_on FROM proxy_host WHERE is_deleted = 0 ORDER BY id"""
 READER = """import sqlite3,json,sys,pathlib
 from contextlib import closing
 with closing(sqlite3.connect(pathlib.Path(sys.argv[1]).as_uri()+'?mode=ro',uri=True,timeout=3)) as db:

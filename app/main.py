@@ -5365,7 +5365,8 @@ async def proxy_hosts():
                 "host": row["forward_host"],
                 "port": row["forward_port"],
                 "enabled": bool(row["enabled"]),
-                "certificate_id": row["certificate_id"]
+                "certificate_id": row["certificate_id"],
+                "certificate_expires_on": row.get("certificate_expires_on")
             })
 
         return {

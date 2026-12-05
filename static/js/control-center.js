@@ -8864,8 +8864,8 @@ function overviewRectsOverlap(left,right){
 function overviewCandidateRect(targetZone,targetSide,draggedSize){
   const target=overviewLogicalRect(targetZone);
   const size=draggedSize||{w:2,h:1};
-  const offsetX=Math.floor((target.w-size.w)/2);
-  const offsetY=Math.floor((target.h-size.h)/2);
+  const offsetX=overviewRoundLogical((target.w-size.w)/2);
+  const offsetY=overviewRoundLogical((target.h-size.h)/2);
 
   if(targetSide==="right")
     return {x:target.x+target.w,y:target.y+offsetY,w:size.w,h:size.h};
@@ -8966,12 +8966,22 @@ function overviewCurrentDragRect(){
   const margin=overviewCanvasMargin();
   const minX=margin/OVERVIEW_VIEWPORT.unitX,minY=margin/OVERVIEW_VIEWPORT.unitY;
   const maxX=((canvas?.clientWidth||OVERVIEW_VIEWPORT.width)-margin+OVERVIEW_VIEWPORT.gap)/OVERVIEW_VIEWPORT.unitX-size.w;
-  return {
+  const candidate={
     x:Math.max(minX,Math.min(logical.x,maxX)),
     y:Math.max(minY,logical.y),
     w:size.w,
     h:size.h
   };
+  if(overviewCanPlaceRect(candidate,overviewDrag.zoneId))return candidate;
+  // A rounded pointer position can fall one grid step inside a neighbour.
+  // Prefer the nearest valid quarter-grid position, without permitting overlap.
+  const nearby=[];
+  for(const dx of [-0.25,0,0.25])for(const dy of [-0.25,0,0.25]){
+    const next={...candidate,x:overviewRoundLogical(candidate.x+dx),y:overviewRoundLogical(candidate.y+dy)};
+    if(overviewCanPlaceRect(next,overviewDrag.zoneId))nearby.push(next);
+  }
+  nearby.sort((a,b)=>Math.hypot(a.x-logical.x,a.y-logical.y)-Math.hypot(b.x-logical.x,b.y-logical.y));
+  return nearby[0]||candidate;
 }
 
 function overviewFinalDropRect(drag){

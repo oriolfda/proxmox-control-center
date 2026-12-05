@@ -8079,7 +8079,7 @@ async function overviewSaveDesignMode(){
 
 async function refreshOverviewModuleWidgets(samples=false){
   const model=overviewCache;
-  if(!samples&&!model?.zones?.some(z=>z.visible!==false&&["overview.attention","backups.coverage","projects.pending","network.interfaces","proxy.domains"].includes(z.config?.widget?.provider)))return;
+  if(!samples&&!model?.zones?.some(z=>z.visible!==false&&["overview.attention","backups.coverage","projects.pending","network.interfaces","proxy.domains","overview.infrastructure","overview.resources","overview.capacity","overview.ssl","overview.zfs","overview.io","overview.traffic","overview.internet","overview.deployments"].includes(z.config?.widget?.provider)))return;
   try{const response=await fetch("/api/overview/widgets/modules"+(samples?"?samples=true":""),{cache:"no-store"});const data=await response.json();if(!response.ok||!data.ok||model!==overviewCache)return;const projectRows=await window.readOverviewProjectActions?.();if(model!==overviewCache)return;if(projectRows){data.samples["projects.pending"]=projectRows;for(const zone of model.zones){const p=zone.config?.widget?.provider;if(p==="projects.pending"){const selection=zone.config.widget.selection||[];data.zones[zone.id]=projectRows.filter(r=>!selection.length||selection.includes(r.id));}if(p==="overview.attention"&&data.zones[zone.id])data.zones[zone.id]=data.zones[zone.id].filter(r=>r.source!=="projects.pending").concat(projectRows.map(r=>({...r,id:"projects.pending/"+r.id,source:"projects.pending"})));}}for(const zone of model.zones)if(data.zones[zone.id])zone.widgets=data.zones[zone.id];model.widget_samples={...model.widget_samples,...data.samples};if(!overviewCustomize&&currentPage==="overview")updateOverviewLive();}catch(e){console.warn("Overview modules",e);}
 }
 
@@ -8425,7 +8425,7 @@ async function loadOverview(){
   if(currentPage!=="overview")return;
   const previous=overviewCache;
   overviewCache=await response.json();
-  for(const zone of overviewCache.zones||[]){if((zone.config?.widget?.provider?.startsWith("disks.")||["overview.attention","backups.coverage","projects.pending","network.interfaces","proxy.domains"].includes(zone.config?.widget?.provider))){const old=previous?.zones?.find(z=>z.id===zone.id);if(old&&JSON.stringify(old.config)===JSON.stringify(zone.config))zone.widgets=old.widgets;}}
+  for(const zone of overviewCache.zones||[]){if((zone.config?.widget?.provider?.startsWith("disks.")||["overview.attention","backups.coverage","projects.pending","network.interfaces","proxy.domains","overview.infrastructure","overview.resources","overview.capacity","overview.ssl","overview.zfs","overview.io","overview.traffic","overview.internet","overview.deployments"].includes(zone.config?.widget?.provider))){const old=previous?.zones?.find(z=>z.id===zone.id);if(old&&JSON.stringify(old.config)===JSON.stringify(zone.config))zone.widgets=old.widgets;}}
   onboardingJourneyCache=overviewCache.onboarding||onboardingJourneyCache;
   updateSystemSetupIndicator(onboardingJourneyCache);
   if(!overviewCustomize&&!updateOverviewLive())renderOverview();

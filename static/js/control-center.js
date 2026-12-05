@@ -8659,6 +8659,15 @@ function wireOverviewWidgetEditor(){
     const file=document.createElement("input");file.type="file";file.accept=".json,.pccwidget,application/json";file.setAttribute("aria-label","Importar fitxer de widget");
     file.onchange=async()=>{try{const selected=file.files[0];if(!selected)return;if(selected.size>65536)throw Error("Fitxer massa gran");const value=JSON.parse(await selected.text());if(!value.provider||!value.id)throw Error("Cal un fitxer de widget, no el kit SDK");input.value=JSON.stringify(value,null,2);error.textContent="";}catch(e){error.textContent=e.message;}};
     input.before(file);
+    const refreshLabel=document.createElement("label");
+    refreshLabel.style.cssText="display:flex;align-items:center;gap:8px;margin:10px 0";
+    refreshLabel.textContent="Refresc (segons)";
+    const refreshInput=document.createElement("input");refreshInput.type="number";refreshInput.step="1";refreshInput.max="3600";refreshInput.style.width="90px";
+    function syncRefresh(){try{const w=JSON.parse(input.value);refreshInput.min=["overview.traffic","overview.io"].includes(w.provider)?"5":"30";refreshInput.value=w.refresh_seconds??60;}catch(e){}}
+    refreshInput.oninput=()=>{try{const w=JSON.parse(input.value);w.refresh_seconds=Number(refreshInput.value);input.value=JSON.stringify(w,null,2);error.textContent="";}catch(e){error.textContent=e.message;}};
+    input.addEventListener("input",syncRefresh);file.addEventListener("change",()=>{const f=file.files[0];if(f)f.text().then(()=>setTimeout(syncRefresh,0));});
+    refreshLabel.append(refreshInput);input.before(refreshLabel);syncRefresh();
+
     if(initial?.id==="apps.status"){
       const picker=document.createElement("fieldset");picker.innerHTML="<legend>Aplicacions a seguir (màxim 3)</legend>";
       picker.style.cssText="max-height:180px;overflow:auto;margin:8px 0";

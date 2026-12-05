@@ -8670,7 +8670,7 @@ function wireOverviewWidgetEditor(){
     refreshLabel.style.cssText="display:flex;align-items:center;gap:8px;margin:10px 0";
     refreshLabel.textContent="Refresc (segons)";
     const refreshInput=document.createElement("input");refreshInput.type="number";refreshInput.step="1";refreshInput.max="3600";refreshInput.style.width="90px";
-    function syncRefresh(){try{const w=JSON.parse(input.value);refreshInput.min=["overview.traffic","overview.io"].includes(w.provider)?"5":"30";refreshInput.value=w.refresh_seconds??60;}catch(e){}}
+    function syncRefresh(){try{const w=JSON.parse(input.value);refreshInput.min=["overview.traffic","overview.io","overview.resources","network.interfaces","overview.internet"].includes(w.provider)?"5":"30";refreshInput.value=w.refresh_seconds??60;}catch(e){}}
     refreshInput.oninput=()=>{try{const w=JSON.parse(input.value);w.refresh_seconds=Number(refreshInput.value);input.value=JSON.stringify(w,null,2);error.textContent="";}catch(e){error.textContent=e.message;}};
     input.addEventListener("input",syncRefresh);file.addEventListener("change",()=>{const f=file.files[0];if(f)f.text().then(()=>setTimeout(syncRefresh,0));});
     refreshLabel.append(refreshInput);input.before(refreshLabel);syncRefresh();
@@ -13079,7 +13079,7 @@ document.getElementById("settingsButton")?.addEventListener("click",()=>{
 render();
 setInterval(()=>{
   if(document.visibilityState!=="visible"||overviewCustomize||onboardingActive)return;
-  const widgets=(overviewCache?.zones||[]).filter(z=>z.visible!==false&&["overview.traffic","overview.io"].includes(z.config?.widget?.provider));
+  const widgets=(overviewCache?.zones||[]).filter(z=>z.visible!==false&&["overview.traffic","overview.io","overview.resources","network.interfaces","overview.internet"].includes(z.config?.widget?.provider));
   if(!widgets.length)return;
   const interval=Math.min(...widgets.map(z=>Math.max(5,Number(z.config.widget.refresh_seconds)||60)));
   if(!overviewModuleBusy&&Date.now()-overviewThroughputLast>=interval*1000){overviewThroughputLast=Date.now();refreshOverviewModuleWidgets();}

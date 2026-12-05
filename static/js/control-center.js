@@ -4250,7 +4250,7 @@ function renderAppsTable(){
             return '<td class="update-none">—</td>';
 
           if(!update.update_available)
-            return '<td class="update-none"><span class="ok">✓ up to date</span></td>';
+            return '<td class="update-none"><span class="ok">${esc(window.PCCI18n.t("✓ up to date"))}</span></td>';
 
           const review=(
             update.direct_upgrade===false ||
@@ -5317,7 +5317,7 @@ function showDiscoverInstallDialog(app,state={}){
               <strong>CT${effectiveTarget.vmid} · ${esc(effectiveTarget.name||"")}</strong>
               ${!reinstall && compatibleTargets.length>1 ? `
                 <button class="action-btn discover-change-target" type="button"
-                        onclick="toggleDiscoverInstallTargets()">Canviar destí</button>
+                        onclick="toggleDiscoverInstallTargets()">${esc(window.PCCI18n.t("Canviar destí"))}</button>
               `:""}
             </div>
           </div>
@@ -6396,7 +6396,7 @@ function ensureDiscoverInstallConsole(){
     <div class="discover-install-console-header">
       <div>
         <strong>${esc(window.PCCI18n.t("Consola d'instal·lació"))}</strong>
-        <span data-install-console-state data-i18n="Esperant activitat…">Esperant activitat…</span>
+        <span data-install-console-state>${esc(window.PCCI18n.t("Esperant activitat…"))}</span>
       </div>
 
       <div class="discover-install-console-actions">
@@ -10335,12 +10335,12 @@ function proxmoxSetupPanelHtml(){
   return `
     <div class="setup-paths" role="tablist" aria-label="Mètode de connexió">
       <button class="setup-path ${manual?"":"active"}" data-setup-mode="automatic">
-        <strong>Configuració automàtica</strong>
-        <span>Recomanada</span>
+        <strong>${esc(window.PCCI18n.t("Configuració automàtica"))}</strong>
+        <span>${esc(window.PCCI18n.t("Recomanada"))}</span>
       </button>
       <button class="setup-path ${manual?"active":""}" data-setup-mode="manual">
-        <strong>Configuració manual</strong>
-        <span>Avançada</span>
+        <strong>${esc(window.PCCI18n.t("Configuració manual"))}</strong>
+        <span>${esc(window.PCCI18n.t("Avançada"))}</span>
       </button>
     </div>
     ${manual ? `
@@ -10368,12 +10368,12 @@ pveum aclmod / -token 'controlcenter@pve!pcc-token' -role PCCOperator</pre>
         </div>
         <div class="setup-actions">
           <button id="setupValidate" class="action-btn" data-i18n="Comprovar connexió">Comprovar connexió</button>
-          <button id="setupSave" class="action-btn primary" disabled>Connectar i continuar</button>
+          <button id="setupSave" class="action-btn primary" disabled>${esc(window.PCCI18n.t("Connectar i continuar"))}</button>
         </div>
       </div>` : `
       <div class="setup-method">
         <p>
-          PCC usarà aquestes credencials d'administració <strong>només en memòria</strong>
+          PCC usarà aquestes credencials d'administració <strong>${esc(window.PCCI18n.t("només en memòria"))}</strong>
           per crear un usuari, rol i token dedicats amb permisos mínims.
           La contrasenya no s'escriu a disc, configuració, credencials ni logs i es descarta tot seguit.
         </p>
@@ -10384,7 +10384,7 @@ pveum aclmod / -token 'controlcenter@pve!pcc-token' -role PCCOperator</pre>
           <label class="setup-check"><input id="setupAutomaticVerifyTls" type="checkbox" checked><span>Verificar certificat TLS<small>Recomanat. Desactiva-ho només per un certificat self-signed que reconeixes i en el qual confies.</small></span></label>
         </div>
         <div class="setup-actions">
-          <button id="setupAutomaticSubmit" class="action-btn primary">Crear identitat PCC i connectar</button>
+          <button id="setupAutomaticSubmit" class="action-btn primary">${esc(window.PCCI18n.t("Crear identitat PCC i connectar"))}</button>
         </div>
       </div>`}
     <div id="setupFeedback" class="setup-feedback">Cap secret d'administració es conservarà.</div>`;
@@ -10437,13 +10437,13 @@ function systemSetupHtml(journey,{embedded=false,focus=null}={}){
                 : ""}
               ${item.action==="managed_app_host"?managedAppHostSetupAction({inSetup:true}):""}
               ${item.action && item.action!=="managed_app_host" && item.id!=="proxmox" && item.state!=="ready"
-                ? (item.id==="network"?`<button class="action-btn" data-settings-tab="ssh">Configurar accés SSH</button>`:`<button class="action-btn" disabled>Configurar <small>Pendent</small></button>`)
+                ? (item.id==="network"?`<button class="action-btn" data-settings-tab="ssh">${esc(window.PCCI18n.t("Configurar accés SSH"))}</button>`:`<button class="action-btn" disabled>Configurar <small>Pendent</small></button>`)
                 : ""}
               ${item.optional && item.state==="setup_required" && !item.guidance_skipped
-                ? `<button class="mini-btn" data-skip-guidance="${esc(item.id)}">Ara no</button>`
+                ? `<button class="mini-btn" data-skip-guidance="${esc(item.id)}">${esc(window.PCCI18n.t("Ara no"))}</button>`
                 : ""}
               ${item.optional && item.guidance_skipped
-                ? `<button class="mini-btn" data-resume-guidance="${esc(item.id)}">Reprendre</button>`
+                ? `<button class="mini-btn" data-resume-guidance="${esc(item.id)}">${esc(window.PCCI18n.t("Reprendre"))}</button>`
                 : ""}
             </div>
           </div>`).join("")}
@@ -11736,7 +11736,7 @@ function renderSetupRecovery(status){
     <section class="setup-shell recovery">
       <div class="setup-panel">
         <div class="setup-kicker">Site Configuration</div>
-        <h2>No s'ha iniciat l'onboarding</h2>
+        <h2>${esc(window.PCCI18n.t("No s'ha iniciat l'onboarding"))}</h2>
         <p>
           ${esc(setupReasonText(status.reason))}
           Control Center no substituirà aquesta configuració per una de buida.
@@ -11763,7 +11763,7 @@ function renderOnboarding(status){
     <section class="setup-shell">
       <div class="setup-panel">
         <div class="setup-kicker">Proxmox provider</div>
-        <h2>Connecta el teu servidor o cluster Proxmox</h2>
+        <h2>${esc(window.PCCI18n.t("Connecta el teu servidor o cluster Proxmox"))}</h2>
         <p>
           Control Center necessita un API token dedicat per llegir inventari
           i operar només allò que autoritzis més endavant.
@@ -14047,7 +14047,7 @@ async function renderSshSettings(storage=false){
  const api=async(path,body)=>{const response=await fetch("/api/security/ssh"+path,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{cache:"no-store"});if(!response.ok)throw Error("Error HTTP "+response.status);return response.json();};
  try{
  const data=await api("");
- root.innerHTML=`<div class="settings-list"><h2>${storage?window.PCCI18n.t("Emmagatzematge extern"):window.PCCI18n.t("Seguretat / SSH")}</h2><p>${storage?window.PCCI18n.t("Integració opcional de servidors d’emmagatzematge. Actualment compatible amb TrueNAS."):window.PCCI18n.t("Gestiona les identitats i els accessos als servidors des d’un únic lloc.")}</p><h3>${esc(window.PCCI18n.t("Connexions"))}</h3>${data.connections.filter(x=>!storage||x.module==="TrueNAS / Discos").length?data.connections.filter(x=>!storage||x.module==="TrueNAS / Discos").map(x=>`<div class="settings-row"><div><strong>${esc(x.host||"")}</strong><p>${esc(x.user||"")} · ${esc(x.ref||window.PCCI18n.t("Identitat antiga"))}</p></div><span>${esc(x.module)}</span></div>`).join(""):`<p>${esc(window.PCCI18n.t("No hi ha connexions SSH registrades a l'inventari central."))}</p>`}<h3>${esc(window.PCCI18n.t("Identitats SSH"))}</h3>${data.identities.length?data.identities.map(x=>`<div class="settings-row"><strong>${esc(x.label||x.ref)}</strong><span>${esc(x.fingerprint||"SSH")}</span></div>`).join(""):`<p>${esc(window.PCCI18n.t("No hi ha identitats SSH reutilitzables registrades."))}</p>`}<div class="setup-actions">${storage?`<button class="action-btn" id="sshTrueNAS">${esc(window.PCCI18n.t("Afegir o configurar emmagatzematge extern"))}</button>`:`<button class="action-btn" id="sshOpen">${esc(window.PCCI18n.t("Configurar accés a Proxmox"))}</button>`}</div><div id="sshWizard" hidden><div class="setup-method"><h3 id="sshTitle" data-i18n="Accés a Proxmox">Accés a Proxmox</h3><div class="setup-form"><label>${esc(window.PCCI18n.t("Host"))}<input id="sshHost" value="${esc(data.proxmox_host||"")}"></label><label>${esc(window.PCCI18n.t("Usuari"))}<input id="sshUser" value="root"></label><label class="setup-wide">${esc(window.PCCI18n.t("Identitat"))}<select id="sshIdentity"><option value="">${esc(window.PCCI18n.t("Selecciona una identitat"))}</option>${data.identities.map(x=>`<option value="${esc(x.ref)}">${esc(x.label||x.ref)}</option>`).join("")}</select></label></div><div class="setup-actions"><label>${esc(window.PCCI18n.t("Nom de la identitat"))}<input id="sshLabel" maxlength="100"></label><button class="action-btn" id="sshImport">${esc(window.PCCI18n.t("Importar clau"))}</button><input type="file" id="sshFile" hidden><button class="action-btn" id="sshGenerate">${esc(window.PCCI18n.t("Nova identitat"))}</button><button class="action-btn" id="sshNext">${esc(window.PCCI18n.t("Continuar"))}</button></div><div id="sshStep2" hidden><h3>${esc(window.PCCI18n.t("Autorització i verificació"))}</h3><p id="sshConsoleTarget"></p><p>${esc(window.PCCI18n.t("Executa les instruccions a la consola del servidor amb l’usuari indicat. Compara el fingerprint retornat amb el detectat per PCC."))}</p><div class="setup-form"><label class="setup-wide">${esc(window.PCCI18n.t("Instruccions per a la consola del servidor"))}<textarea id="sshPublic" readonly rows="3" style="width:100%;background:transparent;color:inherit;border:1px solid #334155;border-radius:6px;padding:8px"></textarea></label></div><div class="setup-actions"><button class="action-btn" id="sshCopy">${esc(window.PCCI18n.t("Copiar instruccions"))}</button></div><div class="setup-form"><label class="setup-wide">${esc(window.PCCI18n.t("Fingerprint detectat"))} <strong id="sshFingerprint"></strong></label><label class="setup-wide">${esc(window.PCCI18n.t("Enganxa el fingerprint SHA256 retornat per la consola del servidor"))}<textarea id="sshHostKey" rows="2" style="width:100%;background:transparent;color:inherit;border:1px solid #334155;border-radius:6px;padding:8px"></textarea></label></div><div class="setup-actions"><button class="action-btn" id="sshVerify">${esc(window.PCCI18n.t("Verificar i desar"))}</button></div></div><p class="setup-feedback" id="sshResult"></p><button class="mini-btn" id="sshClose" data-i18n="Tancar">Tancar</button></div></div></div>`;
+ root.innerHTML=`<div class="settings-list"><h2>${storage?window.PCCI18n.t("Emmagatzematge extern"):window.PCCI18n.t("Seguretat / SSH")}</h2><p>${storage?window.PCCI18n.t("Integració opcional de servidors d’emmagatzematge. Actualment compatible amb TrueNAS."):window.PCCI18n.t("Gestiona les identitats i els accessos als servidors des d’un únic lloc.")}</p><h3>${esc(window.PCCI18n.t("Connexions"))}</h3>${data.connections.filter(x=>!storage||x.module==="TrueNAS / Discos").length?data.connections.filter(x=>!storage||x.module==="TrueNAS / Discos").map(x=>`<div class="settings-row"><div><strong>${esc(x.host||"")}</strong><p>${esc(x.user||"")} · ${esc(x.ref||window.PCCI18n.t("Identitat antiga"))}</p></div><span>${esc(x.module)}</span></div>`).join(""):`<p>${esc(window.PCCI18n.t("No hi ha connexions SSH registrades a l'inventari central."))}</p>`}<h3>${esc(window.PCCI18n.t("Identitats SSH"))}</h3>${data.identities.length?data.identities.map(x=>`<div class="settings-row"><strong>${esc(x.label||x.ref)}</strong><span>${esc(x.fingerprint||"SSH")}</span></div>`).join(""):`<p>${esc(window.PCCI18n.t("No hi ha identitats SSH reutilitzables registrades."))}</p>`}<div class="setup-actions">${storage?`<button class="action-btn" id="sshTrueNAS">${esc(window.PCCI18n.t("Afegir o configurar emmagatzematge extern"))}</button>`:`<button class="action-btn" id="sshOpen">${esc(window.PCCI18n.t("Configurar accés a Proxmox"))}</button>`}</div><div id="sshWizard" hidden><div class="setup-method"><h3 id="sshTitle">${esc(window.PCCI18n.t("Accés a Proxmox"))}</h3><div class="setup-form"><label>${esc(window.PCCI18n.t("Host"))}<input id="sshHost" value="${esc(data.proxmox_host||"")}"></label><label>${esc(window.PCCI18n.t("Usuari"))}<input id="sshUser" value="root"></label><label class="setup-wide">${esc(window.PCCI18n.t("Identitat"))}<select id="sshIdentity"><option value="">${esc(window.PCCI18n.t("Selecciona una identitat"))}</option>${data.identities.map(x=>`<option value="${esc(x.ref)}">${esc(x.label||x.ref)}</option>`).join("")}</select></label></div><div class="setup-actions"><label>${esc(window.PCCI18n.t("Nom de la identitat"))}<input id="sshLabel" maxlength="100"></label><button class="action-btn" id="sshImport">${esc(window.PCCI18n.t("Importar clau"))}</button><input type="file" id="sshFile" hidden><button class="action-btn" id="sshGenerate">${esc(window.PCCI18n.t("Nova identitat"))}</button><button class="action-btn" id="sshNext">${esc(window.PCCI18n.t("Continuar"))}</button></div><div id="sshStep2" hidden><h3>${esc(window.PCCI18n.t("Autorització i verificació"))}</h3><p id="sshConsoleTarget"></p><p>${esc(window.PCCI18n.t("Executa les instruccions a la consola del servidor amb l’usuari indicat. Compara el fingerprint retornat amb el detectat per PCC."))}</p><div class="setup-form"><label class="setup-wide">${esc(window.PCCI18n.t("Instruccions per a la consola del servidor"))}<textarea id="sshPublic" readonly rows="3" style="width:100%;background:transparent;color:inherit;border:1px solid #334155;border-radius:6px;padding:8px"></textarea></label></div><div class="setup-actions"><button class="action-btn" id="sshCopy">${esc(window.PCCI18n.t("Copiar instruccions"))}</button></div><div class="setup-form"><label class="setup-wide">${esc(window.PCCI18n.t("Fingerprint detectat"))} <strong id="sshFingerprint"></strong></label><label class="setup-wide">${esc(window.PCCI18n.t("Enganxa el fingerprint SHA256 retornat per la consola del servidor"))}<textarea id="sshHostKey" rows="2" style="width:100%;background:transparent;color:inherit;border:1px solid #334155;border-radius:6px;padding:8px"></textarea></label></div><div class="setup-actions"><button class="action-btn" id="sshVerify">${esc(window.PCCI18n.t("Verificar i desar"))}</button></div></div><p class="setup-feedback" id="sshResult"></p><button class="mini-btn" id="sshClose" data-i18n="Tancar">Tancar</button></div></div></div>`;
  const el=id=>root.querySelector("#"+id);
  let prepared=null,target="proxmox";
  const payload=()=>({target,host:el("sshHost").value,user:el("sshUser").value,ref:el("sshIdentity").value});
@@ -14072,7 +14072,7 @@ async function loadBackups(){
   const request=++backupsRequest;
   setHead(window.PCCI18n.t("Backups"),window.PCCI18n.t("Protecció de dades · Només lectura"));
   if(backupsData)renderBackups();
-  else document.getElementById("content").innerHTML='<div class="card">'+e(window.PCCI18n.t("Consultant backups…"))+'</div>';
+  else document.getElementById("content").innerHTML='<div class="card">'+storageEsc(window.PCCI18n.t("Consultant backups…"))+'</div>';
   try{
     const response=await pageRead("/api/backups",{cache:"no-store"});
     if(!response.ok)throw Error("HTTP "+response.status);

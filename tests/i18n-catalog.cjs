@@ -4,3 +4,10 @@ for(const match of html.matchAll(/data-i18n(?:-title|-initial)?="([^"]+)"/g)){fo
 
 const projectTemplate=require("node:fs").readFileSync(require("node:path").join(__dirname,"../static/js/control-center.js"),"utf8").split("let currentPage=")[0];
 for(const match of projectTemplate.matchAll(/data-i18n(?:-title)?="([^"]+)"/g)){for(const catalog of Object.values(i.catalogs))assert.ok(Object.hasOwn(catalog,match[1]),match[1]);}
+
+const source=require("node:fs").readFileSync(require("node:path").join(__dirname,"../static/js/control-center.js"),"utf8");
+new (require("node:vm").Script)(source);
+for(const match of source.matchAll(/(?:PCCI18n(?:\?\.)?\.?t\(|data-i18n(?:-title|-initial)?=)"([^"\n]+)"/g)){for(const catalog of Object.values(i.catalogs))assert.ok(Object.hasOwn(catalog,match[1]),match[1]);}
+assert.ok(!source.includes("id=\"sshTitle\" data-i18n="),"SSH dynamic title must not be overwritten by observer");
+assert.ok(!source.includes("data-install-console-state data-i18n="),"Console state must not be overwritten by observer");
+assert.ok(source.includes("storageEsc(window.PCCI18n.t(\"Consultant backups…\"))"),"Backup loading must use in-scope escape helper");

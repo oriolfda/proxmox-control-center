@@ -1931,7 +1931,7 @@ async function resourceAction(type,vmid,action){
   const confirmed=await showConfirm({
     ...cfg,
     target,
-    forceText:action==="shutdown" ? "Forçar aturada" : null
+    forceText:action==="shutdown" ? window.PCCI18n.t("Forçar aturada") : null
   });
 
   if(!confirmed) return;
@@ -2037,7 +2037,7 @@ function showConfirm({
   text,
   target,
   icon="?",
-  confirmText="Confirmar",
+  confirmText=window.PCCI18n.t("Confirmar"),
   forceText=null
 }){
   return new Promise(resolve=>{
@@ -2046,15 +2046,15 @@ function showConfirm({
     const cancel=document.getElementById("modalCancel");
     const force=document.getElementById("modalForce");
 
-    document.getElementById("modalTitle").textContent=title;
-    document.getElementById("modalText").textContent=text;
+    document.getElementById("modalTitle").textContent=window.PCCI18n.t(title);
+    document.getElementById("modalText").textContent=window.PCCI18n.t(text);
     document.getElementById("modalTarget").textContent=target;
     document.getElementById("modalIcon").textContent=icon;
 
-    confirm.textContent=confirmText;
+    confirm.textContent=window.PCCI18n.t(confirmText);
 
     if(forceText){
-      force.textContent=forceText;
+      force.textContent=window.PCCI18n.t(forceText);
       force.style.display="";
     }else{
       force.style.display="none";
@@ -2092,8 +2092,8 @@ function showConfirm({
 
 async function stopApp(ct,name){
   const confirmed=await showConfirm({
-    title:"Aturar aplicació",
-    text:"Tots els components d'aquesta aplicació s'aturaran i deixaran d'estar disponibles.",
+    title:window.PCCI18n.t("Aturar aplicació"),
+    text:window.PCCI18n.t("Tots els components d'aquesta aplicació s'aturaran i deixaran d'estar disponibles."),
     target:`${name} · CT${ct}`,
     icon:"■",
     confirmText:"Aturar"
@@ -2211,8 +2211,8 @@ async function waitForAppState(ct,name,action){
 
 async function restartApp(ct,name){
   const confirmed=await showConfirm({
-    title:"Reiniciar aplicació",
-    text:"Els serveis d'aquesta aplicació es reiniciaran. Durant uns segons poden no estar disponibles.",
+    title:window.PCCI18n.t("Reiniciar aplicació"),
+    text:window.PCCI18n.t("Els serveis d'aquesta aplicació es reiniciaran. Durant uns segons poden no estar disponibles."),
     target:`${name} · CT${ct}`,
     icon:"↻",
     confirmText:"Reiniciar"
@@ -3131,8 +3131,8 @@ async function startDockerComposePrepare(key,app){
 
 async function executePreparedRadarrUpdate(sessionId,key){
   const confirmed=await showConfirm({
-    title:"Actualitzar Radarr",
-    text:"El backup natiu i el Docker Compose estan verificats. L'actualització recrearà només el contenidor de Radarr.",
+    title:window.PCCI18n.t("Actualitzar Radarr"),
+    text:window.PCCI18n.t("El backup natiu i el Docker Compose estan verificats. L'actualització recrearà només el contenidor de Radarr."),
     target:"6.4.1.10545 → 6.4.4.10685 · CT112",
     icon:"↻",
     confirmText:"Actualitzar"
@@ -3455,8 +3455,8 @@ async function executeGenericPreparedUpdate(sessionId,key){
     (window.appUpdateAssessments||{})[key]||{};
 
   const confirmed=await showConfirm({
-    title:"Actualitzar "+app.name,
-    text:"La protecció prèvia està verificada. S'executarà l'actualització i es validarà el resultat.",
+    title:window.PCCI18n.t("Actualitzar")+" "+app.name,
+    text:window.PCCI18n.t("La protecció prèvia està verificada. S'executarà l'actualització i es validarà el resultat."),
     target:
       (assessment.installed||"?")
       +" → "
@@ -3589,11 +3589,9 @@ async function executeGenericPreparedUpdate(sessionId,key){
 
 async function executePreparedImmichUpdate(sessionId){
   const confirmed=await showConfirm({
-    title:"Actualitzar Immich",
+    title:window.PCCI18n.t("Actualitzar Immich"),
     text:
-      "Actualitzar Immich de v3.1.0 a v3.2.2? " +
-      "La protecció prèvia està verificada. " +
-      "Aquesta acció modificarà i reiniciarà Immich.",
+      window.PCCI18n.t("Actualitzar Immich de v3.1.0 a v3.2.2? La protecció prèvia està verificada. Aquesta acció modificarà i reiniciarà Immich."),
     confirmText:"Actualitzar"
   });
 
@@ -6392,7 +6390,7 @@ function ensureDiscoverInstallConsole(){
   panel.innerHTML=`
     <div class="discover-install-console-header">
       <div>
-        <strong>Consola d'instal·lació</strong>
+        <strong>${esc(window.PCCI18n.t("Consola d'instal·lació"))}</strong>
         <span data-install-console-state data-i18n="Esperant activitat…">Esperant activitat…</span>
       </div>
 
@@ -6401,20 +6399,20 @@ function ensureDiscoverInstallConsole(){
           <input type="checkbox"
                  data-install-console-autoscroll
                  checked>
-          Auto-scroll
+          ${esc(window.PCCI18n.t("Auto-scroll"))}
         </label>
 
         <button class="action-btn"
                 type="button"
                 onclick="toggleDiscoverInstallConsoleMinimized()"
-                aria-label="Minimitzar consola">
+                aria-label="${esc(window.PCCI18n.t("Minimitzar consola"))}">
           —
         </button>
 
         <button class="action-btn"
                 type="button"
                 onclick="closeDiscoverInstallConsole()"
-                aria-label="Tancar consola">
+                aria-label="${esc(window.PCCI18n.t("Tancar consola"))}">
           ×
         </button>
       </div>
@@ -8137,8 +8135,8 @@ async function refreshOverviewModuleWidgetsImpl(samples=false){
 async function overviewConfirmDiscardChanges(){
   if(!overviewCustomize || !overviewDraftDirty)return true;
   const confirmed=await showConfirm({
-    title:"Descartar canvis d'Overview?",
-    text:"Tens canvis de disseny sense desar. Pots tornar i desar-los, o descartar-los.",
+    title:window.PCCI18n.t("Descartar canvis d'Overview?"),
+    text:window.PCCI18n.t("Tens canvis de disseny sense desar. Pots tornar i desar-los, o descartar-los."),
     target:"Overview",
     icon:"↩",
     confirmText:"Descartar"
@@ -13336,11 +13334,11 @@ async function refreshLogs(){
     const data=await r.json();
 
     if(!data.ok)
-      throw new Error(data.error||"No s'han pogut obtenir els logs");
+      throw new Error(data.error||window.PCCI18n.t("No s'han pogut obtenir els logs"));
 
-    output.textContent=stripAnsi(data.logs)||"(sense logs)";
+    output.textContent=stripAnsi(data.logs)||window.PCCI18n.t("(sense logs)");
     status.textContent=
-      `${component} · últimes ${tail} línies · actualitzat ${new Date().toLocaleTimeString()}`;
+      `${component} · ${window.PCCI18n.t("últimes")} ${tail} ${window.PCCI18n.t("línies")} · ${window.PCCI18n.t("actualitzat")} ${new Date().toLocaleTimeString()}`;
 
     output.scrollTop=output.scrollHeight;
 
@@ -14028,11 +14026,11 @@ const _uriesterShowInstallProgress=
   showDiscoverInstallProgress;
 
 showDiscoverInstallProgress=function(session){
-  setLifecycleConsoleTitle("Consola d'instal·lació");
+  setLifecycleConsoleTitle(window.PCCI18n.t("Consola d'instal·lació"));
 
   _uriesterShowInstallProgress(session);
 
-  setLifecycleConsoleTitle("Consola d'instal·lació");
+  setLifecycleConsoleTitle(window.PCCI18n.t("Consola d'instal·lació"));
   makeLifecycleConsoleDraggable();
 };
 

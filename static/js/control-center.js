@@ -8960,28 +8960,26 @@ function overviewCurrentDragRect(){
   const rect=overviewCanvasLocalRect(
     overviewClientRect(overviewDrag.ghost.getBoundingClientRect())
   );
-  const logical=overviewLogicalRectFromCanvasRect(rect);
+  const free=(overviewActiveModel()?.positioning||"free")==="free";
+  const logical=free?{x:rect.x/OVERVIEW_VIEWPORT.unitX,y:rect.y/OVERVIEW_VIEWPORT.unitY}:overviewLogicalRectFromCanvasRect(rect);
   const size=overviewZoneUnits(overviewDrag.zone);
   const canvas=document.getElementById("overviewCanvas");
   const margin=overviewCanvasMargin();
   const minX=margin/OVERVIEW_VIEWPORT.unitX,minY=margin/OVERVIEW_VIEWPORT.unitY;
   const maxX=((canvas?.clientWidth||OVERVIEW_VIEWPORT.width)-margin+OVERVIEW_VIEWPORT.gap)/OVERVIEW_VIEWPORT.unitX-size.w;
-  const candidate={
-    x:Math.max(minX,Math.min(logical.x,maxX)),
-    y:Math.max(minY,logical.y),
-    w:size.w,
-    h:size.h
-  };
-  if(overviewCanPlaceRect(candidate,overviewDrag.zoneId))return candidate;
-  // A rounded pointer position can fall one grid step inside a neighbour.
-  // Prefer the nearest valid quarter-grid position, without permitting overlap.
-  const nearby=[];
-  for(const dx of [-0.5,-0.25,0,0.25,0.5])for(const dy of [-0.5,-0.25,0,0.25,0.5]){
-    const next={...candidate,x:overviewRoundLogical(candidate.x+dx),y:overviewRoundLogical(candidate.y+dy)};
-    if(overviewCanPlaceRect(next,overviewDrag.zoneId))nearby.push(next);
+  const candidate={x:Math.max(minX,Math.min(logical.x,maxX)),y:Math.max(minY,logical.y),w:size.w,h:size.h};
+  if(!free)return candidate;
+  const xs=[candidate.x],ys=[candidate.y];
+  for(const zone of overviewActiveModel()?.zones||[]){
+    if(zone.id===overviewDrag.zoneId||zone.visible===false||!zone.layout)continue;
+    const r=overviewLogicalRect(zone);
+    for(const x of [r.x,r.x+r.w,r.x-size.w])if(Math.abs(x-candidate.x)*OVERVIEW_VIEWPORT.unitX<=48)xs.push(x);
+    for(const y of [r.y,r.y+r.h,r.y-size.h])if(Math.abs(y-candidate.y)*OVERVIEW_VIEWPORT.unitY<=48)ys.push(y);
   }
-  nearby.sort((a,b)=>Math.hypot(a.x-logical.x,a.y-logical.y)-Math.hypot(b.x-logical.x,b.y-logical.y));
-  return nearby[0]||candidate;
+  const options=[];
+  for(const x of xs)for(const y of ys){const next={...candidate,x,y};if(overviewCanPlaceRect(next,overviewDrag.zoneId))options.push(next);}
+  options.sort((a,b)=>Math.hypot((a.x-logical.x)*OVERVIEW_VIEWPORT.unitX,(a.y-logical.y)*OVERVIEW_VIEWPORT.unitY)-Math.hypot((b.x-logical.x)*OVERVIEW_VIEWPORT.unitX,(b.y-logical.y)*OVERVIEW_VIEWPORT.unitY));
+  return options[0]||candidate;
 }
 
 function overviewFinalDropRect(drag){

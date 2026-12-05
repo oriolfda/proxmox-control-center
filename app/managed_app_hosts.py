@@ -896,7 +896,7 @@ def build_managed_review(resource, guest):
         resolution=RESOLUTION_READY if permissions else RESOLUTION_MANUAL if assisted else RESOLUTION_BLOCKER,
         assisted_action=assisted))
     next_action = ({"id":"complete","title":"Host verificat","detail":"No cal fer canvis."}
-        if ready else {"id":"assisted_step","title":assisted["title"],"detail":assisted["detail"],"check_id":"update_permissions","assisted_action":assisted}
+        if ready else {"id":"assisted_step","tone":"attention","actor":"user","title":assisted["title"],"detail":assisted["detail"],"check_id":"update_permissions","assisted_action":assisted}
         if assisted else {"id":"resolve_incompatibility","title":"Revisió bloquejada","detail":"Cal recuperar l’accés o runtime existent abans de reparar."})
     return {"schema_version":MANAGED_APP_HOST_SCHEMA_VERSION,"resource_id":identity,
         "resource":_resource_document(resource),"read_only":True,"mode":"review_managed",

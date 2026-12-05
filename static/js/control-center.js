@@ -10504,6 +10504,8 @@ function managedHostWorkspaceFooterHtml(setup=managedHostSetup){
   if(!setup.preflight)
     return `<span class="managed-host-footer-status">La primera comprovació és read-only.</span><button class="action-btn managed-host-primary-action" data-managed-host-preflight>Executar preflight read-only</button>`;
   const nextAction=setup.preflight.next_action||{};
+  if(setup.preflight.mode==="review_managed" && nextAction.id==="complete" && setup.preflight.ready)
+    return `<span class="managed-host-footer-status success">Host verificat correctament.</span><button class="action-btn managed-host-primary-action" data-close-managed-host-workspace>Finalitzar</button>`;
   if(managedHostActionLivesInline(nextAction))
     return `<span class="managed-host-footer-status">${esc(managedHostInlineActionStatus(setup,nextAction))}</span>`;
   if(!setup.plan && nextAction.id==="review_plan")

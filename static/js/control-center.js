@@ -8050,7 +8050,13 @@ function overviewApplyDraftLayout(model){
   return model;
 }
 
+const overviewColorSelection=new Set();
+function overviewPaintColorSelection(){
+  document.querySelectorAll(".overview-zone").forEach(el=>{const selected=overviewCustomize&&overviewColorSelection.has(el.dataset.zone);el.style.outline=selected?"2px solid #60a5fa":"";el.style.outlineOffset=selected?"-2px":"";el.setAttribute("data-color-selected",String(selected));});
+}
+window.addEventListener("keydown",event=>{if(event.key==="Escape"&&overviewCustomize&&!document.querySelector("dialog[open]")&&overviewColorSelection.size){overviewColorSelection.clear();overviewPaintColorSelection();}});
 function overviewStartDesignMode(){
+  overviewColorSelection.clear();
   overviewDraft=overviewApplyDraftLayout(cloneOverviewModel(overviewCache));
   overviewDraftDirty=false;
   overviewCustomize=true;
@@ -8058,6 +8064,7 @@ function overviewStartDesignMode(){
 }
 
 function overviewCancelDesignMode(){
+  overviewColorSelection.clear();
   cancelOverviewDrag();
   cancelOverviewResize();
   overviewDraft=null;
@@ -8069,6 +8076,7 @@ function overviewCancelDesignMode(){
 async function overviewSaveDesignMode(){
   if(!overviewDraft)return;
   await saveOverviewModel(overviewDraft);
+  overviewColorSelection.clear();
   overviewDraft=null;
   overviewDraftDirty=false;
   overviewCustomize=false;
@@ -8796,12 +8804,13 @@ function wireOverviewInteractions(){
     const dialog=document.createElement("dialog");dialog.className="ow-detail-dialog";
     dialog.innerHTML='<h2>Color del widget</h2><form><p><label>Color <input name="accent" type="color"></label> <label><input name="neutral" type="checkbox"> Sense accent</label></p><button class="action-btn primary" type="submit">Aplicar</button> <button class="action-btn" type="button">Cancel·lar</button></form>';
     const form=dialog.querySelector("form");
-    const choices=document.createElement("fieldset");choices.innerHTML="<legend>Widgets als quals aplicar el color</legend>";choices.style.cssText="max-height:220px;overflow:auto;display:grid;gap:4px";for(const item of overviewActiveModel().zones.filter(z=>z.visible!==false)){const label=document.createElement("label"),check=document.createElement("input");check.type="checkbox";check.name="targets";check.value=item.id;check.checked=item.id===zone.id;label.append(check,document.createTextNode(" "+(item.config?.widget?.title||item.label||featureLabel(item.feature_id))));choices.append(label);}form.prepend(choices);
+    const ids=new Set(overviewColorSelection.has(zone.id)?overviewColorSelection:[zone.id]);
+    if(ids.size>1)dialog.querySelector("h2").textContent=`Color de ${ids.size} widgets`;
     form.elements.accent.value=zone.config?.accent||"#60a5fa";
     form.elements.neutral.checked=!zone.config?.accent;
     form.elements.accent.oninput=()=>{form.elements.neutral.checked=false;};
     form.querySelector('[type="button"]').onclick=()=>dialog.close();
-    form.onsubmit=e=>{e.preventDefault();const ids=new Set(Array.from(form.querySelectorAll('[name="targets"]:checked'),input=>input.value));if(!ids.size)return;for(const target of overviewDraft.zones){if(!ids.has(target.id))continue;target.config={...target.config};if(form.elements.neutral.checked)delete target.config.accent;else target.config.accent=form.elements.accent.value;}overviewMarkDraftDirty();dialog.close();renderOverview();};
+    form.onsubmit=e=>{e.preventDefault();for(const target of overviewDraft.zones){if(!ids.has(target.id))continue;target.config={...target.config};if(form.elements.neutral.checked)delete target.config.accent;else target.config.accent=form.elements.accent.value;}overviewMarkDraftDirty();dialog.close();renderOverview();};
     dialog.addEventListener("close",()=>dialog.remove());document.body.append(dialog);dialog.showModal();
   });
   document.querySelectorAll("[data-zone-disconnect]").forEach(button=>{
@@ -8822,6 +8831,7 @@ function wireOverviewInteractions(){
     button.onclick=event=>{
       event.stopPropagation();
       const zoneId=button.dataset.zoneRemove;
+      overviewColorSelection.delete(zoneId);
       
       const model=overviewModelFromDom();
       model.zones=model.zones.filter(zone=>zone.id!==zoneId);
@@ -8836,8 +8846,10 @@ function wireOverviewInteractions(){
 
   if(!overviewCustomize)return;
 
+  overviewPaintColorSelection();
   document.querySelectorAll(".overview-zone").forEach(zone=>{
     zone.addEventListener("pointerdown",event=>{
+      if(event.ctrlKey&&event.button===0&&!event.target.closest("button,.overview-resize-handle,.zone-connector")){event.preventDefault();event.stopPropagation();const id=zone.dataset.zone;if(overviewColorSelection.has(id))overviewColorSelection.delete(id);else overviewColorSelection.add(id);overviewPaintColorSelection();return;}
       if(event.target.closest("button"))return;
       if(event.target.closest(".overview-resize-handle"))return;
       startOverviewDrag(event,zone.dataset.zone,false);

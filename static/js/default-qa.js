@@ -493,6 +493,7 @@ window.renderDevProjectsPage=function(){
  const panel=document.createElement("section");panel.id="pcc-default-qa";panel.className="pj-card";panel.style.cssText="padding:18px;border:1px solid var(--border,#334155);border-radius:12px";content.appendChild(panel);render();
 };
 
+setInterval(()=>{if(document.visibilityState==="visible"&&document.getElementById("pcc-default-qa")&&!rendering)render();},15000);
 window.renderDeploymentInfrastructure=async function(){
  const mount=document.getElementById("deploymentInfrastructure");if(!mount)return;
  mount.replaceChildren();

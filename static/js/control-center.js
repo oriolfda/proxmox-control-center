@@ -4,8 +4,8 @@ function renderProjectsTemplate(){
   const subtitle=document.getElementById("subtitle");
   const summary=document.getElementById("summary");
   const content=document.getElementById("content");
-  title.textContent="Projectes";
-  subtitle.textContent="Validació i promoció de projectes · vista preliminar";
+  title.textContent=window.PCCI18n.t("Projectes");
+  subtitle.textContent=window.PCCI18n.t("Validació i promoció de projectes · vista preliminar");
   summary.innerHTML='<span style="opacity:.7">Plantilla · sense operacions habilitades</span>';
   content.innerHTML=`
     <section style="display:grid;gap:18px;max-width:1180px;margin:0 auto">
@@ -517,7 +517,7 @@ function openPccRuntimeDialog(resource,data){
     const errorBox=dialog.querySelector('[data-runtime-error]');
     try{
       await writeManagedHostClipboard(reconcile.command||"");
-      copy.textContent="✓ Ordre copiada";
+      copy.textContent=window.PCCI18n.t("✓ Ordre copiada");
       dialog.querySelector('[data-verify-runtime]').classList.add('attention');
       copy.classList.remove('attention');
       errorBox.hidden=true;
@@ -528,13 +528,13 @@ function openPccRuntimeDialog(resource,data){
     }
   };
   dialog.querySelector('[data-verify-runtime]').onclick=async()=>{
-    const button=dialog.querySelector('[data-verify-runtime]'); button.disabled=true; button.textContent="Verificant…";
+    const button=dialog.querySelector('[data-verify-runtime]'); button.disabled=true; button.textContent=window.PCCI18n.t("Verificant…");
     try{
       const response=await fetch(`/api/managed-app-hosts/runtime-health/${encodeURIComponent(resource.app_management?.host_id||resource.id)}?refresh=true`,{cache:"no-store"});
       const fresh=await response.json();
       if(!response.ok||fresh.ok===false||fresh.health?.status!=="current")throw new Error("Els components encara no coincideixen amb aquesta versió de PCC.");
       closePccRuntimeDialog(); loadContainerRuntimeHealth(resource);
-    }catch(error){const box=dialog.querySelector('[data-runtime-error]');box.hidden=false;box.textContent=error.message;button.disabled=false;button.textContent="Tornar a verificar";}
+    }catch(error){const box=dialog.querySelector('[data-runtime-error]');box.hidden=false;box.textContent=error.message;button.disabled=false;button.textContent=window.PCCI18n.t("Tornar a verificar");}
   };
 }
 
@@ -2205,7 +2205,7 @@ async function waitForAppState(ct,name,action){
   const box=document.getElementById("actionStatus");
   if(box){
     box.className="action-progress ko";
-    box.textContent="✕ No s'ha pogut confirmar el nou estat";
+    box.textContent=window.PCCI18n.t("✕ No s'ha pogut confirmar el nou estat");
   }
 }
 
@@ -2298,7 +2298,7 @@ async function waitForHealthy(ct,name){
         const box=document.getElementById("actionStatus");
         if(box){
           box.className="action-progress ok";
-          box.textContent="✓ Aplicació operativa";
+          box.textContent=window.PCCI18n.t("✓ Aplicació operativa");
 
           setTimeout(()=>{
             if(box) box.remove();
@@ -2320,7 +2320,7 @@ async function waitForHealthy(ct,name){
   if(box){
     box.className="action-progress ko";
     box.textContent=
-      "✕ L'aplicació no ha recuperat l'estat correcte";
+      window.PCCI18n.t("✕ L'aplicació no ha recuperat l'estat correcte");
   }
 }
 
@@ -4917,7 +4917,7 @@ function clearDiscoverFilters(){
   if(search)search.value="";
 
   const label=document.getElementById("discoverCategoryLabel");
-  if(label)label.textContent="Totes les categories";
+  if(label)label.textContent=window.PCCI18n.t("Totes les categories");
 
   renderDiscoverList();
 }
@@ -6067,7 +6067,7 @@ async function collectDiscoverInstallConfiguration(){
 
   if(button){
     button.disabled=true;
-    button.textContent="Preparant revisió…";
+    button.textContent=window.PCCI18n.t("Preparant revisió…");
   }
 
   let response;
@@ -6091,7 +6091,7 @@ async function collectDiscoverInstallConfiguration(){
   }catch(error){
     if(button){
       button.disabled=false;
-      button.textContent="Següent →";
+      button.textContent=window.PCCI18n.t("Següent →");
     }
 
     showDiscoverInstallInlineError(
@@ -6103,7 +6103,7 @@ async function collectDiscoverInstallConfiguration(){
   if(!response.ok || !result?.ok){
     if(button){
       button.disabled=false;
-      button.textContent="Següent →";
+      button.textContent=window.PCCI18n.t("Següent →");
     }
 
     showDiscoverInstallInlineError(
@@ -6124,7 +6124,7 @@ async function collectDiscoverInstallConfiguration(){
 
     if(button){
       button.disabled=false;
-      button.textContent="Següent →";
+      button.textContent=window.PCCI18n.t("Següent →");
     }
 
     showDiscoverInstallInlineError(
@@ -6307,7 +6307,7 @@ async function startDiscoverInstall(){
 
   if(button){
     button.disabled=true;
-    button.textContent="Preparant…";
+    button.textContent=window.PCCI18n.t("Preparant…");
   }
 
   try{
@@ -6335,7 +6335,7 @@ async function startDiscoverInstall(){
   }catch(error){
     if(button){
       button.disabled=false;
-      button.textContent="Instal·lar";
+      button.textContent=window.PCCI18n.t("Instal·lar");
     }
 
     showDiscoverInstallInlineError(error.message);
@@ -6528,7 +6528,7 @@ async function cancelDiscoverInstall(){
 
   if(button){
     button.disabled=true;
-    button.textContent="Cancel·lant…";
+    button.textContent=window.PCCI18n.t("Cancel·lant…");
   }
 
   try{
@@ -6550,7 +6550,7 @@ async function cancelDiscoverInstall(){
   }catch(error){
     if(button){
       button.disabled=false;
-      button.textContent="Cancel·lar";
+      button.textContent=window.PCCI18n.t("Cancel·lar");
     }
 
     const detail=document.querySelector(
@@ -6622,10 +6622,10 @@ function updateDiscoverInstallProgress(session){
     if(session.status==="cancelling"){
       cancelButton.hidden=false;
       cancelButton.disabled=true;
-      cancelButton.textContent="Cancel·lant…";
+      cancelButton.textContent=window.PCCI18n.t("Cancel·lant…");
     }else if(!terminal){
       cancelButton.disabled=false;
-      cancelButton.textContent="Cancel·lar";
+      cancelButton.textContent=window.PCCI18n.t("Cancel·lar");
     }
   }
 
@@ -6635,38 +6635,38 @@ function updateDiscoverInstallProgress(session){
 
   if(session.status==="completed"){
     dialog.dataset.installCompleted="1";
-    if(heading)heading.textContent="Instal·lació completada";
+    if(heading)heading.textContent=window.PCCI18n.t("Instal·lació completada");
     if(detail){
       detail.textContent=
-        "L'aplicació s'ha desplegat i validat correctament.";
+        window.PCCI18n.t("L'aplicació s'ha desplegat i validat correctament.");
     }
     return;
   }
 
   if(session.status==="failed"){
-    if(heading)heading.textContent="La instal·lació ha fallat";
+    if(heading)heading.textContent=window.PCCI18n.t("La instal·lació ha fallat");
     if(detail){
       detail.textContent=
-        "La instal·lació no s'ha pogut completar. Consulta la consola per al detall tècnic.";
+        window.PCCI18n.t("La instal·lació no s'ha pogut completar. Consulta la consola per al detall tècnic.");
     }
     return;
   }
 
   if(session.status==="cancelling"){
-    if(heading)heading.textContent="Cancel·lant instal·lació";
+    if(heading)heading.textContent=window.PCCI18n.t("Cancel·lant instal·lació");
     if(detail){
       detail.textContent=
-        "URIester està interrompent l'operació i executant el rollback segur.";
+        window.PCCI18n.t("URIester està interrompent l'operació i executant el rollback segur.");
     }
     return;
   }
 
   if(session.status==="cancelled"){
     dialog.dataset.installCompleted="1";
-    if(heading)heading.textContent="Instal·lació cancel·lada";
+    if(heading)heading.textContent=window.PCCI18n.t("Instal·lació cancel·lada");
     if(detail){
       detail.textContent=
-        "La instal·lació s'ha cancel·lat i s'han revertit els canvis realitzats.";
+        window.PCCI18n.t("La instal·lació s'ha cancel·lat i s'han revertit els canvis realitzats.");
     }
     return;
   }
@@ -8705,7 +8705,7 @@ function wireOverviewWidgetEditor(){
     const dialog=document.createElement("dialog");dialog.className="ow-detail-dialog";
     const title=document.createElement("h2");title.textContent=zone.config.widget.title;dialog.append(title);
     const body=document.createElement("div");body.className="ow-detail-list";body.append(template.content.cloneNode(true));dialog.append(body);
-    const close=document.createElement("button");close.className="action-btn";close.textContent="Tancar";close.onclick=()=>dialog.close();dialog.append(close);
+    const close=document.createElement("button");close.className="action-btn";close.textContent=window.PCCI18n.t("Tancar");close.onclick=()=>dialog.close();dialog.append(close);
     document.body.append(dialog);dialog.addEventListener("close",()=>dialog.remove(),{once:true});dialog.showModal();
   });
   if(!overviewCustomize)return;
@@ -8721,7 +8721,7 @@ function wireOverviewWidgetEditor(){
     input.before(file);
     const refreshLabel=document.createElement("label");
     refreshLabel.style.cssText="display:flex;align-items:center;gap:8px;margin:10px 0";
-    refreshLabel.textContent="Refresc (segons)";
+    refreshLabel.textContent=window.PCCI18n.t("Refresc (segons)");
     const refreshInput=document.createElement("input");refreshInput.type="number";refreshInput.step="1";refreshInput.max="3600";refreshInput.style.width="90px";
     function syncRefresh(){try{const w=JSON.parse(input.value);refreshInput.min=["overview.resources","overview.traffic","network.interfaces"].includes(w.provider)?"1":["overview.traffic","overview.io","overview.resources","network.interfaces","overview.internet"].includes(w.provider)?"5":"30";refreshInput.value=w.refresh_seconds??60;}catch(e){}}
     refreshInput.oninput=()=>{try{const w=JSON.parse(input.value);w.refresh_seconds=Number(refreshInput.value);input.value=JSON.stringify(w,null,2);error.textContent="";}catch(e){error.textContent=e.message;}};
@@ -8798,8 +8798,8 @@ function wireOverviewWidgetEditor(){
   document.getElementById("overviewCapabilityExplorer")?.addEventListener("click",()=>{
     const dialog=document.createElement("dialog");dialog.className="ow-detail-dialog";
     dialog.style.cssText="background:#111b2b;color:#e5edf8;border:1px solid #34465c;width:min(760px,90vw);max-height:85vh;overflow:auto";
-    const title=document.createElement("h2");title.textContent="Capacitats dels widgets";dialog.append(title);
-    const description=document.createElement("p");description.textContent="Selecciona un proveïdor. Les dades reals corresponen als widgets presents a l’Overview; afegeix-ne un i desa per consultar-ne les dades.";dialog.append(description);
+    const title=document.createElement("h2");title.textContent=window.PCCI18n.t("Capacitats dels widgets");dialog.append(title);
+    const description=document.createElement("p");description.textContent=window.PCCI18n.t("Selecciona un proveïdor. Les dades reals corresponen als widgets presents a l’Overview; afegeix-ne un i desa per consultar-ne les dades.");dialog.append(description);
     const catalog=overviewCache?.widget_catalog||[];
     const select=document.createElement("select");
     for(const w of catalog){const option=document.createElement("option");option.value=w.provider;option.textContent=w.provider+" · "+w.title;select.append(option)}
@@ -8808,13 +8808,13 @@ function wireOverviewWidgetEditor(){
     const snapshot=()=>{const zones=overviewCache?.zones||[];return catalog.map(w=>({provider:w.provider,definition:w,samples:[...(overviewCache?.widget_samples?.[w.provider]?[{selection:[],rows:overviewCache.widget_samples[w.provider]}]:[]),...zones.filter(z=>z.config?.widget?.provider===w.provider).map(z=>({selection:z.config.widget.selection||[],rows:z.widgets||[]}))]}))};
     const show=()=>{const item=snapshot().find(x=>x.provider===select.value);pre.textContent=JSON.stringify(item||{},null,2)};
     select.onchange=show;show();
-    const refresh=document.createElement("button");refresh.className="action-btn";refresh.textContent="Consultar dades dels mòduls";refresh.onclick=async()=>{refresh.disabled=true;try{await refreshOverviewModuleWidgets(true);show();}finally{refresh.disabled=false;}};dialog.append(refresh);
-    const download=document.createElement("button");download.className="action-btn";download.textContent="Exportar kit SDK per a IA";
+    const refresh=document.createElement("button");refresh.className="action-btn";refresh.textContent=window.PCCI18n.t("Consultar dades dels mòduls");refresh.onclick=async()=>{refresh.disabled=true;try{await refreshOverviewModuleWidgets(true);show();}finally{refresh.disabled=false;}};dialog.append(refresh);
+    const download=document.createElement("button");download.className="action-btn";download.textContent=window.PCCI18n.t("Exportar kit SDK per a IA");
     download.onclick=()=>{
       const kit={sdk_version:1,instructions:"Create a single portable JSON widget using schema_version, id, title, provider, selection, html, css, js. Import it in PCC Overview. Use native HTML/CSS/JS. pcc.data() returns a Promise of provider rows; pcc.subscribe(callback) receives changed snapshots; pcc.settings() returns selection and thresholds; pcc.provider identifies the provider; pcc.navigate(id) opens a matching installed app. No external network or direct server access. Render text using textContent. Missing values are unknown, not zero. Samples may be filtered or absent; do not assume unavailable providers are implemented. Output only the widget definition, not the SDK kit.",example,capabilities:snapshot()};
       const url=URL.createObjectURL(new Blob([JSON.stringify(kit,null,2)],{type:"application/json"}));const link=document.createElement("a");link.href=url;link.download="pcc-widget-sdk.json";link.click();URL.revokeObjectURL(url);
     };dialog.append(download);
-    const close=document.createElement("button");close.className="action-btn";close.textContent="Tancar";close.onclick=()=>dialog.close();dialog.append(close);dialog.addEventListener("close",()=>dialog.remove());document.body.append(dialog);dialog.showModal();
+    const close=document.createElement("button");close.className="action-btn";close.textContent=window.PCCI18n.t("Tancar");close.onclick=()=>dialog.close();dialog.append(close);dialog.addEventListener("close",()=>dialog.remove());document.body.append(dialog);dialog.showModal();
   });
   document.getElementById("overviewWidgetExample")?.addEventListener("click",()=>{
     const url=URL.createObjectURL(new Blob([JSON.stringify(example,null,2)],{type:"application/json"}));
@@ -8832,7 +8832,7 @@ function wireOverviewInteractions(){
     dialog.innerHTML='<h2>Dimensions</h2><form><label>Amplada <input name="w" type="number" min="1" max="12" step="any" required></label> × <label>Alçada <input name="h" type="number" min="1" max="12" step="any" required></label><p class="overview-muted" role="alert"></p><button class="action-btn primary" type="submit">Aplicar</button> <button class="action-btn" type="button">Cancel·lar</button></form>';
     const form=dialog.querySelector("form");form.elements.w.value=rect.w;form.elements.h.value=rect.h;
     form.querySelector('[type="button"]').onclick=()=>dialog.close();
-    form.onsubmit=e=>{e.preventDefault();const w=Number(form.elements.w.value),h=Number(form.elements.h.value);const next={...rect,w,h};if((w!==rect.w||h!==rect.h)&&!overviewCanPlaceRect(next,zone.id)){form.querySelector('[role="alert"]').textContent="No hi ha prou espai en aquesta posició. Mou el widget o tria una mida menor.";return;}const model=overviewModelFromDom();const target=model.zones.find(z=>z.id===zone.id);Object.assign(target,next);overviewDraft=overviewApplyDraftLayout(model);overviewMarkDraftDirty();dialog.close();renderOverview();};
+    form.onsubmit=e=>{e.preventDefault();const w=Number(form.elements.w.value),h=Number(form.elements.h.value);const next={...rect,w,h};if((w!==rect.w||h!==rect.h)&&!overviewCanPlaceRect(next,zone.id)){form.querySelector('[role="alert"]').textContent=window.PCCI18n.t("No hi ha prou espai en aquesta posició. Mou el widget o tria una mida menor.");return;}const model=overviewModelFromDom();const target=model.zones.find(z=>z.id===zone.id);Object.assign(target,next);overviewDraft=overviewApplyDraftLayout(model);overviewMarkDraftDirty();dialog.close();renderOverview();};
     dialog.addEventListener("close",()=>dialog.remove());document.body.append(dialog);dialog.showModal();
   });
   document.querySelectorAll("[data-zone-color]").forEach(button=>button.onclick=()=>{
@@ -9765,7 +9765,7 @@ async function renderSettings(){
       const orchestratorId=button.dataset.orchestratorCheck;
        const native=orchestratorId!=="projects-provider";
        const badge=[...document.querySelectorAll("[data-orchestrator-status]")].find(node=>node.dataset.orchestratorStatus===orchestratorId);
-      if(badge)badge.textContent="Comprovant…";
+      if(badge)badge.textContent=window.PCCI18n.t("Comprovant…");
       try{
         const url=native?`/api/orchestrators/native/${encodeURIComponent(orchestratorId)}/check`:"/api/orchestrators/check";
          const response=await fetch(url,{cache:"no-store"});
@@ -10170,7 +10170,7 @@ function setOnboardingBusy(busy,label){
   if(validate)validate.disabled=busy;
   if(save)save.disabled=busy || onboardingValidatedNonce!==onboardingValidationNonce;
   if(validate && label)validate.textContent=label;
-  if(validate && !label)validate.textContent="Comprovar connexió";
+  if(validate && !label)validate.textContent=window.PCCI18n.t("Comprovar connexió");
 }
 
 function invalidateOnboardingValidation(){
@@ -11728,7 +11728,7 @@ function renderSetupRecovery(status){
     "La configuració persistent no es pot carregar amb seguretat.",
     ["SiteConfig "+status.site_config.status]
   );
-  document.getElementById("globalStatus").textContent="Recovery";
+  document.getElementById("globalStatus").textContent=window.PCCI18n.t("Recovery");
   document.getElementById("content").innerHTML=`
     <section class="setup-shell recovery">
       <div class="setup-panel">
@@ -11755,7 +11755,7 @@ function renderOnboarding(status){
     "Connecta Proxmox amb un API token dedicat.",
     ["Setup inicial"]
   );
-  document.getElementById("globalStatus").textContent="Setup pendent";
+  document.getElementById("globalStatus").textContent=window.PCCI18n.t("Setup pendent");
   document.getElementById("content").innerHTML=`
     <section class="setup-shell">
       <div class="setup-panel">
@@ -13138,12 +13138,12 @@ async function render(){
     else if(page==="disks")await loadDisks();
     else if(page==="projects")window.renderDevProjectsPage?.();
     else if(page==="settings")await renderSettings();
-    if(sequence===renderSequence)document.getElementById("globalStatus").textContent="Connectat";
+    if(sequence===renderSequence)document.getElementById("globalStatus").textContent=window.PCCI18n.t("Connectat");
     warmPages();
   }catch(e){
     if(sequence!==renderSequence||page!==currentPage)return;
     console.error(e);
-    document.getElementById("globalStatus").textContent="Error de connexió";
+    document.getElementById("globalStatus").textContent=window.PCCI18n.t("Error de connexió");
     if(page==="projects"&&document.querySelector("#pcc-default-qa table"))return;
     document.getElementById("content").innerHTML='<div class="card status ko">No s’han pogut carregar les dades. '+esc(e.message||e)+'</div>';
   }
@@ -13324,7 +13324,7 @@ async function refreshLogs(){
   const status=document.getElementById("logsStatus");
   const output=document.getElementById("logsOutput");
 
-  status.textContent="Actualitzant...";
+  status.textContent=window.PCCI18n.t("Actualitzant...");
 
   try{
     const r=await fetch(
@@ -13345,7 +13345,7 @@ async function refreshLogs(){
     output.scrollTop=output.scrollHeight;
 
   }catch(e){
-    status.textContent="Error";
+    status.textContent=window.PCCI18n.t("Error");
     output.textContent=e.message;
   }
 }
@@ -13544,7 +13544,7 @@ async function startAppUninstall(){
 
   if(button){
     button.disabled=true;
-    button.textContent="Preparant…";
+    button.textContent=window.PCCI18n.t("Preparant…");
   }
 
   try{
@@ -13670,10 +13670,10 @@ function updateAppUninstallProgress(session){
     if(session.status==="cancelling"){
       cancelButton.hidden=false;
       cancelButton.disabled=true;
-      cancelButton.textContent="Cancel·lant…";
+      cancelButton.textContent=window.PCCI18n.t("Cancel·lant…");
     }else if(!terminal && cancelAllowed){
       cancelButton.disabled=false;
-      cancelButton.textContent="Cancel·lar";
+      cancelButton.textContent=window.PCCI18n.t("Cancel·lar");
     }
   }
 
@@ -13684,7 +13684,7 @@ function updateAppUninstallProgress(session){
   if(session.status==="completed"){
     if(heading){
       heading.textContent=
-        "Desinstal·lació completada";
+        window.PCCI18n.t("Desinstal·lació completada");
     }
 
     if(detail){
@@ -13699,12 +13699,12 @@ function updateAppUninstallProgress(session){
   if(session.status==="failed"){
     if(heading){
       heading.textContent=
-        "La desinstal·lació ha fallat";
+        window.PCCI18n.t("La desinstal·lació ha fallat");
     }
 
     if(detail){
       detail.textContent=
-        "No s'ha pogut completar. Consulta la consola per al detall tècnic.";
+        window.PCCI18n.t("No s'ha pogut completar. Consulta la consola per al detall tècnic.");
     }
 
     return;
@@ -13713,12 +13713,12 @@ function updateAppUninstallProgress(session){
   if(session.status==="cancelling"){
     if(heading){
       heading.textContent=
-        "Cancel·lant desinstal·lació";
+        window.PCCI18n.t("Cancel·lant desinstal·lació");
     }
 
     if(detail){
       detail.textContent=
-        "URIester està interrompent l'operació en un punt segur.";
+        window.PCCI18n.t("URIester està interrompent l'operació en un punt segur.");
     }
 
     return;
@@ -13727,12 +13727,12 @@ function updateAppUninstallProgress(session){
   if(session.status==="cancelled"){
     if(heading){
       heading.textContent=
-        "Desinstal·lació cancel·lada";
+        window.PCCI18n.t("Desinstal·lació cancel·lada");
     }
 
     if(detail){
       detail.textContent=
-        "La desinstal·lació s'ha interromput. Les dades persistents s'han conservat.";
+        window.PCCI18n.t("La desinstal·lació s'ha interromput. Les dades persistents s'han conservat.");
     }
 
     return;
@@ -13849,7 +13849,7 @@ async function cancelAppUninstall(){
 
   if(button){
     button.disabled=true;
-    button.textContent="Cancel·lant…";
+    button.textContent=window.PCCI18n.t("Cancel·lant…");
   }
 
   try{
@@ -13871,7 +13871,7 @@ async function cancelAppUninstall(){
   }catch(error){
     if(button){
       button.disabled=false;
-      button.textContent="Cancel·lar";
+      button.textContent=window.PCCI18n.t("Cancel·lar");
     }
 
     const detail=document.querySelector(
@@ -14071,12 +14071,12 @@ async function renderSshSettings(storage=false){
  const payload=()=>({target,host:el("sshHost").value,user:el("sshUser").value,ref:el("sshIdentity").value});
  const update=()=>{prepared=null;el("sshStep2").hidden=true;el("sshHostKey").value="";};
  el("sshIdentity").onchange=update;el("sshHost").oninput=update;el("sshUser").oninput=update;
- if(el("sshOpen"))el("sshOpen").onclick=()=>{target="proxmox";el("sshTitle").textContent="Accés a Proxmox";el("sshHost").value=data.proxmox_host||"";el("sshUser").value="root";update();el("sshWizard").hidden=false;};
- if(el("sshTrueNAS"))el("sshTrueNAS").onclick=()=>{target="truenas";el("sshTitle").textContent="Emmagatzematge extern · TrueNAS";const existing=data.connections.find(x=>x.module==="TrueNAS / Discos");el("sshHost").value=existing?.host||"";el("sshUser").value=existing?.user||"";el("sshIdentity").value=existing?.ref||"";update();el("sshWizard").hidden=false;};
+ if(el("sshOpen"))el("sshOpen").onclick=()=>{target="proxmox";el("sshTitle").textContent=window.PCCI18n.t("Accés a Proxmox");el("sshHost").value=data.proxmox_host||"";el("sshUser").value="root";update();el("sshWizard").hidden=false;};
+ if(el("sshTrueNAS"))el("sshTrueNAS").onclick=()=>{target="truenas";el("sshTitle").textContent=window.PCCI18n.t("Emmagatzematge extern · TrueNAS");const existing=data.connections.find(x=>x.module==="TrueNAS / Discos");el("sshHost").value=existing?.host||"";el("sshUser").value=existing?.user||"";el("sshIdentity").value=existing?.ref||"";update();el("sshWizard").hidden=false;};
  el("sshClose").onclick=()=>{el("sshWizard").hidden=true;};
- el("sshNext").onclick=async()=>{if(!el("sshIdentity").value){el("sshResult").textContent="Selecciona o genera una identitat.";return;}try{const selected=payload();const reuse=await api("/reuse",selected);if(!reuse.ok)throw Error(reuse.error);if(reuse.reused){el("sshResult").textContent="Connexió existent verificada i reutilitzada.";return;}const x=await api("/prepare",selected);if(!x.ok)throw Error(x.error);if(JSON.stringify(selected)!==JSON.stringify(payload()))return;prepared=x;el("sshPublic").value=x.command;el("sshConsoleTarget").textContent="Executa la comanda a "+selected.host+" amb l’usuari "+selected.user+" (no a la consola d’un altre servidor).";el("sshFingerprint").textContent=x.fingerprint;el("sshStep2").hidden=false;el("sshResult").textContent="";}catch(e){el("sshResult").textContent=e.message;}};
+ el("sshNext").onclick=async()=>{if(!el("sshIdentity").value){el("sshResult").textContent=window.PCCI18n.t("Selecciona o genera una identitat.");return;}try{const selected=payload();const reuse=await api("/reuse",selected);if(!reuse.ok)throw Error(reuse.error);if(reuse.reused){el("sshResult").textContent=window.PCCI18n.t("Connexió existent verificada i reutilitzada.");return;}const x=await api("/prepare",selected);if(!x.ok)throw Error(x.error);if(JSON.stringify(selected)!==JSON.stringify(payload()))return;prepared=x;el("sshPublic").value=x.command;el("sshConsoleTarget").textContent="Executa la comanda a "+selected.host+" amb l’usuari "+selected.user+" (no a la consola d’un altre servidor).";el("sshFingerprint").textContent=x.fingerprint;el("sshStep2").hidden=false;el("sshResult").textContent="";}catch(e){el("sshResult").textContent=e.message;}};
  el("sshGenerate").onclick=async()=>{try{const x=await api("/identity",{label:el("sshLabel").value});data.identities.push(x);el("sshIdentity").add(new Option(x.label,x.ref));el("sshIdentity").value=x.ref;update();}catch(e){el("sshResult").textContent=e.message;}};
- el("sshImport").onclick=()=>{if(location.protocol!=="https:"){el("sshResult").textContent="La importació de claus privades requereix HTTPS.";return;}el("sshFile").click();};
+ el("sshImport").onclick=()=>{if(location.protocol!=="https:"){el("sshResult").textContent=window.PCCI18n.t("La importació de claus privades requereix HTTPS.");return;}el("sshFile").click();};
  el("sshFile").onchange=async()=>{try{const file=el("sshFile").files[0];if(!file)return;if(file.size>65536)throw Error("Fitxer massa gran");const x=await api("/import",{label:el("sshLabel").value,private_key:await file.text()});if(!x.ok)throw Error(x.error);if(!Array.from(el("sshIdentity").options).some(o=>o.value===x.ref))el("sshIdentity").add(new Option(x.label,x.ref));el("sshIdentity").value=x.ref;update();el("sshResult").textContent=x.reused?"Identitat existent reutilitzada.":"Identitat importada.";}catch(e){el("sshResult").textContent=e.message;}finally{el("sshFile").value="";}};
  el("sshCopy").onclick=async()=>{if(!prepared)return;if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(prepared.command);}else{el("sshPublic").select();document.execCommand("copy");}};
  el("sshVerify").onclick=async()=>{try{if(!prepared)throw Error("Primer detecta el servidor.");const fingerprint=el("sshHostKey").value.match(/SHA256:[A-Za-z0-9+/]+/)?.[0];if(fingerprint!==prepared.fingerprint)throw Error("El fingerprint no coincideix.");const x=await api("/network",{...payload(),host_key_records:prepared.record,confirmed_fingerprint:fingerprint});el("sshResult").textContent=x.ok?"Connexió verificada i desada.":x.error;}catch(e){el("sshResult").textContent=e.message;}};

@@ -275,11 +275,66 @@ def module_widget_rows(widget, data):
                     add(domain, domain, "Desconegut")
                 elif check.get("health") == "Crític" or (not check.get("health") and (not check.get("reachable") or (check.get("status") or 0) >= 500 or check.get("status") == 404)):
                     add(domain, domain, "Crític", summary="HTTP "+str(check.get("status") or "sense resposta"))
+
+    elif provider.startswith("overview."):
+        def metric(key, label, value, percent=None, status="OK"):
+            rows.append(dict(id=str(key), label=str(label), value=str(value),
+                             status=status, percent=percent))
+        def rate(value):
+            return f"{value / 1024**2:.2f} MiB/s"
+        if provider == "overview.infrastructure":
+            for key, item in data.get("features", {}).items():
+                if item.get("enabled") is False:
+                    continue
+                status = "OK" if item.get("available") else "Desconegut"
+                metric(key, key, status, status=status)
+        elif provider == "overview.resources":
+            for key, label, fraction in (
+                ("cpu", "CPU", data.get("cpu")),
+                ("memory", "RAM", data.get("memory", {}).get("used", 0) / data["memory"]["total"] if data.get("memory", {}).get("total") else None),
+            ):
+                if fraction is not None:
+                    p = round(100 * fraction, 1)
+                    metric(key, label, f"{p:g}%", p, "Crític" if p >= widget.get("critical", 95) else "Avís" if p >= widget.get("warning", 80) else "OK")
+        elif provider in {"overview.capacity", "overview.zfs"}:
+            for source, pools in (("Proxmox", data.get("pools", [])), ("TrueNAS", data.get("truenas_pools", []))):
+                for pool in pools:
+                    name = pool.get("name", "?")
+                    health = str(pool.get("health") or "UNKNOWN").upper()
+                    status = "OK" if health == "ONLINE" else "Avís" if health == "DEGRADED" else "Desconegut" if health == "UNKNOWN" else "Crític"
+                    p = pool.get("usage")
+                    if provider == "overview.capacity":
+                        if p is None:
+                            continue
+                        status = "Crític" if p >= widget.get("critical", 95) else "Avís" if p >= widget.get("warning", 80) else status
+                        metric(source+"/"+name, name, f"{p:g}%", p, status)
+                    else:
+                        metric(source+"/"+name, name, health, status=status)
+        elif provider == "overview.ssl":
+            for item in data.get("hosts", []):
+                if item.get("enabled"):
+                    for domain in item.get("domains", []):
+                        configured = bool(item.get("certificate_id"))
+                        metric(domain, domain, "Configurat" if configured else "Sense certificat", status="Desconegut" if configured else "Avís")
+        elif provider in {"overview.io", "overview.traffic"}:
+            for item in data.get("rates", []):
+                metric(item["id"], item["label"], " · ".join(rate(v) for v in item["values"]))
+        elif provider == "overview.internet":
+            for name, item in data.get("tests", {}).items():
+                if isinstance(item, dict):
+                    metric(name, name, str(item.get("status") or "Últim test"), status="Desconegut")
+        elif provider == "overview.deployments":
+            for item in data.get("projects", []):
+                name = item.get("name") or item.get("id")
+                if name:
+                    metric(name, name, str(item.get("state") or item.get("status") or "Desconegut"), status="Desconegut")
+        if not rows:
+            metric("unknown", "Dades", "No disponibles", status="Desconegut")
     selection = set(widget.get("selection", []))
     if selection:
         rows = [r for r in rows if r["id"] in selection or r["label"] in selection]
     if widget.get("only_problems"):
-        normal = {"Programat", "Exclòs", "Sense accions disponibles", "UP", "up", "Habilitat"}
+        normal = {"OK", "Programat", "Exclòs", "Sense accions disponibles", "UP", "up", "Habilitat"}
         rows = [r for r in rows if r["status"] not in normal]
     return rows
 

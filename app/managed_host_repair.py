@@ -32,14 +32,25 @@ for cid in $ids; do
     case "$file" in /*/compose.yml|/*/compose.yaml|/*/docker-compose.yml|/*/docker-compose.yaml) ;; *) echo "Unsupported Compose path" >&2; exit 2;; esac
     test -f "$file" && test ! -L "$file"
     test "$(readlink -f -- "$file")" = "$file"
+    parent=$(dirname -- "$file")
+    while [ "$parent" != / ]; do
+      if ! runuser -u controlcenter -- test -x "$parent"; then
+        printf 'Granting traversal: %s\\n' "$parent"
+        setfacl -m u:controlcenter:--x "$parent"
+      fi
+      parent=$(dirname -- "$parent")
+    done
     if ! runuser -u controlcenter -- test -r "$file"; then
+      printf 'Granting Compose read: %s\\n' "$file"
       setfacl -m u:controlcenter:r-- "$file"
     fi
-    runuser -u controlcenter -- test -r "$file"
+    runuser -u controlcenter -- test -r "$file" || { echo "Compose still unreadable: $file" >&2; exit 1; }
+    printf 'Compose read OK: %s\\n' "$file"
   done
   IFS=$oldifs
 done
 usermod -aG docker controlcenter
-runuser -u controlcenter -- docker ps -q >/dev/null
+runuser -u controlcenter -- docker ps -q >/dev/null || { echo "Docker access failed" >&2; exit 1; }
+echo "PCC update permissions OK"
 PCC_REPAIR
 """

@@ -333,6 +333,11 @@ function appVersion(app){
   return imageVersion(app.components[0]?.image);
 }
 
+function pccDisplayMessage(value){
+  const message=String(value??"");
+  return window.PCCI18n?.t(message)??message;
+}
+
 function setHead(title,subtitle,badges=[]){
   if(title!=="Apps"){
     document.getElementById("globalAppSearchHead")?.remove();
@@ -453,7 +458,7 @@ function openContainerAppPolicyDialog(resourceId){
     const target=dialog.querySelector("[data-policy-error]");
     if(!target)return;
     target.hidden=false;
-    target.textContent=error?.message||"No s'ha pogut aplicar el canvi.";
+    target.textContent=pccDisplayMessage(error?.message||"No s'ha pogut aplicar el canvi.");
   };
   dialog.querySelectorAll("[data-policy]").forEach(button=>button.onclick=async()=>{
     try{ await setContainerAppPolicy(appManagement.host_id,button.dataset.policy); closeContainerAppPolicyDialog(); openContainerAppPolicyDialog(resourceId); }
@@ -491,7 +496,7 @@ async function loadContainerRuntimeHealth(resource){
     target.innerHTML=`<div class="pcc-runtime-summary warning"><span><strong data-i18n="No s’ha pogut verificar la gestió PCC">No s’ha pogut verificar la gestió PCC</strong><small>${esc(health.detail||health.error||"Revisa la connectivitat del Managed App Host.")}</small></span></div>`;
   }catch(error){
     if(token!==containerRuntimeHealthToken)return;
-    target.innerHTML=`<div class="pcc-runtime-summary warning"><span><strong data-i18n="Gestió PCC no disponible">Gestió PCC no disponible</strong><small>${esc(error?.message||"No s’ha pogut comprovar el runtime del host.")}</small></span></div>`;
+    target.innerHTML=`<div class="pcc-runtime-summary warning"><span><strong data-i18n="Gestió PCC no disponible">Gestió PCC no disponible</strong><small>${esc(pccDisplayMessage(error?.message||"No s’ha pogut comprovar el runtime del host."))}</small></span></div>`;
   }
 }
 
@@ -524,7 +529,7 @@ function openPccRuntimeDialog(resource,data){
       errorBox.textContent="";
     }catch(error){
       errorBox.hidden=false;
-      errorBox.textContent=error.message||"No s'ha pogut copiar. Selecciona l'ordre manualment.";
+      errorBox.textContent=pccDisplayMessage(error.message||"No s'ha pogut copiar. Selecciona l'ordre manualment.");
     }
   };
   dialog.querySelector('[data-verify-runtime]').onclick=async()=>{
@@ -534,7 +539,7 @@ function openPccRuntimeDialog(resource,data){
       const fresh=await response.json();
       if(!response.ok||fresh.ok===false||fresh.health?.status!=="current")throw new Error("Els components encara no coincideixen amb aquesta versió de PCC.");
       closePccRuntimeDialog(); loadContainerRuntimeHealth(resource);
-    }catch(error){const box=dialog.querySelector('[data-runtime-error]');box.hidden=false;box.textContent=error.message;button.disabled=false;button.textContent=window.PCCI18n.t("Tornar a verificar");}
+    }catch(error){const box=dialog.querySelector('[data-runtime-error]');box.hidden=false;box.textContent=pccDisplayMessage(error.message);button.disabled=false;button.textContent=window.PCCI18n.t("Tornar a verificar");}
   };
 }
 
@@ -2143,7 +2148,7 @@ async function runAppAction(ct,name,action,state,message){
     const box=document.getElementById("actionStatus");
     if(box){
       box.className="action-progress ko";
-      box.textContent="✕ "+e.message;
+      box.textContent="✕ "+pccDisplayMessage(e.message);
     }
   }
 }
@@ -2263,7 +2268,7 @@ async function restartApp(ct,name){
     const box=document.getElementById("actionStatus");
     if(box){
       box.className="action-progress ko";
-      box.textContent="✕ "+e.message;
+      box.textContent="✕ "+pccDisplayMessage(e.message);
     }
   }
 }
@@ -2557,7 +2562,7 @@ async function startUpdatePreflight(key){
             ✕ No s'han pogut executar les comprovacions
           </div>
           <div class="muted">
-            ${esc(error.message||String(error))}
+            ${esc(pccDisplayMessage(error.message||String(error)))}
           </div>
         </div>
       `;
@@ -3122,7 +3127,7 @@ async function startDockerComposePrepare(key,app){
           </div>
         </div>
         <div class="preflight-check-message">
-          ${esc(String(error.message||error))}
+          ${esc(pccDisplayMessage(String(error.message||error)))}
         </div>
       `;
     }
@@ -3224,7 +3229,7 @@ async function executePreparedRadarrUpdate(sessionId,key){
         <div class="preflight-verdict blocked">
           <strong data-i18n="Actualització fallida">Actualització fallida</strong>
           <span>
-            ${esc(String(error.message||error))}
+            ${esc(pccDisplayMessage(String(error.message||error)))}
           </span>
         </div>
       `;
@@ -3340,7 +3345,7 @@ async function startUpdatePrepare(key){
         <div class="detail-label" data-i18n="Prepare Update">Prepare Update</div>
         <div class="preflight-verdict blocked">
           <strong data-i18n="✕ Preparació fallida">✕ Preparació fallida</strong>
-          <span>${esc(String(error.message||error))}</span>
+          <span>${esc(pccDisplayMessage(String(error.message||error)))}</span>
         </div>
       </div>
     `;
@@ -3580,7 +3585,7 @@ async function executeGenericPreparedUpdate(sessionId,key){
         <div class="detail-label" data-i18n="Update">Update</div>
         <div class="preflight-verdict blocked">
           <strong data-i18n="✕ Actualització fallida">✕ Actualització fallida</strong>
-          <span>${esc(String(error.message||error))}</span>
+          <span>${esc(pccDisplayMessage(String(error.message||error)))}</span>
         </div>
       </div>
     `;
@@ -3713,7 +3718,7 @@ async function executePreparedImmichUpdate(sessionId){
       <div class="update-block">
         <div class="preflight-verdict blocked">
           <strong data-i18n="Update failed">Update failed</strong>
-          <span>${esc(String(error.message||error))}</span>
+          <span>${esc(pccDisplayMessage(String(error.message||error)))}</span>
         </div>
       </div>
 
@@ -5244,7 +5249,7 @@ function showDiscoverInstallDialog(app,state={}){
     content=`
       <div class="discover-install-state">
         <strong>No s'ha pogut preparar la instal·lació</strong>
-        <span>${esc(state.error)}</span>
+        <span>${esc(pccDisplayMessage(state.error))}</span>
       </div>
     `;
   }else{
@@ -7421,7 +7426,7 @@ async function loadDiscoverApps(targetAppId=null){
     if(workspace){
       workspace.innerHTML=`
         <div class="discover-empty">
-          No s'ha pogut carregar el catàleg: ${esc(error.message)}
+          ${esc(pccDisplayMessage("No s'ha pogut carregar el catàleg:"))} ${esc(pccDisplayMessage(error.message))}
         </div>`;
     }
   }
@@ -8715,14 +8720,14 @@ function wireOverviewWidgetEditor(){
     const input=dialog.querySelector("textarea"), error=dialog.querySelector("[role=alert]");
     input.value=initial?JSON.stringify(initial,null,2):"";
     const file=document.createElement("input");file.type="file";file.accept=".json,.pccwidget,application/json";file.setAttribute("aria-label","Importar fitxer de widget");
-    file.onchange=async()=>{try{const selected=file.files[0];if(!selected)return;if(selected.size>65536)throw Error("Fitxer massa gran");const value=JSON.parse(await selected.text());if(!value.provider||!value.id)throw Error("Cal un fitxer de widget, no el kit SDK");input.value=JSON.stringify(value,null,2);error.textContent="";}catch(e){error.textContent=e.message;}};
+    file.onchange=async()=>{try{const selected=file.files[0];if(!selected)return;if(selected.size>65536)throw Error("Fitxer massa gran");const value=JSON.parse(await selected.text());if(!value.provider||!value.id)throw Error("Cal un fitxer de widget, no el kit SDK");input.value=JSON.stringify(value,null,2);error.textContent="";}catch(e){error.textContent=pccDisplayMessage(e.message);}};
     input.before(file);
     const refreshLabel=document.createElement("label");
     refreshLabel.style.cssText="display:flex;align-items:center;gap:8px;margin:10px 0";
     refreshLabel.textContent=window.PCCI18n.t("Refresc (segons)");
     const refreshInput=document.createElement("input");refreshInput.type="number";refreshInput.step="1";refreshInput.max="3600";refreshInput.style.width="90px";
     function syncRefresh(){try{const w=JSON.parse(input.value);refreshInput.min=["overview.resources","overview.traffic","network.interfaces"].includes(w.provider)?"1":["overview.traffic","overview.io","overview.resources","network.interfaces","overview.internet"].includes(w.provider)?"5":"30";refreshInput.value=w.refresh_seconds??60;}catch(e){}}
-    refreshInput.oninput=()=>{try{const w=JSON.parse(input.value);w.refresh_seconds=Number(refreshInput.value);input.value=JSON.stringify(w,null,2);error.textContent="";}catch(e){error.textContent=e.message;}};
+    refreshInput.oninput=()=>{try{const w=JSON.parse(input.value);w.refresh_seconds=Number(refreshInput.value);input.value=JSON.stringify(w,null,2);error.textContent="";}catch(e){error.textContent=pccDisplayMessage(e.message);}};
     input.addEventListener("input",syncRefresh);file.addEventListener("change",()=>{const f=file.files[0];if(f)f.text().then(()=>setTimeout(syncRefresh,0));});
     refreshLabel.append(refreshInput);input.before(refreshLabel);syncRefresh();
 
@@ -8732,7 +8737,7 @@ function wireOverviewWidgetEditor(){
     const sslOptions=[["expired","Caducats"],["expiring","A punt de caducar"],["missing","Sense certificat"],["unknown","Caducitat no verificada"],["valid","Vigents"]];
     for(const [key,label] of sslOptions){const line=document.createElement("label"),cb=document.createElement("input");cb.type="checkbox";cb.dataset.sslFilter=key;line.append(cb,document.createTextNode(" "+label));sslPicker.append(line);}
     function syncSSL(){try{const w=JSON.parse(input.value);sslPicker.hidden=w.provider!=="overview.ssl";sslPicker.style.display=sslPicker.hidden?"none":"grid";sslPicker.querySelector("[data-ssl-days]").value=w.ssl_days??30;for(const cb of sslPicker.querySelectorAll("[data-ssl-filter]"))cb.checked=(w.ssl_filters??sslOptions.map(o=>o[0])).includes(cb.dataset.sslFilter);}catch(e){}}
-    sslPicker.onchange=()=>{try{const w=JSON.parse(input.value);w.ssl_days=Number(sslPicker.querySelector("[data-ssl-days]").value);w.ssl_filters=Array.from(sslPicker.querySelectorAll("[data-ssl-filter]:checked"),cb=>cb.dataset.sslFilter);input.value=JSON.stringify(w,null,2);error.textContent="";}catch(e){error.textContent=e.message;}};
+    sslPicker.onchange=()=>{try{const w=JSON.parse(input.value);w.ssl_days=Number(sslPicker.querySelector("[data-ssl-days]").value);w.ssl_filters=Array.from(sslPicker.querySelectorAll("[data-ssl-filter]:checked"),cb=>cb.dataset.sslFilter);input.value=JSON.stringify(w,null,2);error.textContent="";}catch(e){error.textContent=pccDisplayMessage(e.message);}};
     input.before(sslPicker);input.addEventListener("input",syncSSL);file.addEventListener("change",()=>{const f=file.files[0];if(f)f.text().then(()=>setTimeout(syncSSL,0));});syncSSL();
     if(initial?.id==="apps.status"){
       const picker=document.createElement("fieldset");picker.innerHTML="<legend>Aplicacions a seguir (màxim 3)</legend>";
@@ -8742,7 +8747,7 @@ function wireOverviewWidgetEditor(){
         const label=document.createElement("label");label.style.display="block";
         const cb=document.createElement("input");cb.type="checkbox";cb.checked=chosen.has(option.id)||chosen.has(option.label);
         if(cb.checked){chosen.delete(option.label);chosen.add(option.id);}
-        cb.onchange=()=>{if(cb.checked&&chosen.size>=3){cb.checked=false;return;}if(cb.checked)chosen.add(option.id);else chosen.delete(option.id);try{const w=JSON.parse(input.value);w.selection=[...chosen];input.value=JSON.stringify(w,null,2);}catch(e){error.textContent=e.message;}};
+        cb.onchange=()=>{if(cb.checked&&chosen.size>=3){cb.checked=false;return;}if(cb.checked)chosen.add(option.id);else chosen.delete(option.id);try{const w=JSON.parse(input.value);w.selection=[...chosen];input.value=JSON.stringify(w,null,2);}catch(e){error.textContent=pccDisplayMessage(e.message);}};
         label.append(cb,document.createTextNode(" "+option.label+" · "+option.id.split("/")[0]));picker.append(label);
       }
       input.before(picker);
@@ -8761,7 +8766,7 @@ function wireOverviewWidgetEditor(){
         const widget=await validate();
         const url=URL.createObjectURL(new Blob([JSON.stringify(widget,null,2)],{type:"application/json"}));
         const link=document.createElement("a");link.href=url;link.download=widget.id+".json";link.click();URL.revokeObjectURL(url);
-      }catch(e){error.textContent=e.message;}
+      }catch(e){error.textContent=pccDisplayMessage(e.message);}
     };
     dialog.querySelector("[data-save]").onclick=async()=>{
       try{
@@ -8782,7 +8787,7 @@ function wireOverviewWidgetEditor(){
           zones.push({id:overviewWidgetInstanceId(),type:"widget",feature_id:feature,section_id:"main",size:"medium",visible:true,config:{widget},...rect,label:widget.title,feature:overviewCache.feature_states?.[feature],widgets:[]});
         }
         overviewApplyDraftLayout(overviewDraft);overviewMarkDraftDirty();dialog.close();renderOverview();
-      }catch(e){error.textContent=e.message;}
+      }catch(e){error.textContent=pccDisplayMessage(e.message);}
     };
     dialog.showModal();
   }
@@ -9942,7 +9947,7 @@ function settingsIntegrationsHtml(providers){
         <div class="settings-row">
           <div>
             <strong>${esc(id)}</strong>
-            <span>${esc(status.reason||status.error||"")}</span>
+            <span>${esc(pccDisplayMessage(status.reason||status.error||""))}</span>
           </div>
           <div class="settings-integration-actions">
             ${overviewBadge(status.status)}
@@ -10582,7 +10587,7 @@ function managedAppHostSetupHtml(){
         <h2 data-i18n="Selecciona els hosts que vols gestionar">Selecciona els hosts que vols gestionar</h2>
         <p>Pots seleccionar-ne un o diversos. PCC comprovarà què necessita cadascun abans de fer cap canvi.</p>
       </div>`:""}
-    ${setup.error?`<div class="setup-feedback error">${esc(setup.error)}</div>`:""}
+    ${setup.error?`<div class="setup-feedback error">${esc(pccDisplayMessage(setup.error))}</div>`:""}
     ${setup.batchActive&&setup.batchPlans?managedHostBatchReviewHtml(setup):""}
     ${setup.candidates===null?`
       <div class="managed-host-loading" data-i18n="Carregant recursos descoberts…">Carregant recursos descoberts…</div>
@@ -10592,7 +10597,7 @@ function managedAppHostSetupHtml(){
         <div class="managed-host-result-head"><h3>Una sola ordre per ${(setup.batchBootstrap.entries||[]).filter(item=>item.ok).length} hosts</h3><span class="overview-badge temporary_access">PVE</span></div>
         <p>Aquesta ordre només crea l'accés temporal PCC als hosts seleccionats. No instal·la Docker, no toca storage i no prepara els hosts.</p>
         ${setup.bootstrapCollapsed?`<div class="setup-feedback success"><strong data-i18n="✓ Ordre copiada">✓ Ordre copiada</strong><small>Instruccions plegades. <button class="mini-btn" data-managed-host-show-bootstrap data-i18n="Mostrar instruccions">Mostrar instruccions</button></small></div>`:`<pre class="managed-host-command">${esc(setup.batchBootstrap.command)}</pre><div class="managed-host-bootstrap-actions"><button class="action-btn managed-host-primary-action" data-managed-host-copy-batch-bootstrap>Copiar ordre per als ${(setup.batchBootstrap.entries||[]).filter(item=>item.ok).length} hosts</button>${managedHostCopyFeedbackHtml(setup,"batch-bootstrap")}</div>`}
-        <div class="managed-host-batch-status">${(setup.batchBootstrap.entries||[]).map(item=>`<span class="${item.ok?"pending":"error"}">${item.ok?"○":"!"} ${esc(item.name||item.resource_id)}${item.ok?"":` · ${esc(item.error||"No preparable")}`}</span>`).join("")}</div>
+        <div class="managed-host-batch-status">${(setup.batchBootstrap.entries||[]).map(item=>`<span class="${item.ok?"pending":"error"}">${item.ok?"○":"!"} ${esc(item.name||item.resource_id)}${item.ok?"":` · ${esc(pccDisplayMessage(item.error||"No preparable"))}`}</span>`).join("")}</div>
       </div>
     `:selecting&&!setup.batchActive?`
       <div class="managed-host-candidates">
@@ -10661,7 +10666,7 @@ function managedHostBatchReviewHtml(setup=managedHostSetup){
     <p>${subtitle}</p>
     ${rows}
     ${!run?`<label class="managed-host-batch-confirm"><input id="managedHostBatchConfirm" type="checkbox"> <span>He revisat el resum i autoritzo els canvis indicats per a tots els hosts preparables.</span></label>`:""}
-    ${run?.failed?.length?`<div class="setup-feedback error">${run.failed.map(x=>`${esc(x.name||x.id)} · ${esc(x.error)}`).join("<br>")}</div>`:""}
+    ${run?.failed?.length?`<div class="setup-feedback error">${run.failed.map(x=>`${esc(x.name||x.id)} · ${esc(pccDisplayMessage(x.error))}`).join("<br>")}</div>`:""}
   </div>`;
 }
 
@@ -10910,7 +10915,7 @@ function managedHostBootstrapHtml(setup,preflight){
     <div class="managed-host-manual-return"><strong>3.</strong><span>Quan l'ordre hagi acabat, torna aquí i prem «Ja he executat l'ordre · Verificar i continuar».</span></div>
     <div class="managed-host-passed-summary">✓ Preflight read-only completat</div>
     ${verification?.status==="checking"?`<div class="setup-feedback info" role="status">Comprovant si PCC ja pot connectar i executant la inspecció dependent…</div>`:""}
-    ${verification?.status==="failed"?`<div class="setup-feedback error" role="alert"><strong>${esc(verification.message)}</strong>${verification.detail?`<small>${esc(verification.detail)}</small>`:""}</div>`:""}
+    ${verification?.status==="failed"?`<div class="setup-feedback error" role="alert"><strong>${esc(pccDisplayMessage(verification.message))}</strong>${verification.detail?`<small>${esc(verification.detail)}</small>`:""}</div>`:""}
     ${managedHostInlineActionButtonsHtml(setup,preflight.next_action||{})}
     <details class="managed-host-technical">
       <summary>Detall tècnic i verificació</summary>
@@ -10943,7 +10948,7 @@ function managedHostAssistedActionHtml(setup,preflight){
     </div>
     <div class="managed-host-manual-return"><strong>3.</strong><span>Torna aquí i prem «Ja he executat l'ordre · Verificar i continuar».</span></div>
     ${verification?.status==="checking"?`<div class="setup-feedback info" role="status">Tornant a consultar Proxmox…</div>`:""}
-    ${verification?.status==="failed"?`<div class="setup-feedback error" role="alert"><strong>${esc(verification.message)}</strong>${verification.detail?`<small>${esc(verification.detail)}</small>`:""}</div>`:""}
+    ${verification?.status==="failed"?`<div class="setup-feedback error" role="alert"><strong>${esc(pccDisplayMessage(verification.message))}</strong>${verification.detail?`<small>${esc(verification.detail)}</small>`:""}</div>`:""}
     ${managedHostInlineActionButtonsHtml(setup,nextAction)}
     <details class="managed-host-technical">
       <summary>Detall / Fer-ho manualment</summary>
@@ -10968,7 +10973,7 @@ function managedHostRestartActionHtml(setup,preflight){
       <div class="managed-host-bootstrap-actions"><button class="action-btn primary" data-managed-host-copy-restart data-i18n="Copiar ordre">Copiar ordre</button>${managedHostCopyFeedbackHtml(setup,"restart")}</div>
       <div class="managed-host-manual-return"><strong>3.</strong><span>Torna aquí quan el contenidor estigui running.</span></div>`}
     ${verification?.status==="checking"?`<div class="setup-feedback info managed-host-live-status" role="status"><span></span><strong>${esc(verification.message||`Reiniciant ${restart.name||"el contenidor"}…`)}</strong><small>PCC comprova Proxmox i continuarà automàticament quan el guest estigui preparat.</small></div>`:""}
-    ${verification?.status==="failed"?`<div class="setup-feedback error" role="alert"><strong>${esc(verification.message)}</strong>${verification.detail?`<small>${esc(verification.detail)}</small>`:""}</div>`:""}
+    ${verification?.status==="failed"?`<div class="setup-feedback error" role="alert"><strong>${esc(pccDisplayMessage(verification.message))}</strong>${verification.detail?`<small>${esc(verification.detail)}</small>`:""}</div>`:""}
     ${managedHostInlineActionButtonsHtml(setup,nextAction)}
   </div>`;
 }
@@ -10977,7 +10982,7 @@ function managedHostCopyFeedbackHtml(setup,target){
   const feedback=setup.copyFeedback;
   if(!feedback||feedback.target!==target)return "";
   if(feedback.status==="copied")return `<span class="managed-host-copy-status" role="status" data-i18n="✓ Copiat">✓ Copiat</span>`;
-  return `<span class="managed-host-copy-status error" role="alert">${esc(feedback.message||"No s'ha pogut copiar. Selecciona l'ordre manualment.")}</span>`;
+  return `<span class="managed-host-copy-status error" role="alert">${esc(pccDisplayMessage(feedback.message||"No s'ha pogut copiar. Selecciona l'ordre manualment."))}</span>`;
 }
 
 function managedHostPlanHtml(plan){
@@ -11024,7 +11029,7 @@ function managedHostSessionHtml(session,selected){
       <div class="managed-host-operation-phase ${esc(item.status)}">
         <span class="managed-host-phase-indicator"></span><div><strong>${esc(item.label)}</strong><small>${esc(item.detail||"")}</small></div><em>${esc(managedHostSessionStatusLabel(item.status))}</em>
       </div>`).join("")}</div>
-    ${session.error?`<div class="setup-feedback error" role="alert"><strong>La fase no s'ha pogut completar.</strong><small>${esc(session.error)}</small></div>`:""}
+    ${session.error?`<div class="setup-feedback error" role="alert"><strong>${esc(pccDisplayMessage("La fase no s'ha pogut completar."))}</strong><small>${esc(pccDisplayMessage(session.error))}</small></div>`:""}
     ${session.status==="completed"?`<div class="setup-feedback success"><strong data-i18n="Managed App Host validat i registrat.">Managed App Host validat i registrat.</strong><small>Apps ja reconeix ${esc(name)} com a host managed.</small></div>`:""}
     ${managedHostSetup.plan?`<details class="managed-host-technical managed-host-operation-plan"><summary>Pla i rollback</summary>${managedHostPlanDetailsHtml(managedHostSetup.plan)}</details>`:""}
   </div>`;
@@ -11367,7 +11372,7 @@ async function copyManagedHostCommand(command,target,rerender){
     managedHostSetup.copyFeedback={
       target,
       status:"error",
-      message:error.message||"No s'ha pogut copiar. Selecciona l'ordre manualment."
+      message:pccDisplayMessage(error.message||"No s'ha pogut copiar. Selecciona l'ordre manualment.")
     };
   }
   rerender();
@@ -11739,7 +11744,7 @@ function renderSetupRecovery(status){
         <dl class="setup-state-list">
           <div><dt>Estat</dt><dd>${esc(status.site_config.status)}</dd></div>
           <div><dt>Fitxer</dt><dd>${esc(status.site_config.path||"—")}</dd></div>
-          <div><dt>Error</dt><dd>${esc(status.site_config.error||"—")}</dd></div>
+          <div><dt>Error</dt><dd>${esc(pccDisplayMessage(status.site_config.error||"—"))}</dd></div>
         </dl>
       </div>
     </section>`;
@@ -13143,7 +13148,7 @@ async function render(){
     console.error(e);
     document.getElementById("globalStatus").textContent=window.PCCI18n.t("Error de connexió");
     if(page==="projects"&&document.querySelector("#pcc-default-qa table"))return;
-    document.getElementById("content").innerHTML='<div class="card status ko">No s’han pogut carregar les dades. '+esc(e.message||e)+'</div>';
+    document.getElementById("content").innerHTML='<div class="card status ko">'+esc(pccDisplayMessage("No s’han pogut carregar les dades."))+' '+esc(pccDisplayMessage(e.message||e))+'</div>';
   }
 }
 
@@ -13344,7 +13349,7 @@ async function refreshLogs(){
 
   }catch(e){
     status.textContent=window.PCCI18n.t("Error");
-    output.textContent=e.message;
+    output.textContent=pccDisplayMessage(e.message);
   }
 }
 
@@ -13583,7 +13588,7 @@ async function startAppUninstall(){
         body.appendChild(errorBox);
       }
 
-      errorBox.textContent=error.message;
+      errorBox.textContent=pccDisplayMessage(error.message);
     }
   }
 }
@@ -14051,13 +14056,13 @@ async function renderSshSettings(storage=false){
  if(el("sshOpen"))el("sshOpen").onclick=()=>{target="proxmox";el("sshTitle").textContent=window.PCCI18n.t("Accés a Proxmox");el("sshHost").value=data.proxmox_host||"";el("sshUser").value="root";update();el("sshWizard").hidden=false;};
  if(el("sshTrueNAS"))el("sshTrueNAS").onclick=()=>{target="truenas";el("sshTitle").textContent=window.PCCI18n.t("Emmagatzematge extern · TrueNAS");const existing=data.connections.find(x=>x.module==="TrueNAS / Discos");el("sshHost").value=existing?.host||"";el("sshUser").value=existing?.user||"";el("sshIdentity").value=existing?.ref||"";update();el("sshWizard").hidden=false;};
  el("sshClose").onclick=()=>{el("sshWizard").hidden=true;};
- el("sshNext").onclick=async()=>{if(!el("sshIdentity").value){el("sshResult").textContent=window.PCCI18n.t("Selecciona o genera una identitat.");return;}try{const selected=payload();const reuse=await api("/reuse",selected);if(!reuse.ok)throw Error(reuse.error);if(reuse.reused){el("sshResult").textContent=window.PCCI18n.t("Connexió existent verificada i reutilitzada.");return;}const x=await api("/prepare",selected);if(!x.ok)throw Error(x.error);if(JSON.stringify(selected)!==JSON.stringify(payload()))return;prepared=x;el("sshPublic").value=x.command;el("sshConsoleTarget").textContent=window.PCCI18n.t("Executa la comanda a")+" "+selected.host+" "+window.PCCI18n.t("amb l’usuari")+" "+selected.user+" "+window.PCCI18n.t("(no a la consola d’un altre servidor).");el("sshFingerprint").textContent=x.fingerprint;el("sshStep2").hidden=false;el("sshResult").textContent="";}catch(e){el("sshResult").textContent=e.message;}};
- el("sshGenerate").onclick=async()=>{try{const x=await api("/identity",{label:el("sshLabel").value});data.identities.push(x);el("sshIdentity").add(new Option(x.label,x.ref));el("sshIdentity").value=x.ref;update();}catch(e){el("sshResult").textContent=e.message;}};
+ el("sshNext").onclick=async()=>{if(!el("sshIdentity").value){el("sshResult").textContent=window.PCCI18n.t("Selecciona o genera una identitat.");return;}try{const selected=payload();const reuse=await api("/reuse",selected);if(!reuse.ok)throw Error(reuse.error);if(reuse.reused){el("sshResult").textContent=window.PCCI18n.t("Connexió existent verificada i reutilitzada.");return;}const x=await api("/prepare",selected);if(!x.ok)throw Error(x.error);if(JSON.stringify(selected)!==JSON.stringify(payload()))return;prepared=x;el("sshPublic").value=x.command;el("sshConsoleTarget").textContent=window.PCCI18n.t("Executa la comanda a")+" "+selected.host+" "+window.PCCI18n.t("amb l’usuari")+" "+selected.user+" "+window.PCCI18n.t("(no a la consola d’un altre servidor).");el("sshFingerprint").textContent=x.fingerprint;el("sshStep2").hidden=false;el("sshResult").textContent="";}catch(e){el("sshResult").textContent=pccDisplayMessage(e.message);}};
+ el("sshGenerate").onclick=async()=>{try{const x=await api("/identity",{label:el("sshLabel").value});data.identities.push(x);el("sshIdentity").add(new Option(x.label,x.ref));el("sshIdentity").value=x.ref;update();}catch(e){el("sshResult").textContent=pccDisplayMessage(e.message);}};
  el("sshImport").onclick=()=>{if(location.protocol!=="https:"){el("sshResult").textContent=window.PCCI18n.t("La importació de claus privades requereix HTTPS.");return;}el("sshFile").click();};
- el("sshFile").onchange=async()=>{try{const file=el("sshFile").files[0];if(!file)return;if(file.size>65536)throw Error(window.PCCI18n.t("Fitxer massa gran"));const x=await api("/import",{label:el("sshLabel").value,private_key:await file.text()});if(!x.ok)throw Error(x.error);if(!Array.from(el("sshIdentity").options).some(o=>o.value===x.ref))el("sshIdentity").add(new Option(x.label,x.ref));el("sshIdentity").value=x.ref;update();el("sshResult").textContent=x.reused?window.PCCI18n.t("Identitat existent reutilitzada."):window.PCCI18n.t("Identitat importada.");}catch(e){el("sshResult").textContent=e.message;}finally{el("sshFile").value="";}};
+ el("sshFile").onchange=async()=>{try{const file=el("sshFile").files[0];if(!file)return;if(file.size>65536)throw Error(window.PCCI18n.t("Fitxer massa gran"));const x=await api("/import",{label:el("sshLabel").value,private_key:await file.text()});if(!x.ok)throw Error(x.error);if(!Array.from(el("sshIdentity").options).some(o=>o.value===x.ref))el("sshIdentity").add(new Option(x.label,x.ref));el("sshIdentity").value=x.ref;update();el("sshResult").textContent=x.reused?window.PCCI18n.t("Identitat existent reutilitzada."):window.PCCI18n.t("Identitat importada.");}catch(e){el("sshResult").textContent=pccDisplayMessage(e.message);}finally{el("sshFile").value="";}};
  el("sshCopy").onclick=async()=>{if(!prepared)return;if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(prepared.command);}else{el("sshPublic").select();document.execCommand("copy");}};
- el("sshVerify").onclick=async()=>{try{if(!prepared)throw Error(window.PCCI18n.t("Primer detecta el servidor."));const fingerprint=el("sshHostKey").value.match(/SHA256:[A-Za-z0-9+/]+/)?.[0];if(fingerprint!==prepared.fingerprint)throw Error(window.PCCI18n.t("El fingerprint no coincideix."));const x=await api("/network",{...payload(),host_key_records:prepared.record,confirmed_fingerprint:fingerprint});el("sshResult").textContent=x.ok?window.PCCI18n.t("Connexió verificada i desada."):x.error;}catch(e){el("sshResult").textContent=e.message;}};
- }catch(e){root.textContent=e.message;}
+ el("sshVerify").onclick=async()=>{try{if(!prepared)throw Error(window.PCCI18n.t("Primer detecta el servidor."));const fingerprint=el("sshHostKey").value.match(/SHA256:[A-Za-z0-9+/]+/)?.[0];if(fingerprint!==prepared.fingerprint)throw Error(window.PCCI18n.t("El fingerprint no coincideix."));const x=await api("/network",{...payload(),host_key_records:prepared.record,confirmed_fingerprint:fingerprint});el("sshResult").textContent=x.ok?window.PCCI18n.t("Connexió verificada i desada."):x.error;}catch(e){el("sshResult").textContent=pccDisplayMessage(e.message);}};
+ }catch(e){root.textContent=pccDisplayMessage(e.message);}
 }
 
 

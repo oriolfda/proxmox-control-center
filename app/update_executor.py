@@ -1,4 +1,7 @@
 import shlex
+import re
+import json
+import time
 from app.image_variants import require_same_variant
 
 
@@ -93,6 +96,10 @@ def _check_version_match(action,host):
         raise RuntimeError(
             "Target version is not newer than installed version."
         )
+
+    for image in expected_images:
+        candidate=image.rsplit(":",1)[0]+":"+target
+        _run_remote(host, "docker manifest inspect "+shlex.quote(candidate)+" >/dev/null", timeout=60)
 
     return {
         "id":"version-match",
@@ -402,6 +409,28 @@ def _validate_target_version(action,host):
     }
 
 
+def _validate_forgejo_api(action,host):
+    target=action.get("target")
+    expected=re.match(r"^v?(\d+\.\d+\.\d+)", str(target or ""))
+    if not expected:
+        raise RuntimeError("Forgejo target version unavailable")
+    service=action["services"][0]
+    compose=shlex.quote(action["compose_file"])
+    command=("CID=$(sudo -n /usr/local/sbin/controlcenter-compose ps-q "+compose+" "+shlex.quote(service)+"); "
+             "test -n \"$CID\" && docker exec \"$CID\" wget -q -O - -T 5 http://127.0.0.1:3000/api/v1/version")
+    deadline=time.monotonic()+90
+    while True:
+        try:
+            version=str(json.loads(_run_remote(host,command,timeout=10)).get("version",""))
+            if version.split("+",1)[0]==expected.group(1):
+                return {"type":"forgejo_api","status":"OK","version":version}
+        except Exception:
+            pass
+        if time.monotonic()>=deadline:
+            raise RuntimeError("Forgejo API did not return expected version "+expected.group(1))
+        time.sleep(3)
+
+
 VERIFY_ACTIONS={
     "compose_config":_check_compose_config,
     "version_match":_check_version_match,
@@ -416,6 +445,7 @@ UPDATE_ACTIONS={
 
 
 VALIDATE_ACTIONS={
+    "forgejo_api":_validate_forgejo_api,
     "container_running":_validate_container_running,
     "version_match":_validate_target_version,
 }

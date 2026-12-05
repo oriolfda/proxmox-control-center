@@ -89,6 +89,9 @@ def build_plan(item, assessment):
         ],
     }
 
+    if any(c["image"].rsplit(":",1)[0].endswith("/forgejo") for c in components):
+        policy["validate"].append({"type":"forgejo_api"})
+
     phases=[]
 
     for phase_id in PHASES:
@@ -133,6 +136,9 @@ def build_plan(item, assessment):
 
             if action_type=="container_running":
                 action["compose_file"]=context["compose_file"]
+
+            if action_type=="forgejo_api":
+                action.update(compose_file=context["compose_file"], target=context["target"], services=list(context["services"]))
 
             actions.append(action)
 

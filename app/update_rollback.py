@@ -390,6 +390,7 @@ def build_rollback_plan(manifest):
             },
             {
                 "type":"container_running",
+                "compose_file":compose_file,
                 "services":services,
             },
         ],
@@ -529,9 +530,8 @@ def _live_compose_image_match(action,host):
         line.strip()
         for line in _run_remote(
             host,
-            "docker compose -f "
-            + shlex.quote(compose_file)
-            + " config --images",
+            "sudo -n /usr/local/sbin/controlcenter-compose config-images "
+            + shlex.quote(compose_file),
         ).splitlines()
         if line.strip()
     }
@@ -590,9 +590,9 @@ def _live_compose_up(action,host):
         )
 
     command=(
-        "docker compose -f "
+        "sudo -n /usr/local/sbin/controlcenter-compose up "
         + shlex.quote(compose_file)
-        + " up -d --no-deps "
+        + " "
         + " ".join(
             shlex.quote(service)
             for service in services
@@ -755,9 +755,8 @@ def _dry_run_compose_image_match(action,host):
         )
 
     command=(
-        "docker compose -f "
+        "sudo -n /usr/local/sbin/controlcenter-compose config-images "
         + shlex.quote(compose_file)
-        + " config --images"
     )
 
     output=_run_remote(

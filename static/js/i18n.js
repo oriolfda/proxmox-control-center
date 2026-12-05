@@ -40,7 +40,46 @@ const catalogs={
     "Editar": "Editar",
     "Afegir": "Afegir",
     "No disponible": "No disponible",
-    "Comprovant…": "Comprovant…"
+    "Comprovant…": "Comprovant…",
+    "Accions pendents": "Accions pendents",
+    "Estat d'aplicacions": "Estat d'aplicacions",
+    "Estat dels desplegaments": "Estat dels desplegaments",
+    "Temperatura dels discos": "Temperatura dels discos",
+    "Salut de la infraestructura": "Salut de la infraestructura",
+    "Recursos del servidor": "Recursos del servidor",
+    "Pressió de recursos": "Pressió de recursos",
+    "Dominis i proxy": "Dominis i proxy",
+    "Interfícies de xarxa": "Interfícies de xarxa",
+    "Estat d'Internet": "Estat d'Internet",
+    "Salut dels discos": "Salut dels discos",
+    "Salut ZFS": "Salut ZFS",
+    "Capacitat d'emmagatzematge": "Capacitat d'emmagatzematge",
+    "Rendiment d'emmagatzematge": "Rendiment d'emmagatzematge",
+    "Cobertura de backups": "Cobertura de backups",
+    "Certificats SSL": "Certificats SSL",
+    "Trànsit de xarxa": "Trànsit de xarxa",
+    "Physical connectors": "Physical connectors",
+    "Posicionament sticky": "Posicionament sticky",
+    "Mode normal": "Mode normal",
+    "Personalitzar Overview": "Personalitzar Overview",
+    "En execució": "En execució",
+    "Projecte": "Projecte",
+    "Correctes": "Correctes",
+    "Revisar": "Revisar",
+    "Cap incidència detectada": "Cap incidència detectada",
+    "Lectura": "Lectura",
+    "Escriptura": "Escriptura",
+    "Suma dels elements seleccionats": "Suma dels elements seleccionats",
+    "Descàrrega": "Descàrrega",
+    "Pujada": "Pujada",
+    "Latència": "Latència",
+    "Recepció": "Recepció",
+    "Enviament": "Enviament",
+    "Caducat": "Caducat",
+    "Sense certificat": "Sense certificat",
+    "HTTP sense resposta": "HTTP sense resposta",
+    "Fonts de monitorització disponibles": "Fonts de monitorització disponibles",
+    "Ocupació no disponible": "Ocupació no disponible"
   },
   "en": {
     "Overview": "Overview",
@@ -80,7 +119,46 @@ const catalogs={
     "Editar": "Edit",
     "Afegir": "Add",
     "No disponible": "Unavailable",
-    "Comprovant…": "Checking…"
+    "Comprovant…": "Checking…",
+    "Accions pendents": "Pending actions",
+    "Estat d'aplicacions": "Application status",
+    "Estat dels desplegaments": "Deployment status",
+    "Temperatura dels discos": "Disk temperature",
+    "Salut de la infraestructura": "Infrastructure health",
+    "Recursos del servidor": "Server resources",
+    "Pressió de recursos": "Resource pressure",
+    "Dominis i proxy": "Domains and proxy",
+    "Interfícies de xarxa": "Network interfaces",
+    "Estat d'Internet": "Internet status",
+    "Salut dels discos": "Disk health",
+    "Salut ZFS": "ZFS health",
+    "Capacitat d'emmagatzematge": "Storage capacity",
+    "Rendiment d'emmagatzematge": "Storage performance",
+    "Cobertura de backups": "Backup coverage",
+    "Certificats SSL": "SSL certificates",
+    "Trànsit de xarxa": "Network traffic",
+    "Physical connectors": "Physical connectors",
+    "Posicionament sticky": "Sticky positioning",
+    "Mode normal": "Normal mode",
+    "Personalitzar Overview": "Customize overview",
+    "En execució": "Running",
+    "Projecte": "Project",
+    "Correctes": "Healthy",
+    "Revisar": "Review",
+    "Cap incidència detectada": "No issues detected",
+    "Lectura": "Read",
+    "Escriptura": "Write",
+    "Suma dels elements seleccionats": "Sum of selected items",
+    "Descàrrega": "Download",
+    "Pujada": "Upload",
+    "Latència": "Latency",
+    "Recepció": "Receive",
+    "Enviament": "Send",
+    "Caducat": "Expired",
+    "Sense certificat": "No certificate",
+    "HTTP sense resposta": "HTTP no response",
+    "Fonts de monitorització disponibles": "Available monitoring sources",
+    "Ocupació no disponible": "Usage unavailable"
   },
   "es": {
     "Overview": "Vista general",
@@ -120,7 +198,46 @@ const catalogs={
     "Editar": "Editar",
     "Afegir": "Añadir",
     "No disponible": "No disponible",
-    "Comprovant…": "Comprobando…"
+    "Comprovant…": "Comprobando…",
+    "Accions pendents": "Acciones pendientes",
+    "Estat d'aplicacions": "Estado de aplicaciones",
+    "Estat dels desplegaments": "Estado de los despliegues",
+    "Temperatura dels discos": "Temperatura de los discos",
+    "Salut de la infraestructura": "Salud de la infraestructura",
+    "Recursos del servidor": "Recursos del servidor",
+    "Pressió de recursos": "Presión de recursos",
+    "Dominis i proxy": "Dominios y proxy",
+    "Interfícies de xarxa": "Interfaces de red",
+    "Estat d'Internet": "Estado de Internet",
+    "Salut dels discos": "Salud de los discos",
+    "Salut ZFS": "Salud de ZFS",
+    "Capacitat d'emmagatzematge": "Capacidad de almacenamiento",
+    "Rendiment d'emmagatzematge": "Rendimiento de almacenamiento",
+    "Cobertura de backups": "Cobertura de copias de seguridad",
+    "Certificats SSL": "Certificados SSL",
+    "Trànsit de xarxa": "Tráfico de red",
+    "Physical connectors": "Conectores físicos",
+    "Posicionament sticky": "Posicionamiento fijo",
+    "Mode normal": "Modo normal",
+    "Personalitzar Overview": "Personalizar vista general",
+    "En execució": "En ejecución",
+    "Projecte": "Proyecto",
+    "Correctes": "Correctos",
+    "Revisar": "Revisar",
+    "Cap incidència detectada": "Ninguna incidencia detectada",
+    "Lectura": "Lectura",
+    "Escriptura": "Escritura",
+    "Suma dels elements seleccionats": "Suma de los elementos seleccionados",
+    "Descàrrega": "Descarga",
+    "Pujada": "Subida",
+    "Latència": "Latencia",
+    "Recepció": "Recepción",
+    "Enviament": "Envío",
+    "Caducat": "Caducado",
+    "Sense certificat": "Sin certificado",
+    "HTTP sense resposta": "HTTP sin respuesta",
+    "Fonts de monitorització disponibles": "Fuentes de monitorización disponibles",
+    "Ocupació no disponible": "Ocupación no disponible"
   },
   "gl": {
     "Overview": "Vista xeral",
@@ -160,7 +277,46 @@ const catalogs={
     "Editar": "Editar",
     "Afegir": "Engadir",
     "No disponible": "Non dispoñible",
-    "Comprovant…": "Comprobando…"
+    "Comprovant…": "Comprobando…",
+    "Accions pendents": "Accións pendentes",
+    "Estat d'aplicacions": "Estado das aplicacións",
+    "Estat dels desplegaments": "Estado das implantacións",
+    "Temperatura dels discos": "Temperatura dos discos",
+    "Salut de la infraestructura": "Saúde da infraestrutura",
+    "Recursos del servidor": "Recursos do servidor",
+    "Pressió de recursos": "Presión de recursos",
+    "Dominis i proxy": "Dominios e proxy",
+    "Interfícies de xarxa": "Interfaces de rede",
+    "Estat d'Internet": "Estado da Internet",
+    "Salut dels discos": "Saúde dos discos",
+    "Salut ZFS": "Saúde de ZFS",
+    "Capacitat d'emmagatzematge": "Capacidade de almacenamento",
+    "Rendiment d'emmagatzematge": "Rendemento do almacenamento",
+    "Cobertura de backups": "Cobertura de copias de seguridade",
+    "Certificats SSL": "Certificados SSL",
+    "Trànsit de xarxa": "Tráfico de rede",
+    "Physical connectors": "Conectores físicos",
+    "Posicionament sticky": "Posicionamento fixo",
+    "Mode normal": "Modo normal",
+    "Personalitzar Overview": "Personalizar vista xeral",
+    "En execució": "En execución",
+    "Projecte": "Proxecto",
+    "Correctes": "Correctos",
+    "Revisar": "Revisar",
+    "Cap incidència detectada": "Non se detectaron incidencias",
+    "Lectura": "Lectura",
+    "Escriptura": "Escritura",
+    "Suma dels elements seleccionats": "Suma dos elementos seleccionados",
+    "Descàrrega": "Descarga",
+    "Pujada": "Subida",
+    "Latència": "Latencia",
+    "Recepció": "Recepción",
+    "Enviament": "Envío",
+    "Caducat": "Caducado",
+    "Sense certificat": "Sen certificado",
+    "HTTP sense resposta": "HTTP sen resposta",
+    "Fonts de monitorització disponibles": "Fontes de monitorización dispoñibles",
+    "Ocupació no disponible": "Ocupación non dispoñible"
   },
   "eu": {
     "Overview": "Ikuspegi orokorra",
@@ -200,20 +356,83 @@ const catalogs={
     "Editar": "Editatu",
     "Afegir": "Gehitu",
     "No disponible": "Ez dago erabilgarri",
-    "Comprovant…": "Egiaztatzen…"
+    "Comprovant…": "Egiaztatzen…",
+    "Accions pendents": "Egiteko ekintzak",
+    "Estat d'aplicacions": "Aplikazioen egoera",
+    "Estat dels desplegaments": "Hedapenen egoera",
+    "Temperatura dels discos": "Diskoen tenperatura",
+    "Salut de la infraestructura": "Azpiegituraren osasuna",
+    "Recursos del servidor": "Zerbitzariaren baliabideak",
+    "Pressió de recursos": "Baliabideen presioa",
+    "Dominis i proxy": "Domeinuak eta proxya",
+    "Interfícies de xarxa": "Sare-interfazeak",
+    "Estat d'Internet": "Interneteko egoera",
+    "Salut dels discos": "Diskoen osasuna",
+    "Salut ZFS": "ZFSren osasuna",
+    "Capacitat d'emmagatzematge": "Biltegiratze-ahalmena",
+    "Rendiment d'emmagatzematge": "Biltegiratzearen errendimendua",
+    "Cobertura de backups": "Babeskopien estaldura",
+    "Certificats SSL": "SSL ziurtagiriak",
+    "Trànsit de xarxa": "Sareko trafikoa",
+    "Physical connectors": "Konektore fisikoak",
+    "Posicionament sticky": "Kokapen finkoa",
+    "Mode normal": "Modu normala",
+    "Personalitzar Overview": "Ikuspegi orokorra pertsonalizatu",
+    "En execució": "Martxan",
+    "Projecte": "Proiektua",
+    "Correctes": "Zuzenak",
+    "Revisar": "Berrikusi",
+    "Cap incidència detectada": "Ez da arazorik hauteman",
+    "Lectura": "Irakurketa",
+    "Escriptura": "Idazketa",
+    "Suma dels elements seleccionats": "Hautatutako elementuen batura",
+    "Descàrrega": "Deskarga",
+    "Pujada": "Igoera",
+    "Latència": "Latentzia",
+    "Recepció": "Harrera",
+    "Enviament": "Bidalketa",
+    "Caducat": "Iraungita",
+    "Sense certificat": "Ziurtagiririk gabe",
+    "HTTP sense resposta": "HTTP erantzunik gabe",
+    "Fonts de monitorització disponibles": "Monitorizazio-iturri erabilgarriak",
+    "Ocupació no disponible": "Erabilera ez dago eskuragarri"
   }
 };
 const languages={ca:"Català",en:"English",es:"Español",gl:"Galego",eu:"Euskara"};
 let locale="ca";
 try{const saved=localStorage.getItem("pcc.locale");if(Object.hasOwn(languages,saved))locale=saved;}catch(_){}
 function t(key){return catalogs[locale][key]??catalogs.ca[key]??key;}
+
+// Overview labels may originate in the backend. Translate exact known UI labels
+// only, leaving identifiers, measurements and arbitrary diagnostic text intact.
+function applyOverview(){
+ const content=document.getElementById("content");
+ if(!content||!document.querySelector('nav [data-page="overview"].active'))return;
+ const roots=[content,document.getElementById("summary"),document.getElementById("title"),document.getElementById("globalStatus")].filter(Boolean);
+ for(const root of roots){
+ const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+ let node;while((node=walker.nextNode())){
+ if(node.parentElement.closest("script,style,pre,code,textarea,input,[contenteditable=true]"))continue;
+ const previous=overviewOriginal.get(node);
+ const raw=previous&&node.data===previous.rendered?previous.raw:node.data;
+ const key=raw.trim();
+ if(!Object.hasOwn(catalogs.ca,key))continue;
+ const rendered=raw.replace(key,t(key));
+ overviewOriginal.set(node,{raw,rendered});
+ if(node.data!==rendered)node.data=rendered;
+ }
+ }
+}
+const overviewOriginal=new WeakMap();
+
 function apply(){
  document.documentElement.lang=locale;
  document.querySelectorAll("[data-i18n]").forEach(el=>{el.textContent=t(el.dataset.i18n);});
  document.querySelectorAll("[data-i18n-title]").forEach(el=>{el.title=t(el.dataset.i18nTitle);});
  document.querySelectorAll("[data-pcc-locale]").forEach(el=>{el.value=locale;});
+ applyOverview();
 }
 function setLocale(value){if(!Object.hasOwn(languages,value))return false;locale=value;try{localStorage.setItem("pcc.locale",value);}catch(_){}apply();return true;}
 root.PCCI18n={t,setLocale,apply,languages,catalogs,get locale(){return locale;}};
-if(typeof document!=="undefined"){document.addEventListener("DOMContentLoaded",apply);document.addEventListener("change",e=>{if(e.target.matches("[data-pcc-locale]"))setLocale(e.target.value);});}
+if(typeof document!=="undefined"){document.addEventListener("DOMContentLoaded",()=>{apply();new MutationObserver(applyOverview).observe(document.body,{subtree:true,childList:true,characterData:true});});document.addEventListener("change",e=>{if(e.target.matches("[data-pcc-locale]"))setLocale(e.target.value);});}
 })(globalThis);

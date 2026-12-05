@@ -8976,7 +8976,7 @@ function overviewCurrentDragRect(){
   // A rounded pointer position can fall one grid step inside a neighbour.
   // Prefer the nearest valid quarter-grid position, without permitting overlap.
   const nearby=[];
-  for(const dx of [-0.25,0,0.25])for(const dy of [-0.25,0,0.25]){
+  for(const dx of [-0.5,-0.25,0,0.25,0.5])for(const dy of [-0.5,-0.25,0,0.25,0.5]){
     const next={...candidate,x:overviewRoundLogical(candidate.x+dx),y:overviewRoundLogical(candidate.y+dy)};
     if(overviewCanPlaceRect(next,overviewDrag.zoneId))nearby.push(next);
   }
@@ -9141,7 +9141,8 @@ function overviewShowSnapPreview(target,rect,valid){
   snap.style.top=`${viewport.py}px`;
   snap.style.width=`${viewport.pw}px`;
   snap.style.height=`${viewport.ph}px`;
-  snap.textContent=valid ? "Snap" : "Ocupat";
+  snap.textContent=valid ? (target?"Snap":"Lliure") : "Ocupat";
+  if(!target)return;
 
   const el=document.querySelector(`[data-zone="${CSS.escape(target.zone)}"]`);
   el?.classList.add("snap-target");
@@ -9528,7 +9529,7 @@ window.addEventListener("pointermove",event=>{
     }
     overviewShowSnapPreview(
       target,
-      (overviewCache?.positioning||"free")==="sticky"
+      (overviewActiveModel()?.positioning||"free")==="sticky"
         ? target.candidate
         : (overviewDrag.currentRect||target.finalRect),
       target.valid
@@ -9540,6 +9541,8 @@ window.addEventListener("pointermove",event=>{
       side_b:target.sourceSide
     } : null);
   }else{
+    const rect=overviewDrag.currentRect;
+    if(rect)overviewShowSnapPreview(null,rect,overviewCanPlaceRect(rect,overviewDrag.zoneId));
     overviewRenderConnections();
   }
 });

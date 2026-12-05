@@ -8147,6 +8147,7 @@ function overviewWidgetDefinition(zone){
   if(!widget)return widget;
   const official=overviewCache?.widget_catalog?.find(w=>w.id===widget.id);
   if(official?.html&&widget.id===widget.provider&&((widget.provider==="overview.resources"&&(widget.js?.includes("const sorted=[...valid]")||widget.js?.includes("const history=new Map();function render(rows)")||widget.js?.includes("const a=document.createElement(\'article\'),h=document.createElement(\'header\')")))||(widget.provider==="overview.deployments"&&widget.js?.includes("td.className=/^(Validat|Al dia)"))||(widget.provider==="overview.infrastructure"&&widget.js?.includes("Serveis disponibles"))))return {...widget,html:official.html,css:official.css,js:official.js};
+  if(official?.html&&widget.id===widget.provider&&["overview.io","overview.traffic"].includes(widget.provider)&&widget.js?.includes("const points=new Map()")&&widget.js?.includes("Suma dels elements seleccionats"))return {...widget,html:official.html,css:official.css,js:official.js};
   if(widget.id==="disks.temperature"&&official?.html&&widget.js?.includes("Ús compartit")&&!widget.js.includes("member_count")&&widget.js.includes("const disk=document.createElement('div')"))return {...widget,html:official.html,css:official.css,js:official.js};
   if(official?.html && widget.id===widget.provider && widget.js?.includes("const a=document.createElement(\'article\'),h=document.createElement(\'header\')") && widget.css?.startsWith("main{display:grid;gap:6px;padding:4px}article{min-width:0}") && widget.html==="<main></main>")return {...widget,html:official.html,css:official.css,js:official.js};
   if(official?.html&&widget.id===widget.provider&&widget.provider==="overview.capacity"&&widget.js===official.js&&widget.css?.startsWith("main{display:grid;gap:6px;padding:4px}"))return {...widget,css:official.css};
@@ -8673,7 +8674,7 @@ function wireOverviewWidgetEditor(){
     refreshLabel.style.cssText="display:flex;align-items:center;gap:8px;margin:10px 0";
     refreshLabel.textContent="Refresc (segons)";
     const refreshInput=document.createElement("input");refreshInput.type="number";refreshInput.step="1";refreshInput.max="3600";refreshInput.style.width="90px";
-    function syncRefresh(){try{const w=JSON.parse(input.value);refreshInput.min=["overview.traffic","overview.io","overview.resources","network.interfaces","overview.internet"].includes(w.provider)?"5":"30";refreshInput.value=w.refresh_seconds??60;}catch(e){}}
+    function syncRefresh(){try{const w=JSON.parse(input.value);refreshInput.min=w.provider==="overview.resources"?"1":["overview.traffic","overview.io","overview.resources","network.interfaces","overview.internet"].includes(w.provider)?"5":"30";refreshInput.value=w.refresh_seconds??60;}catch(e){}}
     refreshInput.oninput=()=>{try{const w=JSON.parse(input.value);w.refresh_seconds=Number(refreshInput.value);input.value=JSON.stringify(w,null,2);error.textContent="";}catch(e){error.textContent=e.message;}};
     input.addEventListener("input",syncRefresh);file.addEventListener("change",()=>{const f=file.files[0];if(f)f.text().then(()=>setTimeout(syncRefresh,0));});
     refreshLabel.append(refreshInput);input.before(refreshLabel);syncRefresh();
@@ -13105,7 +13106,7 @@ setInterval(()=>{
   if(document.visibilityState!=="visible"||overviewCustomize||onboardingActive)return;
   const widgets=(overviewCache?.zones||[]).filter(z=>z.visible!==false&&["overview.traffic","overview.io","overview.resources","network.interfaces","overview.internet"].includes(z.config?.widget?.provider));
   if(!widgets.length)return;
-  const interval=Math.min(...widgets.map(z=>Math.max(5,Number(z.config.widget.refresh_seconds)||60)));
+  const interval=Math.min(...widgets.map(z=>Math.max(z.config.widget.provider==="overview.resources"?1:5,Number(z.config.widget.refresh_seconds)||60)));
   if(!overviewModuleBusy&&Date.now()-overviewThroughputLast>=interval*1000){overviewThroughputLast=Date.now();refreshOverviewModuleWidgets();}
 },1000);
 setInterval(()=>{if(document.visibilityState==="visible")refreshGlobalState().catch(console.warn);},60000);

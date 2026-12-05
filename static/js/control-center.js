@@ -9694,12 +9694,12 @@ async function loadAttentionAlerts(){
 }
 function settingsAttentionHtml(attention){
   const alerts=attention?.alerts||[]; if(!alerts.length)return "";
-  return `<section class="settings-attention"><div class="settings-attention-head"><div><div class="detail-label">ATENCIÓ</div><h3>${alerts.length} ${alerts.length===1?"incidència requereix":"incidències requereixen"} atenció</h3></div></div><div class="settings-attention-list">${alerts.map(alert=>`<div class="settings-attention-row"><span><strong>${esc(alert.host||"Host")}</strong><small>${esc(alert.title||"")}</small><small>${esc(alert.detail||"")}</small></span><button type="button" class="mini-btn attention" data-attention-resource="${esc(alert.resource_id||"")}" data-attention-container-id="${esc(alert.container_id||"")}">Veure Container</button></div>`).join("")}</div></section>`;
+  return `<section class="settings-attention"><div class="settings-attention-head"><div><div class="detail-label">${esc(window.PCCI18n.t("ATENCIÓ"))}</div><h3>${alerts.length} ${esc(window.PCCI18n.t(alerts.length===1?"incidència requereix atenció":"incidències requereixen atenció"))}</h3></div></div><div class="settings-attention-list">${alerts.map(alert=>`<div class="settings-attention-row"><span><strong>${esc(alert.host||"Host")}</strong><small>${esc(alert.title||"")}</small><small>${esc(alert.detail||"")}</small></span><button type="button" class="mini-btn attention" data-attention-resource="${esc(alert.resource_id||"")}" data-attention-container-id="${esc(alert.container_id||"")}">${esc(window.PCCI18n.t("Veure Container"))}</button></div>`).join("")}</div></section>`;
 }
 
 async function renderSettings(){
   const features=(await loadFeatureState()).features||{};
-  setHead("Configuració","Sistema, Features, Integrations, Orquestradors i Overview.");
+  setHead("Configuració",window.PCCI18n.t("Sistema, Features, Integrations, Orquestradors i Overview."));
   const orchestrators=overviewSettingsTab==="orchestrators"
     ? await fetch("/api/orchestrators",{cache:"no-store"})
         .then(response=>{if(!response.ok)throw new Error("Inventory unavailable");return response.json();})
@@ -9719,9 +9719,9 @@ async function renderSettings(){
   document.getElementById("content").innerHTML=`
     <section class="settings-shell">
       <aside class="settings-tabs">
-<label><span data-i18n="Idioma">Idioma</span><select data-pcc-locale aria-label="Language"><option value="ca">Català</option><option value="en">English</option><option value="es">Español</option><option value="gl">Galego</option><option value="eu">Euskara</option></select></label>
+<label><span data-i18n="Idioma">Idioma</span><select data-pcc-locale aria-label="${esc(window.PCCI18n.t("Language"))}"><option value="ca">Català</option><option value="en">English</option><option value="es">Español</option><option value="gl">Galego</option><option value="eu">Euskara</option></select></label>
         <button class="${overviewSettingsTab==="system"?"active":""}" data-settings-tab="system">
-          Configuració del sistema
+          ${esc(window.PCCI18n.t("Configuració del sistema"))}
           ${(Number(journey.pending_optional_count||0)+Number(attention?.count||0))?`<span class="settings-pending-count">${Number(journey.pending_optional_count||0)+Number(attention?.count||0)}</span>`:""}
         </button>
         <button class="${overviewSettingsTab==="features"?"active":""}" data-settings-tab="features" data-i18n="Features">Features</button>
@@ -9912,22 +9912,22 @@ function settingsOrchestratorsHtml(data){
 
 function settingsFeaturesHtml(features){
   return `
-    <h2>Features</h2>
-    <p class="overview-muted">Desactivar conserva credencials i configuració, oculta tabs/Zones i evita polling exclusiu quan sigui possible.</p>
+    <h2>${esc(window.PCCI18n.t("Features"))}</h2>
+    <p class="overview-muted">${esc(window.PCCI18n.t("Desactivar conserva credencials i configuració, oculta tabs/Zones i evita polling exclusiu quan sigui possible."))}</p>
     <div class="settings-list">
       ${Object.values(features).filter(feature=>feature.id && feature.label && feature.id!=="overview").map(feature=>`
         <div class="settings-row">
           <div>
-            <strong>${esc(feature.label)}</strong>
-            <span>${esc(feature.id==="proxy"&&!feature.available?"No disponible":overviewStatusLabel(feature.technical_state))}</span>
+            <strong>${esc(window.PCCI18n.t(feature.label))}</strong>
+            <span>${esc(feature.id==="proxy"&&!feature.available?window.PCCI18n.t("No disponible"):overviewStatusLabel(feature.technical_state))}</span>
           </div>
           <div class="settings-integration-actions">
-            ${feature.guidance_skipped?`<button class="mini-btn" data-resume-guidance="${esc(feature.id)}">Mostrar setup</button>`:""}
+            ${feature.guidance_skipped?`<button class="mini-btn" data-resume-guidance="${esc(feature.id)}">${esc(window.PCCI18n.t("Mostrar setup"))}</button>`:""}
             <button class="toggle-btn ${feature.enabled?"on":""}"
                     data-feature-toggle="${esc(feature.id)}"
                     data-enabled="${feature.enabled}"
                     ${feature.optional&&(feature.can_enable!==false||feature.enabled)?"":"disabled"}>
-              ${feature.id==="proxy"&&!feature.available?"No disponible":feature.enabled?"Activada":"Desactivada"}
+              ${feature.id==="proxy"&&!feature.available?window.PCCI18n.t("No disponible"):feature.enabled?window.PCCI18n.t("Activada"):window.PCCI18n.t("Desactivada")}
             </button>
           </div>
         </div>
@@ -9937,8 +9937,8 @@ function settingsFeaturesHtml(features){
 
 function settingsIntegrationsHtml(providers){
   return `
-    <h2>Integrations</h2>
-    <p class="overview-muted">Estat tècnic dels providers; no es simula cap configuració encara no implementada.</p>
+    <h2>${esc(window.PCCI18n.t("Integrations"))}</h2>
+    <p class="overview-muted">${esc(window.PCCI18n.t("Estat tècnic dels providers; no es simula cap configuració encara no implementada."))}</p>
     <div class="settings-list">
       ${Object.entries(providers).map(([id,status])=>`
         <div class="settings-row">
@@ -9963,21 +9963,21 @@ function settingsOverviewHtml(overview){
       <div class="settings-row">
         <div><strong data-i18n="Estil de connexió">Estil de connexió</strong><span>${esc(overview.renderer)}</span></div>
         <select id="settingsOverviewRenderer">
-          <option value="physical" ${overview.renderer==="physical"?"selected":""}>Physical</option>
-          <option value="magnetic" ${overview.renderer==="magnetic"?"selected":""}>Magnetic</option>
-          <option value="technical" ${overview.renderer==="technical"?"selected":""}>Technical</option>
+          <option value="physical" ${overview.renderer==="physical"?"selected":""}>${esc(window.PCCI18n.t("Physical"))}</option>
+          <option value="magnetic" ${overview.renderer==="magnetic"?"selected":""}>${esc(window.PCCI18n.t("Magnetic"))}</option>
+          <option value="technical" ${overview.renderer==="technical"?"selected":""}>${esc(window.PCCI18n.t("Technical"))}</option>
         </select>
       </div>
       <div class="settings-row">
         <div><strong data-i18n="Posicionament">Posicionament</strong><span>${esc(overview.positioning||"free")}</span></div>
         <select id="settingsOverviewPositioning">
-          <option value="free" ${(overview.positioning||"free")==="free"?"selected":""}>Lliure</option>
-          <option value="sticky" ${overview.positioning==="sticky"?"selected":""}>Sticky</option>
+          <option value="free" ${(overview.positioning||"free")==="free"?"selected":""}>${esc(window.PCCI18n.t("Lliure"))}</option>
+          <option value="sticky" ${overview.positioning==="sticky"?"selected":""}>${esc(window.PCCI18n.t("Sticky"))}</option>
         </select>
       </div>
       <div class="settings-row">
         <div><strong data-i18n="Zones visibles">Zones visibles</strong><span>${overview.zones.filter(zone=>zone.visible!==false).length}</span></div>
-        <span>${overview.connections.length} connexions</span>
+        <span>${overview.connections.length} ${esc(window.PCCI18n.t("connexions"))}</span>
       </div>
     </div>`;
 }
@@ -9987,11 +9987,11 @@ function featureState(
   message,
   detail="",
   setupFeature=null,
-  setupLabel="Obrir Configuració del sistema →"
+  setupLabel=window.PCCI18n.t("Obrir Configuració del sistema →")
 ){
   return `
     <div class="feature-state">
-      <div class="feature-state-kicker">Funcionalitat no disponible</div>
+      <div class="feature-state-kicker">${esc(window.PCCI18n.t("Funcionalitat no disponible"))}</div>
       <h2>${esc(title)}</h2>
       <p>${esc(message)}</p>
       ${detail?`<div class="feature-state-detail">${esc(detail)}</div>`:""}
@@ -10004,10 +10004,10 @@ function statusMessage(status,provider){
   const name=provider||status?.provider||"provider";
 
   if(value==="not_configured")
-    return `${name} no està configurat.`;
+    return `${name} ${window.PCCI18n.t("no està configurat.")}`;
   if(value==="unsupported" || value==="not_applicable")
-    return `${name} no és aplicable en aquesta instal·lació.`;
-  return `${name} no està disponible ara mateix.`;
+    return `${name} ${window.PCCI18n.t("no és aplicable en aquesta instal·lació.")}`;
+  return `${name} ${window.PCCI18n.t("no està disponible ara mateix.")}`;
 }
 
 async function loadSetupStatus(){

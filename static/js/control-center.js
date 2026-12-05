@@ -4659,7 +4659,7 @@ function discoverInstallLabel(app){
   const installations=app.installations||[];
 
   if(!installations.length)
-    return `<span class="discover-install-state available">Not installed</span>`;
+    return `<span class="discover-install-state available" data-i18n="Not installed">Not installed</span>`;
 
   return `
     <span class="discover-install-state installed">
@@ -4780,7 +4780,7 @@ function renderDiscoverCategoryOptions(query=""){
   menu.innerHTML=`
     <button class="discover-category-option ${!discoverCategory?"active":""}"
             onclick="chooseDiscoverCategory('')">
-      <span>Totes les categories</span>
+      <span data-i18n="Totes les categories">Totes les categories</span>
       <small>${data.count||0}</small>
     </button>
 
@@ -4862,7 +4862,7 @@ function discoverCard(app){
 
         ${
           app.installed
-            ? `<span class="discover-v2-installed">✓ Installed</span>`
+            ? `<span class="discover-v2-installed" data-i18n="✓ Installed">✓ Installed</span>`
             : ""
         }
       </div>
@@ -5238,8 +5238,8 @@ function showDiscoverInstallDialog(app,state={}){
   if(state.loading){
     content=`
       <div class="discover-install-state">
-        <strong>Preparant instal·lació…</strong>
-        <span>Analitzant requisits i hosts disponibles.</span>
+        <strong data-i18n="Preparant instal·lació…">Preparant instal·lació…</strong>
+        <span data-i18n="Analitzant requisits i hosts disponibles.">Analitzant requisits i hosts disponibles.</span>
       </div>
     `;
   }else if(state.error){
@@ -5266,7 +5266,7 @@ function showDiscoverInstallDialog(app,state={}){
     if(dedicated){
       content=`
         <div class="discover-install-state">
-          <strong>Cal un host dedicat</strong>
+          <strong data-i18n="Cal un host dedicat">Cal un host dedicat</strong>
           <span>
             Aquesta aplicació necessita característiques que cap host compartit
             disponible ofereix actualment.
@@ -5276,11 +5276,11 @@ function showDiscoverInstallDialog(app,state={}){
         ${preferred ? `
           <div class="discover-install-target">
             <div>
-              <span>Destí funcional preferit</span>
+              <span data-i18n="Destí funcional preferit">Destí funcional preferit</span>
               <strong>CT${preferred.vmid} · ${esc(preferred.name||"")}</strong>
             </div>
             <div>
-              <span>Requisit que falta</span>
+              <span data-i18n="Requisit que falta">Requisit que falta</span>
               <strong>${esc(missing.join(", ")||"—")}</strong>
             </div>
           </div>
@@ -5817,7 +5817,7 @@ function discoverInstallReinstallPolicyHtml(){
 
   return `
     <section class="discover-install-config-group">
-      <h4>Com vols fer la reinstal·lació?</h4>
+      <h4 data-i18n="Com vols fer la reinstal·lació?">Com vols fer la reinstal·lació?</h4>
 
       <label class="discover-install-switch">
         <input type="radio"
@@ -5826,7 +5826,7 @@ function discoverInstallReinstallPolicyHtml(){
                ${current==="reuse" ? "checked" : ""}
                onchange="window.discoverInstallSecretPolicy='reuse'">
         <span>
-          <strong>Reutilitzar configuració, credencials i secrets · Recomanat</strong><br>
+          <strong data-i18n="Reutilitzar configuració, credencials i secrets · Recomanat">Reutilitzar configuració, credencials i secrets · Recomanat</strong><br>
           Manté les dades i la configuració conservades.
         </span>
       </label>
@@ -5838,7 +5838,7 @@ function discoverInstallReinstallPolicyHtml(){
                ${current==="reset" ? "checked" : ""}
                onchange="window.discoverInstallSecretPolicy='reset'">
         <span>
-          <strong>Refer configuració, credencials i secrets</strong><br>
+          <strong data-i18n="Refer configuració, credencials i secrets">Refer configuració, credencials i secrets</strong><br>
           Manté les dades persistents, però torna a configurar l'accés
           i genera secrets nous.
         </span>
@@ -5926,7 +5926,7 @@ function showDiscoverInstallConfiguration(){
                alt="">
           <div>
             <strong>Configurar ${esc(app.title||app.name)}</strong>
-            <span>Pas 2 · Configuració</span>
+            <span data-i18n="Pas 2 · Configuració">Pas 2 · Configuració</span>
           </div>
         </div>
 
@@ -5942,8 +5942,8 @@ function showDiscoverInstallConfiguration(){
       <div class="discover-install-body discover-install-config-body">
         ${normal.length ? discoverInstallGroupSections(normal) : `
           <div class="discover-install-state">
-            <strong>Sense decisions obligatòries</strong>
-            <span>URIester pot preparar aquesta aplicació amb els valors recomanats.</span>
+            <strong data-i18n="Sense decisions obligatòries">Sense decisions obligatòries</strong>
+            <span data-i18n="URIester pot preparar aquesta aplicació amb els valors recomanats.">URIester pot preparar aquesta aplicació amb els valors recomanats.</span>
           </div>
         `}
 
@@ -6168,7 +6168,7 @@ async function collectDiscoverInstallConfiguration(){
           ${esc(item.label||item.path)}
         </span>
       `).join("")
-    : `<span>Cap secret automàtic.</span>`;
+    : `<span data-i18n="Cap secret automàtic.">Cap secret automàtic.</span>`;
 
   const resourceParts=[];
   if(resources.cpus!=null)resourceParts.push(`${resources.cpus} CPU`);
@@ -6216,7 +6216,7 @@ async function collectDiscoverInstallConfiguration(){
                alt="">
           <div>
             <strong>Revisar ${esc(app.title||app.name)}</strong>
-            <span>Pas 2 · Resum</span>
+            <span data-i18n="Pas 2 · Resum">Pas 2 · Resum</span>
           </div>
         </div>
         <button class="discover-dialog-close"
@@ -6228,45 +6228,45 @@ async function collectDiscoverInstallConfiguration(){
 
       <div class="discover-install-body">
         <div class="discover-install-state">
-          <strong>Configuració preparada</strong>
+          <strong data-i18n="Configuració preparada">Configuració preparada</strong>
           <span>
             URIester ha resolt la configuració efectiva abans de la instal·lació.
           </span>
         </div>
 
         <div class="discover-install-review-section">
-          <strong>Destí</strong>
+          <strong data-i18n="Destí">Destí</strong>
           <div class="discover-install-review-row">
-            <span>Host proposat</span>
+            <span data-i18n="Host proposat">Host proposat</span>
             <strong>${esc(targetName)}</strong>
           </div>
         </div>
 
         <div class="discover-install-review-section">
-          <strong>Configuració</strong>
+          <strong data-i18n="Configuració">Configuració</strong>
           ${userRequiredHtml}
         </div>
 
         <div class="discover-install-review-section">
-          <strong>Accés</strong>
+          <strong data-i18n="Accés">Accés</strong>
           ${accessHtml}
         </div>
 
         <div class="discover-install-review-section">
-          <strong>Emmagatzematge gestionat</strong>
+          <strong data-i18n="Emmagatzematge gestionat">Emmagatzematge gestionat</strong>
           ${storageHtml}
         </div>
 
         <div class="discover-install-review-section">
-          <strong>Recursos</strong>
+          <strong data-i18n="Recursos">Recursos</strong>
           <div class="discover-install-review-row">
-            <span>Configuració</span>
+            <span data-i18n="Configuració">Configuració</span>
             <strong>${esc(resourceParts.join(" · ")||"Defaults de l'aplicació")}</strong>
           </div>
         </div>
 
         <div class="discover-install-review-section">
-          <strong>Secrets que es generaran</strong>
+          <strong data-i18n="Secrets que es generaran">Secrets que es generaran</strong>
           <div class="discover-install-auto">
             ${secretsHtml}
           </div>
@@ -6393,7 +6393,7 @@ function ensureDiscoverInstallConsole(){
     <div class="discover-install-console-header">
       <div>
         <strong>Consola d'instal·lació</strong>
-        <span data-install-console-state>Esperant activitat…</span>
+        <span data-install-console-state data-i18n="Esperant activitat…">Esperant activitat…</span>
       </div>
 
       <div class="discover-install-console-actions">
@@ -6912,7 +6912,7 @@ function renderDiscoverDetail(){
         <div class="discover-v8-head-actions">
 
           <section class="discover-v7-card discover-v8-installation">
-            <div class="discover-v7-card-title">Installation</div>
+            <div class="discover-v7-card-title" data-i18n="Installation">Installation</div>
 
             ${
               installations.length
@@ -6921,7 +6921,7 @@ function renderDiscoverDetail(){
                       <span class="state-dot ok"></span>
                       <div style="flex:1">
                         <strong>CT${x.ct} · ${esc(x.host||"")}</strong>
-                        <span>Instal·lada</span>
+                        <span data-i18n="Instal·lada">Instal·lada</span>
                       </div>
                       ${
                         getAppConfig(Number(x.ct),app.name).url
@@ -7093,30 +7093,30 @@ function renderDiscoverDetail(){
         <aside class="discover-v7-right">
 
           <section class="discover-v7-card">
-            <div class="discover-v7-card-title">Application</div>
+            <div class="discover-v7-card-title" data-i18n="Application">Application</div>
 
             <div class="discover-v7-fact">
-              <span>Versió</span>
+              <span data-i18n="Versió">Versió</span>
               <strong>${esc(app.app_version||"—")}</strong>
             </div>
 
             <div class="discover-v7-fact">
-              <span>Package</span>
+              <span data-i18n="Package">Package</span>
               <strong>${esc(app.catalog_version||"—")}</strong>
             </div>
 
             <div class="discover-v7-fact">
-              <span>Train</span>
+              <span data-i18n="Train">Train</span>
               <strong>${esc(app.train||"—")}</strong>
             </div>
 
             <div class="discover-v7-fact">
-              <span>Actualitzat</span>
+              <span data-i18n="Actualitzat">Actualitzat</span>
               <strong>${esc(app.last_update||"—")}</strong>
             </div>
 
             <div class="discover-v7-fact">
-              <span>Health</span>
+              <span data-i18n="Health">Health</span>
               <strong class="${app.healthy===false?"warn":"ok"}">
                 ${app.healthy===false?"Review":"Healthy"}
               </strong>
@@ -7127,7 +7127,7 @@ function renderDiscoverDetail(){
             tags.length
               ? `
                 <section class="discover-v7-card">
-                  <div class="discover-v7-card-title">Tags</div>
+                  <div class="discover-v7-card-title" data-i18n="Tags">Tags</div>
 
                   <div class="discover-v7-tags">
                     ${tags.map(x=>`
@@ -7143,7 +7143,7 @@ function renderDiscoverDetail(){
             maintainers.length || resources.length
               ? `
                 <section class="discover-v7-card">
-                  <div class="discover-v7-card-title">Catalog</div>
+                  <div class="discover-v7-card-title" data-i18n="Catalog">Catalog</div>
 
                   ${
                     maintainers.map(x=>`

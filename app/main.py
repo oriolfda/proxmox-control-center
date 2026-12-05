@@ -1674,6 +1674,7 @@ async def overview_disk_widgets():
 
 
 _overview_module_cache = {}
+_overview_rate_samples = {}
 _overview_module_lock = asyncio.Lock()
 
 
@@ -1685,8 +1686,42 @@ async def overview_module_widgets(samples: bool = False):
     async def proxy_widget_data():
         hosts, health = await asyncio.gather(proxy_hosts(), proxy_health())
         return {**hosts, "checks": health.get("checks", {}).get("domains", {}), "checks_ok": health.get("ok", False)}
+    async def infrastructure_widget_data():
+        return {"features": feature_statuses()}
+    async def resource_widget_data():
+        node = site_config_store.SITE_CONFIG.provider_config("proxmox").get("default_node", "proxmox")
+        return await pve_get(f"/nodes/{node}/status")
+    async def internet_widget_data():
+        return {"tests": await asyncio.to_thread(_network_load_last_speedtests)}
+    async def rate_widget_data(kind):
+        now = time.monotonic()
+        if kind == "traffic":
+            network = await get_network()
+            if not network.get("ok"):
+                return network
+            counters = {i["name"]: (i.get("statistics", {}).get("rx_bytes"), i.get("statistics", {}).get("tx_bytes")) for i in network.get("interfaces", [])}
+        else:
+            counters = {str(i["vmid"]): (i.get("diskread"), i.get("diskwrite")) for i in state.get("resources", []) if i.get("vmid") and i.get("status") == "running"}
+        previous = _overview_rate_samples.get(kind)
+        _overview_rate_samples[kind] = (now, counters)
+        rates = []
+        if previous and now > previous[0]:
+            for key, values in counters.items():
+                old = previous[1].get(key)
+                if old and all(isinstance(v, (int, float)) for v in (*values, *old)) and all(v >= o for v, o in zip(values, old)):
+                    rates.append({"id": key, "label": key, "values": [(v-o)/(now-previous[0]) for v,o in zip(values,old)]})
+        return {"rates": rates}
     providers = {
         "backups.coverage": get_backups,
+        "overview.infrastructure": infrastructure_widget_data,
+        "overview.resources": resource_widget_data,
+        "overview.capacity": get_storage,
+        "overview.zfs": get_storage,
+        "overview.ssl": proxy_hosts,
+        "overview.io": lambda: rate_widget_data("io"),
+        "overview.traffic": lambda: rate_widget_data("traffic"),
+        "overview.internet": internet_widget_data,
+        "overview.deployments": lambda: read_project_inventory(site_config_store.SITE_CONFIG),
         "projects.pending": lambda: read_project_inventory(site_config_store.SITE_CONFIG),
         "network.interfaces": get_network,
         "proxy.domains": proxy_widget_data,
@@ -1697,14 +1732,15 @@ async def overview_module_widgets(samples: bool = False):
     wanted = set(providers) if samples or attention else {z.config["widget"]["provider"] for z in zones}
     async def read(provider):
         async with _overview_module_lock:
-            cached = _overview_module_cache.get(provider)
+            cache_key = {"overview.capacity": "storage", "overview.zfs": "storage", "overview.deployments": "projects.pending"}.get(provider, provider)
+            cached = _overview_module_cache.get(cache_key)
             if cached and time.monotonic() - cached[0] < 60:
                 return provider, cached[1]
             try:
                 data = await providers[provider]()
             except Exception:
                 data = {"ok": False}
-            _overview_module_cache[provider] = (time.monotonic(), data)
+            _overview_module_cache[cache_key] = (time.monotonic(), data)
             return provider, data
     data = dict(await asyncio.gather(*(read(p) for p in wanted)))
     result = {z.id: module_widget_rows(z.config["widget"], data[z.config["widget"]["provider"]]) for z in zones}

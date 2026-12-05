@@ -7633,9 +7633,9 @@ function appEndpointMap(appData){
 
 function healthState(result,type){
   if(!result)
-    return {cls:"unknown",symbol:"·",text:"Encara no comprovat"};
+    return {cls:"unknown",symbol:"·",text:window.PCCI18n.t("Encara no comprovat")};
 
-  if(type==="domain" && result.health==="Crític")return {cls:"broken",symbol:"×",text:result.status?`HTTP ${result.status}`:"HTTP sense resposta"};
+  if(type==="domain" && result.health==="Crític")return {cls:"broken",symbol:"×",text:result.status?`HTTP ${result.status}`:window.PCCI18n.t("HTTP sense resposta")};
   if(type==="domain" && result.status>=100){
     if(result.status>=400)
       return {
@@ -7655,13 +7655,13 @@ function healthState(result,type){
     return {
       cls:"healthy",
       symbol:"●",
-      text:`Disponible · ${result.ms} ms`
+      text:`${window.PCCI18n.t("Disponible")} · ${result.ms} ms`
     };
 
   return {
     cls:"broken",
     symbol:"×",
-    text:`No respon${result.ms!==undefined?` · ${result.ms} ms`:""}`
+    text:`${window.PCCI18n.t("No respon")}${result.ms!==undefined?` · ${result.ms} ms`:""}`
   };
 }
 
@@ -7725,16 +7725,16 @@ function mountProxyControlsInHead(){
     <input id="proxySearch"
            class="proxy-search"
            type="search"
-           placeholder="Cerca domini, IP o aplicació..."
+           placeholder="${esc(window.PCCI18n.t("Cerca domini, IP o aplicació..."))}"
            value="${esc(proxySearch)}">
 
     <div class="proxy-filters">
       <button class="${proxyFilter==="all"?"active":""}"
-              data-proxy-filter="all">Tots</button>
+              data-proxy-filter="all">${esc(window.PCCI18n.t("Tots"))}</button>
       <button class="${proxyFilter==="active"?"active":""}"
-              data-proxy-filter="active">Actius</button>
+              data-proxy-filter="active">${esc(window.PCCI18n.t("Actius"))}</button>
       <button class="${proxyFilter==="inactive"?"active":""}"
-              data-proxy-filter="inactive">Inactius</button>
+              data-proxy-filter="inactive">${esc(window.PCCI18n.t("Inactius"))}</button>
     </div>
   `;
 
@@ -7747,7 +7747,7 @@ async function loadProxy(){
   const previousScrollLeft=previousProxyCard?.scrollLeft||0;
 
   setHead(
-    "Proxy / Dominis",
+    window.PCCI18n.t("Proxy / Dominis"),
     ""
   );
 
@@ -7768,14 +7768,14 @@ async function loadProxy(){
     proxies.available===false
   ){
     document.getElementById("summary").innerHTML=[
-      "0 proxies",
+      `0 ${window.PCCI18n.t("proxies")}`,
       statusMessage(proxies,"Nginx Proxy Manager")
     ].map(x=>`<div class="badge">${esc(x)}</div>`).join("");
 
     document.getElementById("content").innerHTML=featureState(
-      "Proxy / Dominis no està disponible",
+      window.PCCI18n.t("Proxy / Dominis no està disponible"),
       statusMessage(proxies,"Nginx Proxy Manager"),
-      "Aquesta pantalla depèn de la base de dades SQLite de Nginx Proxy Manager. La resta de l'aplicació continua disponible.",
+      window.PCCI18n.t("Aquesta pantalla depèn de la base de dades SQLite de Nginx Proxy Manager. La resta de l'aplicació continua disponible."),
       "proxy"
     );
     bindSystemSetupLinks();
@@ -7784,7 +7784,7 @@ async function loadProxy(){
   }
 
   if(!proxies.ok)
-    throw new Error(proxies.error||"No s'ha pogut consultar NPM");
+    throw new Error(proxies.error||window.PCCI18n.t("No s'ha pogut consultar NPM"));
 
   const endpointMap=appEndpointMap(apps);
   const duplicates=proxyDuplicateDomains(proxies.hosts);
@@ -7833,9 +7833,9 @@ async function loadProxy(){
   const duplicateCount=duplicates.size;
 
   document.getElementById("summary").innerHTML=[
-    `${proxies.count} proxies`,
-    `${proxies.active} actius`,
-    duplicateCount ? `${duplicateCount} duplicats` : "Sense duplicats"
+    `${proxies.count} ${window.PCCI18n.t("proxies")}`,
+    `${proxies.active} ${window.PCCI18n.t("actius")}`,
+    duplicateCount ? `${duplicateCount} ${window.PCCI18n.t("duplicats")}` : window.PCCI18n.t("Sense duplicats")
   ].map(x=>`<div class="badge">${esc(x)}</div>`).join("");
 
   document.getElementById("content").innerHTML=`
@@ -7844,10 +7844,10 @@ async function loadProxy(){
       <table class="proxy-table">
         <thead>
           <tr>
-            <th>Domini</th>
-            <th>Destí</th>
-            <th>App</th>
-            <th>Estat</th>
+            <th>${esc(window.PCCI18n.t("Domini"))}</th>
+            <th>${esc(window.PCCI18n.t("Destí"))}</th>
+            <th>${esc(window.PCCI18n.t("App"))}</th>
+            <th>${esc(window.PCCI18n.t("Estat"))}</th>
           </tr>
         </thead>
         <tbody>
@@ -7856,7 +7856,7 @@ async function loadProxy(){
               <td>
                 <span class="endpoint-health unknown"
                       data-health-domain="${esc(row.domain)}"
-                      title="Comprovant...">·</span>
+                      title="${esc(window.PCCI18n.t("Comprovant..."))}">·</span>
                 <a class="proxy-link"
                    href="${esc(proxyDomainUrl(row.domain))}"
                    target="_blank"
@@ -7864,14 +7864,14 @@ async function loadProxy(){
                   ${esc(row.domain)} ↗
                 </a>
                 ${row.duplicate
-                  ? `<span class="proxy-warning">⚠ Duplicat</span>`
+                  ? `<span class="proxy-warning">${esc(window.PCCI18n.t("⚠ Duplicat"))}</span>`
                   : ""}
               </td>
 
               <td>
                 <span class="endpoint-health unknown"
                       data-health-target="${esc(row.host)}:${esc(row.port)}"
-                      title="Comprovant...">·</span>
+                      title="${esc(window.PCCI18n.t("Comprovant..."))}">·</span>
                 <a class="proxy-target"
                    href="${esc(proxyTargetUrl(row))}"
                    target="_blank"
@@ -7890,12 +7890,12 @@ async function loadProxy(){
               <td>
                 <span class="proxy-state ${row.enabled?"ok":"off"}">
                   <span class="state-dot ${row.enabled?"ok":""}"></span>
-                  ${row.enabled?"Actiu":"Inactiu"}
+                  ${row.enabled?window.PCCI18n.t("Actiu"):window.PCCI18n.t("Inactiu")}
                 </span>
               </td>
             </tr>
           `).join("") ||
-          `<tr><td colspan="4" class="muted">Sense resultats.</td></tr>`}
+          `<tr><td colspan="4" class="muted">${esc(window.PCCI18n.t("Sense resultats."))}</td></tr>`}
         </tbody>
       </table>
     </div>

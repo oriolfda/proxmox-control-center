@@ -150,14 +150,18 @@ def localize_widget_script(script):
         script = script.replace(original, localized)
     return script
 
-for _definition in OFFICIAL_WIDGETS.values():
-    _definition["js"] = localize_widget_script(_definition["js"])
+
 
 
 def widget_catalog():
-    return [validate_widget(dict(schema_version=SCHEMA_VERSION, id=key,
-                                 provider=key, title=label, **OFFICIAL_WIDGETS.get(key, {})))
-            for key, (_, label) in PROVIDERS.items()]
+    result = []
+    for key, (_, label) in PROVIDERS.items():
+        definition = validate_widget(dict(schema_version=SCHEMA_VERSION, id=key,
+                                          provider=key, title=label, **OFFICIAL_WIDGETS.get(key, {})))
+        if "js" in definition:
+            definition["js"] = localize_widget_script(definition["js"])
+        result.append(definition)
+    return result
 
 
 def app_runtime_status(item):

@@ -3,6 +3,12 @@
 "use strict";
 const catalogs={
   "ca": {
+    "↓ Desplegament": "↓ Desplegament",
+    "Simulació no confirmada: {error}": "Simulació no confirmada: {error}",
+    "Desplegar prova a {target}": "Desplegar prova a {target}",
+    "Promocionar i desplegar a {target}": "Promocionar i desplegar a {target}",
+    "Promocionar a {target}": "Promocionar a {target}",
+    "Desplegar {target}": "Desplegar {target}",
     "Bloqueig de desplegament · {target}": "Bloqueig de desplegament · {target}",
     "Validar {project} amb Default Deployer?": "Validar {project} amb Default Deployer?",
     "Validar {target}": "Validar {target}",
@@ -1121,6 +1127,12 @@ const catalogs={
     "{size} assignats": "{size} assignats"
   },
   "en": {
+    "↓ Desplegament": "↓ Deployment",
+    "Simulació no confirmada: {error}": "Simulation not confirmed: {error}",
+    "Desplegar prova a {target}": "Deploy test to {target}",
+    "Promocionar i desplegar a {target}": "Promote and deploy to {target}",
+    "Promocionar a {target}": "Promote to {target}",
+    "Desplegar {target}": "Deploy {target}",
     "Bloqueig de desplegament · {target}": "Deployment lock · {target}",
     "Validar {project} amb Default Deployer?": "Validate {project} with Default Deployer?",
     "Validar {target}": "Validate {target}",
@@ -2239,6 +2251,12 @@ const catalogs={
     "{size} assignats": "{size} allocated"
   },
   "es": {
+    "↓ Desplegament": "↓ Despliegue",
+    "Simulació no confirmada: {error}": "Simulación no confirmada: {error}",
+    "Desplegar prova a {target}": "Desplegar prueba en {target}",
+    "Promocionar i desplegar a {target}": "Promocionar y desplegar en {target}",
+    "Promocionar a {target}": "Promocionar a {target}",
+    "Desplegar {target}": "Desplegar {target}",
     "Bloqueig de desplegament · {target}": "Bloqueo de despliegue · {target}",
     "Validar {project} amb Default Deployer?": "¿Validar {project} con Default Deployer?",
     "Validar {target}": "Validar {target}",
@@ -3357,6 +3375,12 @@ const catalogs={
     "{size} assignats": "{size} asignados"
   },
   "gl": {
+    "↓ Desplegament": "↓ Despregamento",
+    "Simulació no confirmada: {error}": "Simulación non confirmada: {error}",
+    "Desplegar prova a {target}": "Despregar proba en {target}",
+    "Promocionar i desplegar a {target}": "Promover e despregar en {target}",
+    "Promocionar a {target}": "Promover a {target}",
+    "Desplegar {target}": "Despregar {target}",
     "Bloqueig de desplegament · {target}": "Bloqueo de despregamento · {target}",
     "Validar {project} amb Default Deployer?": "Validar {project} con Default Deployer?",
     "Validar {target}": "Validar {target}",
@@ -4475,6 +4499,12 @@ const catalogs={
     "{size} assignats": "{size} asignados"
   },
   "eu": {
+    "↓ Desplegament": "↓ Hedapena",
+    "Simulació no confirmada: {error}": "Simulazioa baieztatu gabe: {error}",
+    "Desplegar prova a {target}": "Hedatu proba {target} helburura",
+    "Promocionar i desplegar a {target}": "Sustatu eta hedatu {target} helburura",
+    "Promocionar a {target}": "Sustatu {target} helburura",
+    "Desplegar {target}": "Hedatu {target}",
     "Bloqueig de desplegament · {target}": "Hedapen-blokeoa · {target}",
     "Validar {project} amb Default Deployer?": "Baliozkotu {project} Default Deployer erabiliz?",
     "Validar {target}": "Baliozkotu {target}",

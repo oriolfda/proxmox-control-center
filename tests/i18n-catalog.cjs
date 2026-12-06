@@ -92,3 +92,5 @@ for(const match of deployerSource.matchAll(/\.textContent\s*=\s*"([^"\n]+)"/g))a
 
 assert.ok(!deployerSource.includes('"Validar "+targetLabel(b)'));
 assert.ok(!deployerSource.includes('"HTTP "+r.status+" · resposta no JSON"'));
+
+assert.ok(!deployerSource.includes('window.PCCI18n.t("Validar ")+targetLabel(b)'));

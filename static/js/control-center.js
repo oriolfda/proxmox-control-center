@@ -10497,8 +10497,9 @@ function bindSetupDefaultEditing(root=document){
 // Mark the original key, not the translated string, so switching locale in the
 // setup view does not recreate credential inputs or change backend state.
 function setupLocalizedText(tag,key,params=null,attrs=""){
-  const parameterAttribute=params?' data-i18n-params="'+esc(JSON.stringify(params))+'"':"";
-  return '<'+tag+attrs+' data-i18n-key="'+esc(key)+'"'+parameterAttribute+'>'+esc(window.PCCI18n.t(key,params))+'</'+tag+'>';
+  const attr=value=>esc(value).replace(/"/g,"&quot;");
+  const parameterAttribute=params?' data-i18n-params="'+attr(JSON.stringify(params))+'"':"";
+  return '<'+tag+attrs+' data-i18n-key="'+attr(key)+'"'+parameterAttribute+'>'+esc(window.PCCI18n.t(key,params))+'</'+tag+'>';
 }
 
 function setupJourneySummary(item){

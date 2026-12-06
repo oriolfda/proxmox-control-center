@@ -8187,6 +8187,10 @@ function overviewVisibleLayout(zones){
   });
 }
 
+function overviewWidgetTitle(widget){
+  const official=overviewCache?.widget_catalog?.find(w=>w.id===widget?.id&&w.provider===widget.provider);
+  return official&&widget.title===official.title?window.PCCI18n.t(official.title):widget?.title;
+}
 function overviewWidgetDefinition(zone){
   const widget=zone?.config?.widget;
   if(!widget)return widget;
@@ -8200,7 +8204,7 @@ function overviewWidgetDefinition(zone){
 }
 function overviewBackupAge(timestamp){const seconds=Math.max(0,Date.now()/1000-timestamp);return seconds<3600?"Fa "+Math.floor(seconds/60)+" min":seconds<86400?"Fa "+Math.floor(seconds/3600)+" h":"Fa "+Math.floor(seconds/86400)+" d";}
 function overviewWidgetContent(zone){
-  if(typeof overviewWidgetDefinition(zone)?.html==="string")return `<iframe class="pcc-programmable-widget" data-programmable-widget="${esc(zone.id)}" sandbox="allow-scripts" title="${esc(zone.config.widget.title)}" style="border:0;width:100%;height:100%;min-height:0;display:block;pointer-events:${overviewCustomize?"none":"auto"}"></iframe>`;
+  if(typeof overviewWidgetDefinition(zone)?.html==="string")return `<iframe class="pcc-programmable-widget" data-programmable-widget="${esc(zone.id)}" sandbox="allow-scripts" title="${esc(overviewWidgetTitle(zone.config.widget))}" style="border:0;width:100%;height:100%;min-height:0;display:block;pointer-events:${overviewCustomize?"none":"auto"}"></iframe>`;
   const rows=zone.widgets||[];
   const provider=zone.config?.widget?.provider;
   if(provider==="projects.pending")return rows.map(r=>`<div class="overview-widget"><span>${esc(r.label)}</span><strong>${esc(r.value)}</strong></div>`).join("")||'<span class="ow-good" data-i18n="Cap acció pendent">Cap acció pendent</span>';
@@ -8251,7 +8255,7 @@ function overviewZoneHtml(zone,journey){
 
       <header class="overview-zone-head" ${zone.type==="widget"?'style="box-sizing:border-box;height:30px;min-height:30px;max-height:30px;flex:0 0 30px;padding:4px 8px;background:transparent;gap:6px;align-items:center"':""}>
         <div style="min-width:0">
-          <h2 ${zone.type==="widget"?'style="font-size:14px;line-height:18px;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"':""} title="${esc(zone.config?.widget?.title||zone.label||featureLabel(zone.feature_id))}">${esc(zone.config?.widget?.title||zone.label||featureLabel(zone.feature_id))}</h2>
+          <h2 ${zone.type==="widget"?'data-i18n-preserve':""} ${zone.type==="widget"?'style="font-size:14px;line-height:18px;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"':""} title="${esc(overviewWidgetTitle(zone.config?.widget)||zone.label||featureLabel(zone.feature_id))}">${esc(overviewWidgetTitle(zone.config?.widget)||zone.label||featureLabel(zone.feature_id))}</h2>
           ${zone.type==="widget"?"":`<span>${esc(featureLabel(zone.feature_id))}</span>`}
         </div>
         ${zone.type==="widget"?`<span style="flex:none;font-size:12px;color:${widgets.some(r=>r.status==="Crític")?"#f87171":widgets.some(r=>r.status==="Avís"||r.status==="Desconegut")?"#f4c56a":widgets.length&&widgets.every(r=>r.status==="OK"||r.status==="En execució")?"#65d6a0":"#94a3b8"}" title="${esc(pccDisplayMessage(status||"Desconegut"))}">●</span>`:overviewBadge(status)}
@@ -8554,7 +8558,7 @@ function renderOverview(){
           <p data-i18n="Arrossega una Zone opcional cap al sistema. Afegir-la no configura automàticament cap provider.">Arrossega una Zone opcional cap al sistema. Afegir-la no configura automàticament cap provider.</p>
           <div class="zone-library-list">
             <h3 data-i18n="Widgets">Widgets</h3>
-            ${(overviewCache?.widget_catalog||[]).map(widget=>`<button class="zone-library-item" data-widget-add="${esc(widget.id)}">${esc(widget.title)}</button>`).join("")}
+            ${(overviewCache?.widget_catalog||[]).map(widget=>`<button class="zone-library-item" data-widget-add="${esc(widget.id)}">${esc(window.PCCI18n.t(widget.title))}</button>`).join("")}
             <button class="action-btn" id="overviewWidgetImport" data-i18n="Importar / crear widget">Importar / crear widget</button><button class="action-btn" id="overviewWidgetExample" data-i18n="Exportar exemple SDK">Exportar exemple SDK</button><button class="action-btn" id="overviewCapabilityExplorer" data-i18n="Explorar dades / SDK">Explorar dades / SDK</button>
             <h3 data-i18n="Zones">Zones</h3>
             ${
@@ -8677,8 +8681,8 @@ function mountProgrammableWidgets(){
     if(!zone)return;
     const widget=overviewWidgetDefinition(zone);
     const encode=value=>JSON.stringify(value).replace(/</g,"\\u003c");
-    const payload={rows:zone.widgets||[],settings:{selection:widget.selection,warning:widget.warning,critical:widget.critical},provider:widget.provider};
-    const signature=JSON.stringify([widget.html,widget.css,widget.js,widget.provider,payload.settings]);
+    const payload={locale:window.PCCI18n.locale,messages:window.PCCI18n.catalogs[window.PCCI18n.locale],rows:zone.widgets||[],settings:{selection:widget.selection,warning:widget.warning,critical:widget.critical},provider:widget.provider};
+    const signature=JSON.stringify([widget.html,widget.css,widget.js,widget.provider,payload.settings,payload.locale]);
     const snapshot=JSON.stringify(payload.rows);
     if(frame._pccSignature===signature){
       if(frame._pccSnapshot!==snapshot){frame._pccSnapshot=snapshot;frame.contentWindow.postMessage({type:"pcc-widget-data",rows:payload.rows},"*");}
@@ -8686,7 +8690,7 @@ function mountProgrammableWidgets(){
     }
     frame._pccSignature=signature;frame._pccSnapshot=snapshot;
     frame.onload=()=>{const current=overviewActiveModel()?.zones?.find(z=>z.id===frame.dataset.programmableWidget);if(current)frame.contentWindow.postMessage({type:"pcc-widget-data",rows:current.widgets||[]},"*");};
-    const bootstrap="const data="+encode(payload)+";const listeners=new Set();window.pcc=Object.freeze({data:()=>Promise.resolve(data.rows),subscribe:fn=>{listeners.add(fn);return ()=>listeners.delete(fn)},settings:()=>data.settings,provider:data.provider,navigate:id=>parent.postMessage({type:'pcc-widget-navigate',id},'*')});window.addEventListener('message',e=>{if(e.source!==parent||e.data?.type!=='pcc-widget-data'||!Array.isArray(e.data.rows)||JSON.stringify(data.rows)===JSON.stringify(e.data.rows))return;data.rows=e.data.rows;for(const fn of listeners)try{fn(data.rows)}catch(err){console.error(err)}});";
+    const bootstrap="const data="+encode(payload)+";const listeners=new Set();window.pcc=Object.freeze({data:()=>Promise.resolve(data.rows),subscribe:fn=>{listeners.add(fn);return ()=>listeners.delete(fn)},settings:()=>data.settings,locale:data.locale,t:(key,params)=>{const value=Object.hasOwn(data.messages,key)?data.messages[key]:key;return params?value.replace(/\\{(\\w+)\\}/g,(m,k)=>Object.hasOwn(params,k)?String(params[k]):m):value},provider:data.provider,navigate:id=>parent.postMessage({type:'pcc-widget-navigate',id},'*')});window.addEventListener('message',e=>{if(e.source!==parent||e.data?.type!=='pcc-widget-data'||!Array.isArray(e.data.rows)||JSON.stringify(data.rows)===JSON.stringify(e.data.rows))return;data.rows=e.data.rows;for(const fn of listeners)try{fn(data.rows)}catch(err){console.error(err)}});";
     const script=bootstrap+"\n"+(widget.js||"");
     frame.srcdoc='<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data:; connect-src \'none\'; form-action \'none\'; base-uri \'none\'"><style>html,body{margin:0;min-width:0;min-height:0}body{color:#e5edf8;font:13px system-ui}html{scrollbar-width:thin;scrollbar-color:#40536a transparent;color-scheme:dark}*,*::before,*::after{box-sizing:border-box}'+(widget.css||"").replace(/<\/style/gi,"<\\/style")+'</style>'+widget.html+'<script>'+script.replace(/<\/script/gi,"<\\/script")+'</script>';
   });
@@ -8704,7 +8708,7 @@ function wireOverviewWidgetEditor(){
     const template=document.querySelector(`[data-widget-detail-content="${CSS.escape(button.dataset.widgetDetail)}"]`);
     if(!zone||!template)return;
     const dialog=document.createElement("dialog");dialog.className="ow-detail-dialog";
-    const title=document.createElement("h2");title.textContent=zone.config.widget.title;dialog.append(title);
+    const title=document.createElement("h2");title.textContent=overviewWidgetTitle(zone.config.widget);title.setAttribute('data-i18n-preserve','');dialog.append(title);
     const body=document.createElement("div");body.className="ow-detail-list";body.append(template.content.cloneNode(true));dialog.append(body);
     const close=document.createElement("button");close.className="action-btn";close.textContent=window.PCCI18n.t("Tancar");close.onclick=()=>dialog.close();dialog.append(close);
     document.body.append(dialog);dialog.addEventListener("close",()=>dialog.remove(),{once:true});dialog.showModal();

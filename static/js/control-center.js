@@ -4778,7 +4778,7 @@ function renderDiscoverCategoryOptions(query=""){
   menu.innerHTML=`
     <button class="discover-category-option ${!discoverCategory?"active":""}"
             onclick="chooseDiscoverCategory('')">
-      <span data-i18n="Totes les categories">Totes les categories</span>
+      <span data-i18n="Totes les categories">${esc(window.PCCI18n.t("Totes les categories"))}</span>
       <small>${data.count||0}</small>
     </button>
 
@@ -4817,7 +4817,7 @@ function chooseDiscoverCategory(category){
   if(label)
     label.textContent=category
       ? discoverCategoryTitle(category)
-      : "Totes les categories";
+      : window.PCCI18n.t("Totes les categories");
 
   toggleDiscoverCategories(false);
   selectedDiscoverApp=null;
@@ -7336,7 +7336,7 @@ async function loadDiscoverApps(targetAppId=null){
             <span id="discoverCategoryLabel">
               ${discoverCategory
                 ? esc(discoverCategoryTitle(discoverCategory))
-                : "Totes les categories"}
+                : esc(window.PCCI18n.t("Totes les categories"))}
             </span>
             <span class="discover-category-chevron">⌄</span>
           </button>

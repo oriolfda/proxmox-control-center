@@ -62,3 +62,24 @@ class WidgetContractTests(unittest.TestCase):
         self.assertEqual(rows[0]["usage_percent"], 28)
         self.assertEqual(rows[0]["member_count"], 2)
         self.assertEqual(disk_widget_rows({**widget, "selection": ["B"]}, storage)[0]["id"], "TrueNAS/pool/tank")
+
+
+    def test_widget_i18n_preserves_runtime_comparisons(self):
+        widgets = {w["id"]: w for w in widget_catalog()}
+        self.assertIn("pcc.t('Latència {value} ms'", widgets["overview.internet"]["js"])
+        self.assertIn("date.toLocaleString(pcc.locale)", widgets["overview.internet"]["js"])
+        self.assertIn("pcc.t('Lectura')", widgets["overview.io"]["js"])
+        self.assertIn("pcc.t('Projecte')", widgets["overview.deployments"]["js"])
+        self.assertIn("pcc.t(v||'No verificat')", widgets["overview.deployments"]["js"])
+        self.assertIn("Validat|Al dia", widgets["overview.deployments"]["js"])
+        self.assertIn("r.value==='En execució'", widgets["apps.status"]["js"])
+        self.assertIn("pcc.t(r.value)", widgets["apps.status"]["js"])
+
+    def test_custom_widget_title_and_code_roundtrip(self):
+        from app.overview_config import OverviewZone
+        widget = next(w for w in widget_catalog() if w["id"] == "overview.internet")
+        custom = {**widget, "title": "Projecte", "js": "document.body.textContent='Latència';"}
+        zone = OverviewZone("custom-internet", "widget", "network", config={"widget": custom})
+        restored = OverviewZone.from_dict(zone.to_dict())
+        self.assertEqual(restored.config["widget"]["title"], custom["title"])
+        self.assertEqual(restored.config["widget"]["js"], custom["js"])

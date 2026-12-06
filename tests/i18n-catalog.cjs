@@ -124,6 +124,7 @@ assert.ok(!/\bt\("[^"\n]* "\)\+/.test(projectsSource),"Unparameterized project l
 // Reviewed shared spellings: cognates, acronyms and technical labels may coincide.
 const reviewedSharedSpellings={
   "en": [
+    "1 · Proxmox",
     "App",
     "Apps",
     "Auto",
@@ -149,6 +150,7 @@ const reviewedSharedSpellings={
     "{count} apps"
   ],
   "es": [
+    "1 · Proxmox",
     "AVAILABLE",
     "Activada",
     "Adaptador",
@@ -207,8 +209,12 @@ const reviewedSharedSpellings={
     "Lectura",
     "Manual",
     "No disponible",
+    "No disponibles",
+    "No saludable",
+    "Opcional",
     "Origen",
     "Overview API",
+    "Parcial",
     "Promocionar a ",
     "Promocionar a {target}",
     "Proxmox URL",
@@ -237,6 +243,7 @@ const reviewedSharedSpellings={
     "● Problem"
   ],
   "gl": [
+    "1 · Proxmox",
     "Activada",
     "Adaptador",
     "Anterior",
@@ -274,6 +281,8 @@ const reviewedSharedSpellings={
     "Language",
     "Lectura",
     "Manual",
+    "Opcional",
+    "Parcial",
     "Promocionar a ",
     "Proxmox URL",
     "Recursos",
@@ -295,6 +304,7 @@ const reviewedSharedSpellings={
     "● Problem"
   ],
   "eu": [
+    "1 · Proxmox",
     "Auto",
     "IP",
     "Token"
@@ -331,3 +341,14 @@ for(const match of source.matchAll(/setAttribute\("(?:aria-label|title|placehold
 assert.ok(source.includes('data-i18n-preserve'));
 assert.ok(source.includes('widget.title===official.title?window.PCCI18n.t(official.title):widget?.title'));
 assert.ok(source.includes('payload.settings,payload.locale'));
+
+
+// The backend supplies these status and journey keys at runtime, not as t("...")
+// literals. Require real translations in every catalog, including persisted widgets.
+for(const key of ["En execució","Aturada","Parcial","No saludable","Desconegut","Crític","Avís","Lectura","Escriptura","↓ Recepció","↑ Enviament","Suma dels elements seleccionats","{count} dia","{count} dies","Caducat","Sense certificat","Caducitat no verificada","Estat i capacitats del sistema","Nucli preparat","Opcional","Necessari","Ready · {count} recursos","Ready · {count} Managed App Host","Configuració pendent","Configurat, però no disponible","No suportat en aquesta instal·lació"])requireCatalogKey(key);
+const journeyBackend=fs.readFileSync(path.join(__dirname,"../app/main.py"),"utf8");
+const journeySource=journeyBackend.slice(journeyBackend.indexOf("def onboarding_journey_payload():"),journeyBackend.indexOf("\ndef ",journeyBackend.indexOf("def onboarding_journey_payload():")+4));
+for(const match of journeySource.matchAll(/(?:proxmox_summary|summary|summary_key)\s*=\s*"([^"]+)"/g))requireCatalogKey(match[1]);
+assert.ok(journeySource.includes('"summary_key": summary_key or summary'));
+assert.ok(journeySource.includes('"summary_params": summary_params'));
+assert.ok(source.includes('display:value=>("+overviewWidgetValueText.toString()+")'));

@@ -3,6 +3,14 @@
 "use strict";
 const catalogs={
   "ca": {
+    "Apps ja reconeix {name} com a host managed.": "Apps ja reconeix {name} com a host managed.",
+    "Hi ha {count} incompatibilitat(s). PCC no improvisarà canvis host-level.": "Hi ha {count} incompatibilitat(s). PCC no improvisarà canvis host-level.",
+    "Batch finalitzat: {ok} correctes · {failed} amb incidències.": "Batch finalitzat: {ok} correctes · {failed} amb incidències.",
+    "Preparant hosts automàticament ({done}/{total})…": "Preparant hosts automàticament ({done}/{total})…",
+    "Operació fallida ({status})": "Operació fallida ({status})",
+    "Preflight fallit ({status})": "Preflight fallit ({status})",
+    "Resposta invàlida del servidor ({status})": "Resposta invàlida del servidor ({status})",
+    "No s'ha pogut preparar la revisió: {error}": "No s'ha pogut preparar la revisió: {error}",
     "He revisat el pla i autoritzo explícitament els canvis automàtics indicats.": "He revisat el pla i autoritzo explícitament els canvis automàtics indicats.",
     "PCC l'usarà només per completar la inspecció i el descartarà immediatament.": "PCC l'usarà només per completar la inspecció i el descartarà immediatament.",
     "Fingerprint SSH confirmada": "Fingerprint SSH confirmada",
@@ -1080,6 +1088,14 @@ const catalogs={
     "{size} assignats": "{size} assignats"
   },
   "en": {
+    "Apps ja reconeix {name} com a host managed.": "Apps now recognizes {name} as a managed host.",
+    "Hi ha {count} incompatibilitat(s). PCC no improvisarà canvis host-level.": "There are {count} incompatibilities. PCC will not improvise host-level changes.",
+    "Batch finalitzat: {ok} correctes · {failed} amb incidències.": "Batch finished: {ok} successful · {failed} with issues.",
+    "Preparant hosts automàticament ({done}/{total})…": "Preparing hosts automatically ({done}/{total})…",
+    "Operació fallida ({status})": "Operation failed ({status})",
+    "Preflight fallit ({status})": "Preflight failed ({status})",
+    "Resposta invàlida del servidor ({status})": "Invalid server response ({status})",
+    "No s'ha pogut preparar la revisió: {error}": "Could not prepare the review: {error}",
     "He revisat el pla i autoritzo explícitament els canvis automàtics indicats.": "I have reviewed the plan and explicitly authorize the indicated automatic changes.",
     "PCC l'usarà només per completar la inspecció i el descartarà immediatament.": "PCC will use it only to complete the inspection and discard it immediately.",
     "Fingerprint SSH confirmada": "Confirmed SSH fingerprint",
@@ -2157,6 +2173,14 @@ const catalogs={
     "{size} assignats": "{size} allocated"
   },
   "es": {
+    "Apps ja reconeix {name} com a host managed.": "Apps ya reconoce {name} como host gestionado.",
+    "Hi ha {count} incompatibilitat(s). PCC no improvisarà canvis host-level.": "Hay {count} incompatibilidades. PCC no improvisará cambios en el host.",
+    "Batch finalitzat: {ok} correctes · {failed} amb incidències.": "Lote finalizado: {ok} correctos · {failed} con incidencias.",
+    "Preparant hosts automàticament ({done}/{total})…": "Preparando hosts automáticamente ({done}/{total})…",
+    "Operació fallida ({status})": "Operación fallida ({status})",
+    "Preflight fallit ({status})": "Comprobación previa fallida ({status})",
+    "Resposta invàlida del servidor ({status})": "Respuesta no válida del servidor ({status})",
+    "No s'ha pogut preparar la revisió: {error}": "No se ha podido preparar la revisión: {error}",
     "He revisat el pla i autoritzo explícitament els canvis automàtics indicats.": "He revisado el plan y autorizo explícitamente los cambios automáticos indicados.",
     "PCC l'usarà només per completar la inspecció i el descartarà immediatament.": "PCC lo usará solo para completar la inspección y lo descartará inmediatamente.",
     "Fingerprint SSH confirmada": "Huella SSH confirmada",
@@ -3234,6 +3258,14 @@ const catalogs={
     "{size} assignats": "{size} asignados"
   },
   "gl": {
+    "Apps ja reconeix {name} com a host managed.": "Apps xa recoñece {name} como host xestionado.",
+    "Hi ha {count} incompatibilitat(s). PCC no improvisarà canvis host-level.": "Hai {count} incompatibilidades. PCC non improvisará cambios no host.",
+    "Batch finalitzat: {ok} correctes · {failed} amb incidències.": "Lote rematado: {ok} correctos · {failed} con incidencias.",
+    "Preparant hosts automàticament ({done}/{total})…": "Preparando hosts automaticamente ({done}/{total})…",
+    "Operació fallida ({status})": "Fallou a operación ({status})",
+    "Preflight fallit ({status})": "Fallou a comprobación previa ({status})",
+    "Resposta invàlida del servidor ({status})": "Resposta non válida do servidor ({status})",
+    "No s'ha pogut preparar la revisió: {error}": "Non se puido preparar a revisión: {error}",
     "He revisat el pla i autoritzo explícitament els canvis automàtics indicats.": "Revisei o plan e autorizo explicitamente os cambios automáticos indicados.",
     "PCC l'usarà només per completar la inspecció i el descartarà immediatament.": "PCC usarao só para completar a inspección e descartarao inmediatamente.",
     "Fingerprint SSH confirmada": "Pegada SSH confirmada",
@@ -4311,6 +4343,14 @@ const catalogs={
     "{size} assignats": "{size} asignados"
   },
   "eu": {
+    "Apps ja reconeix {name} com a host managed.": "Apps-ek {name} ostalari kudeatu gisa ezagutzen du.",
+    "Hi ha {count} incompatibilitat(s). PCC no improvisarà canvis host-level.": "{count} bateraezintasun daude. PCCk ez du ostalari-mailako aldaketarik inprobisatuko.",
+    "Batch finalitzat: {ok} correctes · {failed} amb incidències.": "Multzoa amaituta: {ok} zuzen · {failed} gorabeherekin.",
+    "Preparant hosts automàticament ({done}/{total})…": "Ostalariak automatikoki prestatzen ({done}/{total})…",
+    "Operació fallida ({status})": "Eragiketak huts egin du ({status})",
+    "Preflight fallit ({status})": "Aurretiazko egiaztapenak huts egin du ({status})",
+    "Resposta invàlida del servidor ({status})": "Zerbitzariaren erantzun baliogabea ({status})",
+    "No s'ha pogut preparar la revisió: {error}": "Ezin izan da berrikuspena prestatu: {error}",
     "He revisat el pla i autoritzo explícitament els canvis automàtics indicats.": "Plana berrikusi dut eta adierazitako aldaketa automatikoak berariaz baimentzen ditut.",
     "PCC l'usarà només per completar la inspecció i el descartarà immediatament.": "PCCk ikuskapena osatzeko soilik erabiliko du eta berehala baztertuko du.",
     "Fingerprint SSH confirmada": "SSH hatz-marka baieztatua",

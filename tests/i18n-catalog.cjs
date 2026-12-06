@@ -68,3 +68,14 @@ const dynamicPresentationBaseline=new Set();
 for(const match of source.matchAll(/\.(?:textContent|innerText|title|placeholder)\s*=\s*`([^`]+)`/g))if(/[a-zÀ-ž]{3}/.test(match[1].replace(/\$\{[^}]*\}/g,"")))assert.ok(dynamicPresentationBaseline.has(match[1]),"New dynamic presentation literal: "+match[1]);
 
 for(const locale of Object.keys(i.catalogs)){assert.ok(i.setLocale(locale));assert.equal(i.t("Color de {count} widgets",{count:3}),i.catalogs[locale]["Color de {count} widgets"].replace("{count}","3"));assert.equal(i.t("Temps total · {elapsed}",{elapsed:"00:42"}),i.catalogs[locale]["Temps total · {elapsed}"].replace("{elapsed}","00:42"));assert.ok(i.t("No s\'ha pogut actualitzar el progrés: {error}",{error:"$& {count}"}).includes("$& {count}"));}i.setLocale("ca");
+
+// Dynamic managed-host messages must use complete localized templates.
+assert.ok(!source.includes("`No s'ha pogut preparar la revisió: ${error.message}`"),"Unlocalized dynamic message: No s'ha pogut preparar la revisió: {error}");
+assert.ok(!source.includes("`Resposta invàlida del servidor (${response.status})`"),"Unlocalized dynamic message: Resposta invàlida del servidor ({status})");
+assert.ok(!source.includes("`Preflight fallit (${response.status})`"),"Unlocalized dynamic message: Preflight fallit ({status})");
+assert.ok(!source.includes("`Operació fallida (${response.status})`"),"Unlocalized dynamic message: Operació fallida ({status})");
+assert.ok(!source.includes("Preparant hosts automàticament (${run.done||0}/${run.total||0})…"),"Unlocalized dynamic message: Preparant hosts automàticament ({done}/{total})…");
+assert.ok(!source.includes("Batch finalitzat: ${run.ok||0} correctes · ${(run.failed||[]).length} amb incidències."),"Unlocalized dynamic message: Batch finalitzat: {ok} correctes · {failed} amb incidències.");
+assert.ok(!source.includes("Hi ha ${plan.blockers.length} incompatibilitat(s). PCC no improvisarà canvis host-level."),"Unlocalized dynamic message: Hi ha {count} incompatibilitat(s). PCC no improvisarà canvis host-level.");
+assert.ok(!source.includes("Apps ja reconeix ${esc(name)} com a host managed."),"Unlocalized dynamic message: Apps ja reconeix {name} com a host managed.");
+for(const locale of Object.keys(i.catalogs)){i.setLocale(locale);assert.equal(i.t("Preparant hosts automàticament ({done}/{total})…",{done:0,total:4}),i.catalogs[locale]["Preparant hosts automàticament ({done}/{total})…"].replace("{done}","0").replace("{total}","4"));}i.setLocale("ca");

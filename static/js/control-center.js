@@ -6098,7 +6098,7 @@ async function collectDiscoverInstallConfiguration(){
     }
 
     showDiscoverInstallInlineError(
-      `No s'ha pogut preparar la revisió: ${error.message}`
+      window.PCCI18n.t("No s'ha pogut preparar la revisió: {error}",{error:error.message})
     );
     return;
   }
@@ -10492,8 +10492,8 @@ function managedHostWorkspaceFooterHtml(setup=managedHostSetup){
   }
   if(setup.batchActive&&setup.batchRun){
     const run=setup.batchRun;
-    if(run.running)return `<span class="managed-host-footer-status">Preparant hosts automàticament (${run.done||0}/${run.total||0})…</span><button class="action-btn managed-host-primary-action" disabled data-i18n="Preparant…">Preparant…</button>`;
-    return `<span class="managed-host-footer-status success">Batch finalitzat: ${run.ok||0} correctes · ${(run.failed||[]).length} amb incidències.</span><button class="action-btn managed-host-primary-action" data-close-managed-host-workspace data-i18n="Finalitzar">Finalitzar</button>`;
+    if(run.running)return `<span class="managed-host-footer-status">${esc(window.PCCI18n.t("Preparant hosts automàticament ({done}/{total})…",{done:run.done||0,total:run.total||0}))}</span><button class="action-btn managed-host-primary-action" disabled data-i18n="Preparant…">Preparant…</button>`;
+    return `<span class="managed-host-footer-status success">${esc(window.PCCI18n.t("Batch finalitzat: {ok} correctes · {failed} amb incidències.",{ok:run.ok||0,failed:(run.failed||[]).length}))}</span><button class="action-btn managed-host-primary-action" data-close-managed-host-workspace data-i18n="Finalitzar">Finalitzar</button>`;
   }
   const selected=(setup.candidates||[]).find(item=>item.id===setup.selected);
   if(setup.loading || setup.candidates===null)
@@ -11002,7 +11002,7 @@ function managedHostPlanHtml(plan){
 function managedHostPlanDetailsHtml(plan){
   return `${(plan.actions||[]).map(item=>`<div class="managed-host-plan-action"><span>${item.scope==="proxmox"?"PVE/LXC":"Guest"}</span><div><strong>${esc(item.label)}</strong><small>${esc(item.detail)}</small></div></div>`).join("")}
     ${(plan.manual_steps||[]).map(item=>`<div class="setup-feedback warning"><strong>${esc(item.label)} · Pas assistit</strong><br>${esc(item.detail)}<ul>${(item.instructions||[]).map(step=>`<li>${esc(step)}</li>`).join("")}</ul></div>`).join("")}
-    ${(plan.blockers||[]).length?`<div class="setup-feedback error">Hi ha ${plan.blockers.length} incompatibilitat(s). PCC no improvisarà canvis host-level.</div>`:""}
+    ${(plan.blockers||[]).length?`<div class="setup-feedback error">${esc(window.PCCI18n.t("Hi ha {count} incompatibilitat(s). PCC no improvisarà canvis host-level.",{count:plan.blockers.length}))}</div>`:""}
     <div class="managed-host-rollback"><strong data-i18n="Rollback">Rollback</strong><ul>${(plan.rollback||[]).map(item=>`<li>${esc(item)}</li>`).join("")}</ul></div>`;
 }
 
@@ -11028,7 +11028,7 @@ function managedHostSessionHtml(session,selected){
         <span class="managed-host-phase-indicator"></span><div><strong>${esc(item.label)}</strong><small>${esc(item.detail||"")}</small></div><em>${esc(managedHostSessionStatusLabel(item.status))}</em>
       </div>`).join("")}</div>
     ${session.error?`<div class="setup-feedback error" role="alert"><strong>${esc(pccDisplayMessage("La fase no s'ha pogut completar."))}</strong><small>${esc(pccDisplayMessage(session.error))}</small></div>`:""}
-    ${session.status==="completed"?`<div class="setup-feedback success"><strong data-i18n="Managed App Host validat i registrat.">Managed App Host validat i registrat.</strong><small>Apps ja reconeix ${esc(name)} com a host managed.</small></div>`:""}
+    ${session.status==="completed"?`<div class="setup-feedback success"><strong data-i18n="Managed App Host validat i registrat.">Managed App Host validat i registrat.</strong><small>${esc(window.PCCI18n.t("Apps ja reconeix {name} com a host managed.",{name}))}</small></div>`:""}
     ${managedHostSetup.plan?`<details class="managed-host-technical managed-host-operation-plan"><summary data-i18n="Pla i rollback">Pla i rollback</summary>${managedHostPlanDetailsHtml(managedHostSetup.plan)}</details>`:""}
   </div>`;
 }
@@ -11080,8 +11080,8 @@ async function runManagedHostPreflight(rerender,{withCredentials=false}={}){
       method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({resource_id:managedHostSetup.selected,temporary_access:access})
     });
-    const data=await response.json().catch(()=>{throw new Error(`Resposta invàlida del servidor (${response.status})`)});
-    if(!response.ok||!data.ok)throw new Error(data.error||`Preflight fallit (${response.status})`);
+    const data=await response.json().catch(()=>{throw new Error(window.PCCI18n.t("Resposta invàlida del servidor ({status})",{status:response.status}))});
+    if(!response.ok||!data.ok)throw new Error(data.error||window.PCCI18n.t("Preflight fallit ({status})",{status:response.status}));
     managedHostSetup.preflight=data.preflight;
     managedHostSetup.plan=null;
     managedHostSetup.accessMode=null;
@@ -11119,7 +11119,7 @@ async function generateManagedHostBootstrap(rerender){
       method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({resource_id:managedHostSetup.selected,address,port:managedHostSetup.port||22})
     });
-    const data=await response.json().catch(()=>{throw new Error(`Resposta invàlida del servidor (${response.status})`)});
+    const data=await response.json().catch(()=>{throw new Error(window.PCCI18n.t("Resposta invàlida del servidor ({status})",{status:response.status}))});
     if(!response.ok||!data.ok)throw new Error(data.error||"No s'ha pogut generar el pas assistit");
     managedHostSetup.bootstrap=data.bootstrap;
     managedHostSetup.bootstrapFingerprint=data.bootstrap.host_key_fingerprint||"";
@@ -11141,7 +11141,7 @@ async function generateManagedHostBatchBootstrap(rerender){
       method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({resource_ids:managedHostSetup.selectedIds||[]})
     });
-    const data=await response.json().catch(()=>{throw new Error(`Resposta invàlida del servidor (${response.status})`)});
+    const data=await response.json().catch(()=>{throw new Error(window.PCCI18n.t("Resposta invàlida del servidor ({status})",{status:response.status}))});
     if(!response.ok||!data.ok)throw new Error(data.error||"No s'ha pogut generar el bootstrap batch");
     managedHostSetup.batchBootstrap=data.batch;
     managedHostSetup.selected=null;
@@ -11165,7 +11165,7 @@ async function verifyManagedHostBatchBootstrap(rerender){
         }})
       });
       const data=await response.json();
-      if(!response.ok||!data.ok)throw new Error(data.error||`Preflight fallit (${response.status})`);
+      if(!response.ok||!data.ok)throw new Error(data.error||window.PCCI18n.t("Preflight fallit ({status})",{status:response.status}));
       if(data.preflight?.next_action?.id!=="review_plan"){
         managedHostSetup.batchPlans[entry.resource_id]={preflight:data.preflight,error:data.preflight?.next_action?.description||"Cal una acció manual abans de preparar aquest host."};
         continue;
@@ -11285,7 +11285,7 @@ function pollManagedHostPreparation(sessionId,rerender){
     if(token!==managedHostSetup.sessionPollToken||!managedHostWorkspaceOpen)return;
     try{
       const response=await fetch(`/api/managed-app-hosts/preparation-sessions/${encodeURIComponent(sessionId)}`,{cache:"no-store"});
-      const data=await response.json().catch(()=>{throw new Error(`Resposta invàlida del servidor (${response.status})`)});
+      const data=await response.json().catch(()=>{throw new Error(window.PCCI18n.t("Resposta invàlida del servidor ({status})",{status:response.status}))});
       if(!response.ok||!data.ok)throw new Error(data.error||"Sessió no disponible");
       managedHostSetup.session=data.session;
       managedHostSetup.error=null;
@@ -11322,9 +11322,9 @@ async function managedHostJsonRequest(url,body){
     body:JSON.stringify(body)
   });
   const data=await response.json().catch(()=>{
-    throw new Error(`Resposta invàlida del servidor (${response.status})`);
+    throw new Error(window.PCCI18n.t("Resposta invàlida del servidor ({status})",{status:response.status}));
   });
-  if(!response.ok||!data.ok)throw new Error(data.error||`Operació fallida (${response.status})`);
+  if(!response.ok||!data.ok)throw new Error(data.error||window.PCCI18n.t("Operació fallida ({status})",{status:response.status}));
   return data;
 }
 

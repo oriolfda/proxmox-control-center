@@ -9,4 +9,4 @@ jobs:
         with:
           node-version: '22'
       - run: node tests/i18n-catalog.cjs
-      - run: node --check static/js/control-center.js
+      - run: for file in static/js/*.js; do node --check "$file" || exit 1; done

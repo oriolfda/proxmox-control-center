@@ -35,3 +35,16 @@ for(const match of projectsSource.matchAll(/\bt\("([^"\n]+)"\)/g))for(const cata
 assert.ok(projectsSource.includes('actions.includes("deploy")?["deploy"]:[]'));
 assert.ok(projectsSource.includes('operation.status==="succeeded"'));
 assert.ok(projectsSource.includes('JSON.stringify(action==="approve"?{expected_sha:expectedSha}:{})'));
+
+// Check every shipped JavaScript file, not just the main controller.
+const fs=require("node:fs"),path=require("node:path"),vm=require("node:vm");
+for(const file of fs.readdirSync(path.join(__dirname,"../static/js")).filter(f=>f.endsWith(".js"))){
+ const code=fs.readFileSync(path.join(__dirname,"../static/js",file),"utf8");
+ new vm.Script(code,{filename:file});
+ if(file==="i18n.js")continue;
+ for(const match of code.matchAll(/(?:PCCI18n(?:\?\.)?\.?t\(|data-i18n(?:-title|-initial)?=)"([^"\n]+)"/g))for(const catalog of Object.values(i.catalogs))assert.ok(Object.hasOwn(catalog,match[1]),file+": "+match[1]);
+}
+const placeholders=value=>Array.from(value.matchAll(/\{\w+\}/g),m=>m[0]).sort();
+for(const [key,value] of Object.entries(i.catalogs.ca))for(const [locale,catalog] of Object.entries(i.catalogs))assert.deepEqual(placeholders(catalog[key]),placeholders(value),locale+": "+key);
+for(const locale of Object.keys(i.catalogs)){assert.ok(i.setLocale(locale));assert.equal(i.t("Xarxa"),i.catalogs[locale].Xarxa);}
+i.setLocale("ca");

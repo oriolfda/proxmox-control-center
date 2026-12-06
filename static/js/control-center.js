@@ -13371,22 +13371,24 @@ function getAppConfig(ct,name){
     return configured;
   }
 
+  const candidates=[];
+  // Docker publishes service ports as well as browser endpoints.
+  const servicePorts=new Set([20,21,22,23,25,53,67,68,69,110,111,123,135,137,138,139,143,161,162,389,445,465,514,587,636,853,993,995,1883,2049,2375,2376,3306,5432,5672,6379,6443,8883,9092,27017]);
+  const webPorts=new Set([80,81,443,3000,3001,5000,8000,8008,8080,8081,8443,8888]);
   for(const component of (app.components||[])){
-    const ports=String(component.ports||"");
-
-    const match=ports.match(
-      /(?:^|,\s*)(?:(?:0\.0\.0\.0|\[?::\]?|:::):)?(\d+)->\d+\/tcp(?:,|$)/
-    );
-
-    if(!match){
-      continue;
+    for(const entry of String(component.ports||"").split(",")){
+      const match=entry.trim().match(/(?:^|:)(\d+)->(\d+)\/tcp$/);
+      if(!match)continue;
+      const published=Number(match[1]), target=Number(match[2]);
+      if(servicePorts.has(target))continue;
+      candidates.push({published,target,score:webPorts.has(target)?2:1});
     }
-
-    return {
-      ...configured,
-      url:`http://${host.ip}:${match[1]}`,
-      auto_url:true
-    };
+  }
+  candidates.sort((a,b)=>b.score-a.score);
+  if(candidates.length){
+    const {published,target}=candidates[0];
+    const scheme=[443,8443].includes(target)?"https":"http";
+    return {...configured,url:`${scheme}://${host.ip}:${published}`,auto_url:true};
   }
 
   return configured;

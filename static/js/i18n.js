@@ -3,6 +3,12 @@
 "use strict";
 const catalogs={
   "ca": {
+    "Es promocionarà el commit validat i es crearà una instal·lació nova. No es copiaran dades ni secrets de QA. El directori pare ha d’existir.": "Es promocionarà el commit validat i es crearà una instal·lació nova. No es copiaran dades ni secrets de QA. El directori pare ha d’existir.",
+    "no detectat": "no detectat",
+    "detectat": "detectat",
+    "Configuració detectada. Revisa els mounts: {mounts} · .env: {env}.\\nBloqueig seleccionat: {lock}.": "Configuració detectada. Revisa els mounts: {mounts} · .env: {env}.\\nBloqueig seleccionat: {lock}.",
+    "Abans de registrar: confirma que els altres orquestradors utilitzen {lock} o que ja no poden desplegar en aquest entorn. PCC no modifica la configuració dels altres motors.": "Abans de registrar: confirma que els altres orquestradors utilitzen {lock} o que ja no poden desplegar en aquest entorn. PCC no modifica la configuració dels altres motors.",
+    "Configura el circuit existent. No es desplegarà res.": "Configura el circuit existent. No es desplegarà res.",
     "Instal·lació {target}": "Instal·lació {target}",
     "{target} · Es registrarà només la instal·lació QA. Producció quedarà pendent de configurar; no es crearà cap sandbox ni es desplegarà res.": "{target} · Es registrarà només la instal·lació QA. Producció quedarà pendent de configurar; no es crearà cap sandbox ni es desplegarà res.",
     "{id} deixarà de mostrar-se a PCC. No s’elimina cap instal·lació, registre de desplegament, repositori ni dada. Les automatitzacions continuen actives.": "{id} deixarà de mostrar-se a PCC. No s’elimina cap instal·lació, registre de desplegament, repositori ni dada. Les automatitzacions continuen actives.",
@@ -1164,6 +1170,12 @@ const catalogs={
     "{size} assignats": "{size} assignats"
   },
   "en": {
+    "Es promocionarà el commit validat i es crearà una instal·lació nova. No es copiaran dades ni secrets de QA. El directori pare ha d’existir.": "The validated commit will be promoted and a new installation created. No QA data or secrets will be copied. The parent directory must exist.",
+    "no detectat": "not detected",
+    "detectat": "detected",
+    "Configuració detectada. Revisa els mounts: {mounts} · .env: {env}.\\nBloqueig seleccionat: {lock}.": "Configuration detected. Review mounts: {mounts} · .env: {env}.\\nSelected lock: {lock}.",
+    "Abans de registrar: confirma que els altres orquestradors utilitzen {lock} o que ja no poden desplegar en aquest entorn. PCC no modifica la configuració dels altres motors.": "Before registering, confirm that other orchestrators use {lock} or can no longer deploy to this environment. PCC does not modify other engines' configuration.",
+    "Configura el circuit existent. No es desplegarà res.": "Configure the existing pipeline. Nothing will be deployed.",
     "Instal·lació {target}": "Installation {target}",
     "{target} · Es registrarà només la instal·lació QA. Producció quedarà pendent de configurar; no es crearà cap sandbox ni es desplegarà res.": "{target} · Only the QA installation will be registered. Production remains unconfigured; no sandbox or deployment will be created.",
     "{id} deixarà de mostrar-se a PCC. No s’elimina cap instal·lació, registre de desplegament, repositori ni dada. Les automatitzacions continuen actives.": "{id} will no longer appear in PCC. No installation, deployment record, repository or data is deleted. Automations remain active.",
@@ -2325,6 +2337,12 @@ const catalogs={
     "{size} assignats": "{size} allocated"
   },
   "es": {
+    "Es promocionarà el commit validat i es crearà una instal·lació nova. No es copiaran dades ni secrets de QA. El directori pare ha d’existir.": "Se promocionará el commit validado y se creará una instalación nueva. No se copiarán datos ni secretos de QA. El directorio padre debe existir.",
+    "no detectat": "no detectado",
+    "detectat": "detectado",
+    "Configuració detectada. Revisa els mounts: {mounts} · .env: {env}.\\nBloqueig seleccionat: {lock}.": "Configuración detectada. Revisa los montajes: {mounts} · .env: {env}.\\nBloqueo seleccionado: {lock}.",
+    "Abans de registrar: confirma que els altres orquestradors utilitzen {lock} o que ja no poden desplegar en aquest entorn. PCC no modifica la configuració dels altres motors.": "Antes de registrar, confirma que los otros orquestadores utilizan {lock} o que ya no pueden desplegar en este entorno. PCC no modifica la configuración de los otros motores.",
+    "Configura el circuit existent. No es desplegarà res.": "Configura el circuito existente. No se desplegará nada.",
     "Instal·lació {target}": "Instalación {target}",
     "{target} · Es registrarà només la instal·lació QA. Producció quedarà pendent de configurar; no es crearà cap sandbox ni es desplegarà res.": "{target} · Solo se registrará la instalación QA. Producción quedará pendiente de configurar; no se creará ningún sandbox ni se desplegará nada.",
     "{id} deixarà de mostrar-se a PCC. No s’elimina cap instal·lació, registre de desplegament, repositori ni dada. Les automatitzacions continuen actives.": "{id} dejará de mostrarse en PCC. No se elimina ninguna instalación, registro de despliegue, repositorio ni dato. Las automatizaciones siguen activas.",
@@ -3486,6 +3504,12 @@ const catalogs={
     "{size} assignats": "{size} asignados"
   },
   "gl": {
+    "Es promocionarà el commit validat i es crearà una instal·lació nova. No es copiaran dades ni secrets de QA. El directori pare ha d’existir.": "Promoverase o commit validado e crearase unha instalación nova. Non se copiarán datos nin segredos de QA. O directorio pai debe existir.",
+    "no detectat": "non detectado",
+    "detectat": "detectado",
+    "Configuració detectada. Revisa els mounts: {mounts} · .env: {env}.\\nBloqueig seleccionat: {lock}.": "Configuración detectada. Revisa as montaxes: {mounts} · .env: {env}.\\nBloqueo seleccionado: {lock}.",
+    "Abans de registrar: confirma que els altres orquestradors utilitzen {lock} o que ja no poden desplegar en aquest entorn. PCC no modifica la configuració dels altres motors.": "Antes de rexistrar, confirma que os outros orquestradores utilizan {lock} ou que xa non poden despregar neste contorno. PCC non modifica a configuración dos outros motores.",
+    "Configura el circuit existent. No es desplegarà res.": "Configura o circuíto existente. Non se despregará nada.",
     "Instal·lació {target}": "Instalación {target}",
     "{target} · Es registrarà només la instal·lació QA. Producció quedarà pendent de configurar; no es crearà cap sandbox ni es desplegarà res.": "{target} · Só se rexistrará a instalación QA. Produción quedará pendente de configurar; non se creará ningún sandbox nin se despregará nada.",
     "{id} deixarà de mostrar-se a PCC. No s’elimina cap instal·lació, registre de desplegament, repositori ni dada. Les automatitzacions continuen actives.": "{id} deixará de amosarse en PCC. Non se elimina ningunha instalación, rexistro de despregamento, repositorio nin dato. As automatizacións seguen activas.",
@@ -4647,6 +4671,12 @@ const catalogs={
     "{size} assignats": "{size} asignados"
   },
   "eu": {
+    "Es promocionarà el commit validat i es crearà una instal·lació nova. No es copiaran dades ni secrets de QA. El directori pare ha d’existir.": "Baliozkotutako commita sustatuko da eta instalazio berria sortuko da. Ez dira QAko datuak edo sekretuak kopiatuko. Direktorio gurasoak existitu behar du.",
+    "no detectat": "detektatu gabe",
+    "detectat": "detektatuta",
+    "Configuració detectada. Revisa els mounts: {mounts} · .env: {env}.\\nBloqueig seleccionat: {lock}.": "Konfigurazioa detektatuta. Berrikusi muntaketak: {mounts} · .env: {env}.\\nHautatutako blokeoa: {lock}.",
+    "Abans de registrar: confirma que els altres orquestradors utilitzen {lock} o que ja no poden desplegar en aquest entorn. PCC no modifica la configuració dels altres motors.": "Erregistratu aurretik, baieztatu beste orkestratzaileek {lock} erabiltzen dutela edo ingurune honetan ezin dutela hedatu. PCCk ez du beste motorren konfigurazioa aldatzen.",
+    "Configura el circuit existent. No es desplegarà res.": "Konfiguratu lehendik dagoen zirkuitua. Ez da ezer hedatuko.",
     "Instal·lació {target}": "{target} instalazioa",
     "{target} · Es registrarà només la instal·lació QA. Producció quedarà pendent de configurar; no es crearà cap sandbox ni es desplegarà res.": "{target} · QA instalazioa soilik erregistratuko da. Produkzioa konfiguratzeko geratuko da; ez da sandboxik sortuko eta ez da ezer hedatuko.",
     "{id} deixarà de mostrar-se a PCC. No s’elimina cap instal·lació, registre de desplegament, repositori ni dada. Les automatitzacions continuen actives.": "{id} ez da gehiago PCCn agertuko. Ez da instalaziorik, hedapen-erregistrorik, biltegirik edo daturik ezabatuko. Automatizazioek aktibo jarraituko dute.",

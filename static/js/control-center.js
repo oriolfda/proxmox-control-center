@@ -8725,10 +8725,10 @@ function wireOverviewWidgetEditor(){
   async function edit(initial,zoneId){
     const dialog=document.createElement("dialog");
     dialog.style.cssText="max-width:min(680px,90vw);width:100%;padding:20px;background:#111b2b;color:#e5edf8;border:1px solid #35465e;border-radius:12px;color-scheme:dark";
-    dialog.innerHTML='<h2 data-i18n="Definició del widget">Definició del widget</h2><p data-i18n="Modifica o importa el JSON. Els canvis es desen amb l’Overview.">Modifica o importa el JSON. Els canvis es desen amb l’Overview.</p><textarea aria-label="${esc(window.PCCI18n.t("JSON del widget"))}" rows="14" style="width:100%;box-sizing:border-box;background:#0d1421;color:#e5edf8;border:1px solid #35465e;padding:10px"></textarea><p role="alert"></p><button class="action-btn" data-save data-i18n="Aplicar">Aplicar</button> <button class="action-btn" data-export data-i18n="Exportar JSON">Exportar JSON</button> <button class="action-btn" data-cancel data-i18n="Cancel·lar">Cancel·lar</button>';
+    dialog.innerHTML='<h2 data-i18n="Definició del widget">Definició del widget</h2><p data-i18n="Modifica o importa el JSON. Els canvis es desen amb l’Overview.">Modifica o importa el JSON. Els canvis es desen amb l’Overview.</p><textarea aria-label="'+esc(window.PCCI18n.t("JSON del widget"))+'" rows="14" style="width:100%;box-sizing:border-box;background:#0d1421;color:#e5edf8;border:1px solid #35465e;padding:10px"></textarea><p role="alert"></p><button class="action-btn" data-save data-i18n="Aplicar">Aplicar</button> <button class="action-btn" data-export data-i18n="Exportar JSON">Exportar JSON</button> <button class="action-btn" data-cancel data-i18n="Cancel·lar">Cancel·lar</button>';
     const input=dialog.querySelector("textarea"), error=dialog.querySelector("[role=alert]");
     input.value=initial?JSON.stringify(initial,null,2):"";
-    const file=document.createElement("input");file.type="file";file.accept=".json,.pccwidget,application/json";file.setAttribute("aria-label","Importar fitxer de widget");
+    const file=document.createElement("input");file.type="file";file.accept=".json,.pccwidget,application/json";file.setAttribute("aria-label",window.PCCI18n.t("Importar fitxer de widget"));
     file.onchange=async()=>{try{const selected=file.files[0];if(!selected)return;if(selected.size>65536)throw Error("Fitxer massa gran");const value=JSON.parse(await selected.text());if(!value.provider||!value.id)throw Error("Cal un fitxer de widget, no el kit SDK");input.value=JSON.stringify(value,null,2);error.textContent="";}catch(e){error.textContent=pccDisplayMessage(e.message);}};
     input.before(file);
     const refreshLabel=document.createElement("label");
@@ -8742,9 +8742,9 @@ function wireOverviewWidgetEditor(){
 
     const sslPicker=document.createElement("fieldset");
     sslPicker.style.cssText="margin:8px 0;display:grid;gap:5px";
-    sslPicker.innerHTML='<legend data-i18n="Filtre de certificats SSL">Filtre de certificats SSL</legend><label>Caducitat propera: menys de <input type="number" min="1" max="3650" step="1" style="width:70px" data-ssl-days> dies</label>';
+    sslPicker.innerHTML='<legend data-i18n="Filtre de certificats SSL">Filtre de certificats SSL</legend><label>'+esc(window.PCCI18n.t("Caducitat propera: menys de"))+' <input type="number" min="1" max="3650" step="1" style="width:70px" data-ssl-days> '+esc(window.PCCI18n.t("dies"))+'</label>';
     const sslOptions=[["expired","Caducats"],["expiring","A punt de caducar"],["missing","Sense certificat"],["unknown","Caducitat no verificada"],["valid","Vigents"]];
-    for(const [key,label] of sslOptions){const line=document.createElement("label"),cb=document.createElement("input");cb.type="checkbox";cb.dataset.sslFilter=key;line.append(cb,document.createTextNode(" "+label));sslPicker.append(line);}
+    for(const [key,label] of sslOptions){const line=document.createElement("label"),cb=document.createElement("input");cb.type="checkbox";cb.dataset.sslFilter=key;line.append(cb,document.createTextNode(" "+window.PCCI18n.t(label)));sslPicker.append(line);}
     function syncSSL(){try{const w=JSON.parse(input.value);sslPicker.hidden=w.provider!=="overview.ssl";sslPicker.style.display=sslPicker.hidden?"none":"grid";sslPicker.querySelector("[data-ssl-days]").value=w.ssl_days??30;for(const cb of sslPicker.querySelectorAll("[data-ssl-filter]"))cb.checked=(w.ssl_filters??sslOptions.map(o=>o[0])).includes(cb.dataset.sslFilter);}catch(e){}}
     sslPicker.onchange=()=>{try{const w=JSON.parse(input.value);w.ssl_days=Number(sslPicker.querySelector("[data-ssl-days]").value);w.ssl_filters=Array.from(sslPicker.querySelectorAll("[data-ssl-filter]:checked"),cb=>cb.dataset.sslFilter);input.value=JSON.stringify(w,null,2);error.textContent="";}catch(e){error.textContent=pccDisplayMessage(e.message);}};
     input.before(sslPicker);input.addEventListener("input",syncSSL);file.addEventListener("change",()=>{const f=file.files[0];if(f)f.text().then(()=>setTimeout(syncSSL,0));});syncSSL();
@@ -8814,7 +8814,7 @@ function wireOverviewWidgetEditor(){
     const description=document.createElement("p");description.textContent=window.PCCI18n.t("Selecciona un proveïdor. Les dades reals corresponen als widgets presents a l’Overview; afegeix-ne un i desa per consultar-ne les dades.");dialog.append(description);
     const catalog=overviewCache?.widget_catalog||[];
     const select=document.createElement("select");
-    for(const w of catalog){const option=document.createElement("option");option.value=w.provider;option.textContent=w.provider+" · "+w.title;select.append(option)}
+    for(const w of catalog){const option=document.createElement("option");option.value=w.provider;option.textContent=w.provider+" · "+window.PCCI18n.t(w.title);select.append(option)}
     dialog.append(select);
     const pre=document.createElement("pre");pre.style.cssText="white-space:pre-wrap;overflow-wrap:anywhere;max-height:45vh;overflow:auto";dialog.append(pre);
     const snapshot=()=>{const zones=overviewCache?.zones||[];return catalog.map(w=>({provider:w.provider,definition:w,samples:[...(overviewCache?.widget_samples?.[w.provider]?[{selection:[],rows:overviewCache.widget_samples[w.provider]}]:[]),...zones.filter(z=>z.config?.widget?.provider===w.provider).map(z=>({selection:z.config.widget.selection||[],rows:z.widgets||[]}))]}))};
@@ -8841,7 +8841,7 @@ function wireOverviewInteractions(){
     if(!zone||!overviewCustomize)return;
     const rect=overviewLogicalRect(zone);
     const dialog=document.createElement("dialog");dialog.className="ow-detail-dialog";
-    dialog.innerHTML='<h2 data-i18n="Dimensions">Dimensions</h2><form><label>Amplada <input name="w" type="number" min="1" max="12" step="any" required></label> × <label>Alçada <input name="h" type="number" min="1" max="12" step="any" required></label><p class="overview-muted" role="alert"></p><button class="action-btn primary" type="submit" data-i18n="Aplicar">Aplicar</button> <button class="action-btn" type="button" data-i18n="Cancel·lar">Cancel·lar</button></form>';
+    dialog.innerHTML='<h2 data-i18n="Dimensions">Dimensions</h2><form><label>'+esc(window.PCCI18n.t("Amplada"))+' <input name="w" type="number" min="1" max="12" step="any" required></label> × <label>'+esc(window.PCCI18n.t("Alçada"))+' <input name="h" type="number" min="1" max="12" step="any" required></label><p class="overview-muted" role="alert"></p><button class="action-btn primary" type="submit" data-i18n="Aplicar">Aplicar</button> <button class="action-btn" type="button" data-i18n="Cancel·lar">Cancel·lar</button></form>';
     const form=dialog.querySelector("form");form.elements.w.value=rect.w;form.elements.h.value=rect.h;
     form.querySelector('[type="button"]').onclick=()=>dialog.close();
     form.onsubmit=e=>{e.preventDefault();const w=Number(form.elements.w.value),h=Number(form.elements.h.value);const next={...rect,w,h};if((w!==rect.w||h!==rect.h)&&!overviewCanPlaceRect(next,zone.id)){form.querySelector('[role="alert"]').textContent=window.PCCI18n.t("No hi ha prou espai en aquesta posició. Mou el widget o tria una mida menor.");return;}const model=overviewModelFromDom();const target=model.zones.find(z=>z.id===zone.id);Object.assign(target,next);overviewDraft=overviewApplyDraftLayout(model);overviewMarkDraftDirty();dialog.close();renderOverview();};
@@ -9231,7 +9231,7 @@ function overviewShowSnapPreview(target,rect,valid){
   snap.style.top=`${viewport.py}px`;
   snap.style.width=`${viewport.pw}px`;
   snap.style.height=`${viewport.ph}px`;
-  snap.textContent=valid ? (target?"Snap":"Lliure") : "Ocupat";
+  snap.textContent=window.PCCI18n.t(valid?(target?"Snap":"Lliure"):"Ocupat");
   if(!target)return;
 
   const el=document.querySelector(`[data-zone="${CSS.escape(target.zone)}"]`);
@@ -10061,7 +10061,7 @@ function updateOnboardingNavigationLock(){
   const settings=document.getElementById("settingsButton");
   if(settings){
     settings.disabled=onboardingActive;
-    settings.title=onboardingActive?"Connecta Proxmox per continuar":"Settings";
+    settings.title=window.PCCI18n.t(onboardingActive?"Connecta Proxmox per continuar":"Settings");
   }
 }
 

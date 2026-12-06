@@ -8254,7 +8254,7 @@ function overviewZoneHtml(zone,journey){
           <h2 ${zone.type==="widget"?'style="font-size:14px;line-height:18px;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"':""} title="${esc(zone.config?.widget?.title||zone.label||featureLabel(zone.feature_id))}">${esc(zone.config?.widget?.title||zone.label||featureLabel(zone.feature_id))}</h2>
           ${zone.type==="widget"?"":`<span>${esc(featureLabel(zone.feature_id))}</span>`}
         </div>
-        ${zone.type==="widget"?`<span style="flex:none;font-size:12px;color:${widgets.some(r=>r.status==="Crític")?"#f87171":widgets.some(r=>r.status==="Avís"||r.status==="Desconegut")?"#f4c56a":widgets.length&&widgets.every(r=>r.status==="OK"||r.status==="En execució")?"#65d6a0":"#94a3b8"}" title="${esc(status||"Desconegut")}">●</span>`:overviewBadge(status)}
+        ${zone.type==="widget"?`<span style="flex:none;font-size:12px;color:${widgets.some(r=>r.status==="Crític")?"#f87171":widgets.some(r=>r.status==="Avís"||r.status==="Desconegut")?"#f4c56a":widgets.length&&widgets.every(r=>r.status==="OK"||r.status==="En execució")?"#65d6a0":"#94a3b8"}" title="${esc(pccDisplayMessage(status||"Desconegut"))}">●</span>`:overviewBadge(status)}
       </header>
 
       <div class="overview-zone-body">
@@ -11001,7 +11001,7 @@ function managedHostPlanHtml(plan){
 
 function managedHostPlanDetailsHtml(plan){
   return `${(plan.actions||[]).map(item=>`<div class="managed-host-plan-action"><span>${item.scope==="proxmox"?"PVE/LXC":"Guest"}</span><div><strong>${esc(item.label)}</strong><small>${esc(item.detail)}</small></div></div>`).join("")}
-    ${(plan.manual_steps||[]).map(item=>`<div class="setup-feedback warning"><strong>${esc(window.PCCI18n.t("{label} · Pas assistit",{label:window.PCCI18n.t(item.label)}))}</strong><br>${esc(item.detail)}<ul>${(item.instructions||[]).map(step=>`<li>${esc(step)}</li>`).join("")}</ul></div>`).join("")}
+    ${(plan.manual_steps||[]).map(item=>`<div class="setup-feedback warning"><strong>${esc(window.PCCI18n.t("{label} · Pas assistit",{label:window.PCCI18n.t(item.label)}))}</strong><br>${esc(pccDisplayMessage(item.detail))}<ul>${(item.instructions||[]).map(step=>`<li>${esc(pccDisplayMessage(step))}</li>`).join("")}</ul></div>`).join("")}
     ${(plan.blockers||[]).length?`<div class="setup-feedback error">${esc(window.PCCI18n.t("Hi ha {count} incompatibilitat(s). PCC no improvisarà canvis host-level.",{count:plan.blockers.length}))}</div>`:""}
     <div class="managed-host-rollback"><strong data-i18n="Rollback">Rollback</strong><ul>${(plan.rollback||[]).map(item=>`<li>${esc(item)}</li>`).join("")}</ul></div>`;
 }

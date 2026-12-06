@@ -22,3 +22,9 @@ assert.ok(qaSource.includes('result.steps.join(",")!==Object.keys(phases).join("
 assert.ok(qaSource.includes('x.dataset.actionKind==="deploy"'));
 assert.ok(!qaSource.includes('/^Desplegar/.test(x.textContent)'));
 assert.ok(qaSource.includes('row.dataset.routeState=row.cells[4].textContent'));
+
+const updateSource=require("node:fs").readFileSync(require("node:path").join(__dirname,"../static/js/pcc-update.js"),"utf8");
+new (require("node:vm").Script)(updateSource);
+for(const match of updateSource.matchAll(/\bt\("([^"\n]+)"/g))for(const catalog of Object.values(i.catalogs))assert.ok(Object.hasOwn(catalog,match[1]),match[1]);
+assert.ok(updateSource.includes("status.current===target"));
+assert.ok(updateSource.includes('fetch("/api/pcc-update/execute",{method:"POST"})'));

@@ -1815,8 +1815,8 @@ function renderAppUpdateAssessment(a){
   const risk=updateRiskLabel(a);
 
   const versionText=a.update_available
-    ? `${esc(a.installed)} → ${esc(a.latest)}`
-    : esc(a.installed);
+    ? `${esc(a.installed||"—")} → ${esc(a.latest||"—")}`
+    : esc(a.installed||"—");
 
   const pathText=a.direct_upgrade===false
     ? (
@@ -1845,6 +1845,10 @@ function renderAppUpdateAssessment(a){
     </div>
 
     <div class="update-summary">
+      <div class="info-row">
+        <span data-i18n="Versió instal·lada">Versió instal·lada</span>
+        <span>${esc(a.installed||"—")}</span>
+      </div>
       <div class="info-row">
         <span data-i18n="Latest">Latest</span>
         <span>${esc(a.latest||"—")}</span>
@@ -2408,7 +2412,7 @@ function renderAppUpdatePanel(app,hosts){
           }
 
           ${
-            assessment?.update_available
+            assessment?.update_available && appOperationAllowed(app,"update")
               ? `
                 <button class="action-btn update-action-btn"
                         id="runUpdatePreflight"

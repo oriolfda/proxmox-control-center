@@ -138,6 +138,7 @@ const reviewedSharedSpellings={
     "Errors ↓ / ↑",
     "Host",
     "IP",
+    "MANUAL",
     "Manifest",
     "Manifest: ",
     "Manual",
@@ -193,6 +194,7 @@ const reviewedSharedSpellings={
     "Error: ",
     "Exportar JSON",
     "Gestionar hosts",
+    "Healthy",
     "Historial",
     "Host",
     "IP",
@@ -207,6 +209,7 @@ const reviewedSharedSpellings={
     "JSON del widget",
     "Language",
     "Lectura",
+    "MANUAL",
     "Manual",
     "No disponible",
     "No disponibles",
@@ -223,7 +226,9 @@ const reviewedSharedSpellings={
     "Registrar",
     "Reiniciar",
     "Restaurar",
+    "Review",
     "Revisar",
+    "Supported",
     "TEMPERATURA",
     "Token",
     "Token ID",
@@ -231,6 +236,7 @@ const reviewedSharedSpellings={
     "Train",
     "URL SSH",
     "URL SSH o HTTPS",
+    "Unsupported",
     "VIDA SSD / NVMe",
     "Validar ",
     "Validar T01",
@@ -280,6 +286,7 @@ const reviewedSharedSpellings={
     "Inspeccionar {count} hosts →",
     "Language",
     "Lectura",
+    "MANUAL",
     "Manual",
     "Opcional",
     "Parcial",
@@ -288,7 +295,9 @@ const reviewedSharedSpellings={
     "Recursos",
     "Reiniciar",
     "Restaurar",
+    "Review",
     "Revisar",
+    "Supported",
     "TEMPERATURA",
     "Token",
     "URL SSH",
@@ -352,3 +361,11 @@ for(const match of journeySource.matchAll(/(?:proxmox_summary|summary|summary_ke
 assert.ok(journeySource.includes('"summary_key": summary_key or summary'));
 assert.ok(journeySource.includes('"summary_params": summary_params'));
 assert.ok(source.includes('display:value=>("+overviewWidgetValueText.toString()+")'));
+
+
+// Reject non-template HTML returns that accidentally ship JS interpolation as visible text.
+for(const line of source.split("\n")){
+  if(/return\s+['"]<.*\$\{esc\(window\.PCCI18n/.test(line))assert.fail("Unevaluated HTML translation expression: "+line.trim());
+}
+for(const key of ["assignat","No importat","Disc assignat","Sistema Proxmox","Ús no identificat","Sistema de fitxers","Estat desconegut","Pendent d’integració","✓ up to date","Oculta les apps de CT{ct}","Mostra les apps de CT{ct}"])requireCatalogKey(key);
+assert.ok(source.includes('assessment?.update_available && appOperationAllowed(app,"update")'));

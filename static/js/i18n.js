@@ -1236,7 +1236,9 @@ const catalogs={
     "{count} discos": "{count} discos",
     "{percent}% ocupat": "{percent}% ocupat",
     "{count} dies": "{count} dies",
-    "Latència {value} ms": "Latència {value} ms"
+    "Latència {value} ms": "Latència {value} ms",
+    "Veure Fitxa": "Veure Fitxa",
+    "Obrir": "Obrir"
   },
   "en": {
     "Aquest host no disposa d'emmagatzematge gestionat per instal·lar aplicacions.": "This host has no managed storage for installing applications.",
@@ -2472,7 +2474,9 @@ const catalogs={
     "{count} discos": "{count} disks",
     "{percent}% ocupat": "{percent}% used",
     "{count} dies": "{count} days",
-    "Latència {value} ms": "Latency {value} ms"
+    "Latència {value} ms": "Latency {value} ms",
+    "Veure Fitxa": "View details",
+    "Obrir": "Open"
   },
   "es": {
     "Aquest host no disposa d'emmagatzematge gestionat per instal·lar aplicacions.": "Este host no dispone de almacenamiento gestionado para instalar aplicaciones.",
@@ -3708,7 +3712,9 @@ const catalogs={
     "{count} discos": "{count} discos",
     "{percent}% ocupat": "{percent}% ocupado",
     "{count} dies": "{count} días",
-    "Latència {value} ms": "Latencia {value} ms"
+    "Latència {value} ms": "Latencia {value} ms",
+    "Veure Fitxa": "Ver ficha",
+    "Obrir": "Abrir"
   },
   "gl": {
     "Aquest host no disposa d'emmagatzematge gestionat per instal·lar aplicacions.": "Este host non dispón de almacenamento xestionado para instalar aplicacións.",
@@ -4944,7 +4950,9 @@ const catalogs={
     "{count} discos": "{count} discos",
     "{percent}% ocupat": "{percent}% ocupado",
     "{count} dies": "{count} días",
-    "Latència {value} ms": "Latencia {value} ms"
+    "Latència {value} ms": "Latencia {value} ms",
+    "Veure Fitxa": "Ver ficha",
+    "Obrir": "Abrir"
   },
   "eu": {
     "Aquest host no disposa d'emmagatzematge gestionat per instal·lar aplicacions.": "Ostalari honek ez du aplikazioak instalatzeko biltegiratze kudeaturik.",
@@ -6180,7 +6188,9 @@ const catalogs={
     "{count} discos": "{count} disko",
     "{percent}% ocupat": "% {percent} erabilita",
     "{count} dies": "{count} egun",
-    "Latència {value} ms": "Latentzia {value} ms"
+    "Latència {value} ms": "Latentzia {value} ms",
+    "Veure Fitxa": "Ikusi fitxa",
+    "Obrir": "Ireki"
   }
 };
 const languages={ca:"Català",en:"English",es:"Español",gl:"Galego",eu:"Euskara"};

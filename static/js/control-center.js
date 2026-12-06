@@ -25,7 +25,7 @@ function renderProjectsTemplate(){
       <div style="border:1px solid var(--border,#374151);border-radius:14px;overflow:hidden">
         <div style="padding:18px 20px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;border-bottom:1px solid var(--border,#374151)">
           <div><h3 style="margin:0 0 5px" data-i18n="Catàleg de projectes">Catàleg de projectes</h3><span style="font-size:13px;opacity:.65" data-i18n="Els projectes apareixeran aquí quan s'activi el descobriment.">Els projectes apareixeran aquí quan s'activi el descobriment.</span></div>
-          <button type="button" disabled title="Disponible en una fase posterior" data-i18n-title="Disponible en una fase posterior" style="padding:9px 14px;border-radius:8px;opacity:.45;cursor:not-allowed" data-i18n="+ Afegir / descobrir">+ Afegir / descobrir</button>
+          <button type="button" disabled title="${esc(window.PCCI18n.t("Disponible en una fase posterior"))}" data-i18n-title="Disponible en una fase posterior" style="padding:9px 14px;border-radius:8px;opacity:.45;cursor:not-allowed" data-i18n="+ Afegir / descobrir">+ Afegir / descobrir</button>
         </div>
         <div style="padding:38px 20px;text-align:center">
           <div style="font-size:32px;opacity:.6">◇</div>
@@ -278,7 +278,7 @@ function resourceDiskHtml(resource,{compact=false}={}){
   if(resource?.type==="qemu"){
     const assigned=Math.max(0,Number(resource?.maxdisk)||0);
     if(!assigned)return '<span class="resource-muted">—</span>';
-    return `<span class="resource-muted" title="Ús intern del guest no disponible">${bytes(assigned)} assignats</span>`;
+    return `<span class="resource-muted" title="${esc(window.PCCI18n.t("Ús intern del guest no disponible"))}">${esc(window.PCCI18n.t("{size} assignats").replace("{size}",bytes(assigned)))}</span>`;
   }
   const disk=resourceDiskUsage(resource);
   if(!disk)return '<span class="resource-muted">—</span>';
@@ -429,7 +429,7 @@ function openContainerAppPolicyDialog(resourceId){
     <div class="container-policy-dialog" role="dialog" aria-modal="true" aria-labelledby="containerPolicyTitle">
       <div class="container-policy-dialog-head">
         <div><div class="detail-label" data-i18n="GESTIÓ D'APLICACIONS">GESTIÓ D'APLICACIONS</div><h3 id="containerPolicyTitle">${esc(x.name||x.id)}</h3><div class="resource-muted" data-i18n="Defineix què pot fer PCC amb les aplicacions d'aquest CT.">Defineix què pot fer PCC amb les aplicacions d'aquest CT.</div></div>
-        <button type="button" class="icon-btn" aria-label="Tancar" onclick="closeContainerAppPolicyDialog()">×</button>
+        <button type="button" class="icon-btn" aria-label="${esc(window.PCCI18n.t("Tancar"))}" onclick="closeContainerAppPolicyDialog()">×</button>
       </div>
       <div class="app-policy-options">
         ${[
@@ -509,7 +509,7 @@ function openPccRuntimeDialog(resource,data){
   dialog.className="container-policy-dialog-backdrop";
   dialog.onclick=event=>{if(event.target===dialog)closePccRuntimeDialog();};
   dialog.innerHTML=`<div class="container-policy-dialog" role="dialog" aria-modal="true">
-    <div class="container-policy-dialog-head"><div><div class="detail-label" data-i18n="GESTIÓ PCC">GESTIÓ PCC</div><h3>${esc(resource.name||resource.id)}</h3><div class="resource-muted" data-i18n="Actualitza els components de gestió sense modificar Docker, les apps ni les dades.">Actualitza els components de gestió sense modificar Docker, les apps ni les dades.</div></div><button class="icon-btn" type="button" aria-label="Tancar">×</button></div>
+    <div class="container-policy-dialog-head"><div><div class="detail-label" data-i18n="GESTIÓ PCC">GESTIÓ PCC</div><h3>${esc(resource.name||resource.id)}</h3><div class="resource-muted" data-i18n="Actualitza els components de gestió sense modificar Docker, les apps ni les dades.">Actualitza els components de gestió sense modificar Docker, les apps ni les dades.</div></div><button class="icon-btn" type="button" aria-label="${esc(window.PCCI18n.t("Tancar"))}">×</button></div>
     <div class="pcc-runtime-changes">${(reconcile.changes||[]).map(x=>`<div>✓ ${esc(x)}</div>`).join("")}</div>
     <div class="managed-host-command"><pre>${esc(reconcile.command||"")}</pre></div>
     <div class="pcc-runtime-dialog-actions"><button type="button" class="mini-btn attention" data-copy-runtime data-i18n="Copiar ordre per a PVE">Copiar ordre per a PVE</button><button type="button" class="mini-btn" data-verify-runtime data-i18n="Ja l'he executat · Verificar">Ja l'he executat · Verificar</button></div>
@@ -1372,7 +1372,7 @@ function openAppIconPicker(ct,name){
         <input id="appIconPickerSearch"
                class="search"
                type="search"
-               placeholder="Cerca una icona..."
+               placeholder="${esc(window.PCCI18n.t("Cerca una icona..."))}"
                oninput="filterAppIconPicker()">
 
         <button class="action-btn ${selected?"":"primary"}"
@@ -1472,7 +1472,7 @@ function renderAppDetail(app,hosts){
         <div class="detail-app-identity">
           <button class="detail-app-icon-button"
                   type="button"
-                  title="Canviar icona"
+                  title="${esc(window.PCCI18n.t("Canviar icona"))}"
                   onclick="openAppIconPicker(${Number(app.ct)},'${esc(app.name)}')">
             <img class="detail-app-icon"
                  src="${appIcon(app)}"
@@ -1602,7 +1602,7 @@ function renderAppDetail(app,hosts){
                      Obrir
                    </button>`
                 : `<button class="action-btn disabled"
-                           title="Aquesta aplicació no té una interfície web configurada"
+                           title="${esc(window.PCCI18n.t("Aquesta aplicació no té una interfície web configurada"))}"
                            disabled>
                      <span class="action-icon">↗</span>
                      Obrir
@@ -4262,7 +4262,7 @@ function renderAppsTable(){
             <td>
               <button class="table-update-link ${review?"warn":"ok"}"
                       onclick="event.stopPropagation(); openAppUpdate('${esc(key)}')"
-                      title="Obrir informació de l'actualització">
+                      title="${esc(window.PCCI18n.t("Obrir informació de l'actualització"))}">
                 ${review?"⚠":"●"} ${esc(update.latest)}
               </button>
             </td>
@@ -4629,7 +4629,7 @@ function globalAppSearchHtml(){
         <input id="globalAppSearch"
                type="search"
                autocomplete="off"
-               placeholder="Cerca a Installed i Discover..."
+               placeholder="${esc(window.PCCI18n.t("Cerca a Installed i Discover..."))}"
                onfocus="filterGlobalAppSearch()"
                oninput="filterGlobalAppSearch()"
                onkeydown="globalAppSearchKeydown(event)">
@@ -4939,8 +4939,8 @@ function showDiscoverDetailClose(){
   button.id="discoverDetailNavClose";
   button.className="discover-v9-nav-close";
   button.type="button";
-  button.title="Tancar detall";
-  button.setAttribute("aria-label","Tancar detall");
+  button.title=window.PCCI18n.t("Tancar detall");
+  button.setAttribute("aria-label",window.PCCI18n.t("Tancar detall"));
   button.textContent="×";
   button.onclick=closeDiscoverDetail;
 
@@ -5366,8 +5366,8 @@ function showDiscoverInstallDialog(app,state={}){
         <button class="discover-dialog-close"
                 type="button"
                 onclick="closeDiscoverInstallDialog()"
-                aria-label="Tancar"
-                title="Tancar">
+                aria-label="${esc(window.PCCI18n.t("Tancar"))}"
+                title="${esc(window.PCCI18n.t("Tancar"))}">
           ×
         </button>
       </div>
@@ -5564,7 +5564,7 @@ function discoverInstallField(field){
     control=`
       <textarea class="discover-install-input discover-install-list"
                 data-install-value="${path}"
-                placeholder="Un valor per línia">${esc(
+                placeholder="${esc(window.PCCI18n.t("Un valor per línia"))}">${esc(
                   Array.isArray(field.default)
                     ? field.default.join("\n")
                     : ""
@@ -5936,8 +5936,8 @@ function showDiscoverInstallConfiguration(){
         <button class="discover-dialog-close"
                 type="button"
                 onclick="closeDiscoverInstallDialog()"
-                aria-label="Tancar"
-                title="Tancar">
+                aria-label="${esc(window.PCCI18n.t("Tancar"))}"
+                title="${esc(window.PCCI18n.t("Tancar"))}">
           ×
         </button>
       </div>
@@ -6225,8 +6225,8 @@ async function collectDiscoverInstallConfiguration(){
         <button class="discover-dialog-close"
                 type="button"
                 onclick="closeDiscoverInstallDialog()"
-                aria-label="Tancar"
-                title="Tancar">×</button>
+                aria-label="${esc(window.PCCI18n.t("Tancar"))}"
+                title="${esc(window.PCCI18n.t("Tancar"))}">×</button>
       </div>
 
       <div class="discover-install-body">
@@ -6934,7 +6934,7 @@ function renderDiscoverDetail(){
                                Obrir
                              </button>`
                           : `<button class="action-btn disabled"
-                                     title="Aquesta aplicació no té una interfície web configurada"
+                                     title="${esc(window.PCCI18n.t("Aquesta aplicació no té una interfície web configurada"))}"
                                      disabled>
                                <span class="action-icon">↗</span>
                                Obrir
@@ -7051,7 +7051,7 @@ function renderDiscoverDetail(){
 
                   <button class="discover-v5-image discover-v7-image"
                           onclick="openDiscoverScreenshot(discoverCarouselIndex)"
-                          title="Clica per ampliar">
+                          title="${esc(window.PCCI18n.t("Clica per ampliar"))}">
 
                     <img id="discoverCarouselImage"
                          src="${esc(screenshots[0])}"
@@ -7064,7 +7064,7 @@ function renderDiscoverDetail(){
                         <div class="discover-v5-controls discover-v7-controls">
 
                           <button onclick="moveDiscoverCarousel(-1,event)"
-                                  aria-label="Captura anterior">
+                                  aria-label="${esc(window.PCCI18n.t("Captura anterior"))}">
                             ‹
                           </button>
 
@@ -7073,7 +7073,7 @@ function renderDiscoverDetail(){
                           </span>
 
                           <button onclick="moveDiscoverCarousel(1,event)"
-                                  aria-label="Captura següent">
+                                  aria-label="${esc(window.PCCI18n.t("Captura següent"))}">
                             ›
                           </button>
 
@@ -7189,7 +7189,7 @@ function renderDiscoverDetail(){
 
               <button class="discover-v3-lightbox-close"
                       onclick="closeDiscoverScreenshot();event.stopPropagation()"
-                      aria-label="Tancar">
+                      aria-label="${esc(window.PCCI18n.t("Tancar"))}">
                 ×
               </button>
 
@@ -7198,13 +7198,13 @@ function renderDiscoverDetail(){
                   ? `
                     <button class="discover-v4-lightbox-nav previous"
                             onclick="moveDiscoverScreenshot(-1,event)"
-                            aria-label="Anterior">
+                            aria-label="${esc(window.PCCI18n.t("Anterior"))}">
                       ‹
                     </button>
 
                     <button class="discover-v4-lightbox-nav next"
                             onclick="moveDiscoverScreenshot(1,event)"
-                            aria-label="Següent">
+                            aria-label="${esc(window.PCCI18n.t("Següent"))}">
                       ›
                     </button>
                   `
@@ -7354,7 +7354,7 @@ async function loadDiscoverApps(targetAppId=null){
             <div class="discover-category-search-wrap">
               <input id="discoverCategorySearch"
                      type="search"
-                     placeholder="Cerca categoria..."
+                     placeholder="${esc(window.PCCI18n.t("Cerca categoria..."))}"
                      oninput="renderDiscoverCategoryOptions(this.value)">
             </div>
             <div id="discoverCategoryOptions"
@@ -8215,7 +8215,7 @@ function overviewWidgetContent(zone){
   if(!["apps.status","containers.pressure","disks.temperature","disks.health"].includes(provider)||!valid.length)
     return rows.map(r=>`<div class="overview-widget"><span>${esc(r.label)}</span><strong>${esc(overviewMetricValue(r))}</strong></div>`).join("");
   const detail=valid.map(r=>`<div class="ow-detail-row"><i class="ow-dot ${tone(r)}"></i><span>${esc(r.label)}</span><strong>${esc(r.value)}</strong></div>`).join("");
-  return `<div class="ow-summary"><div><strong>${valid.length}</strong><small title="Monitoritzats">${zone.config.widget.only_problems?"Resultats":"Total"}</small></div><div class="ow-good"><strong>${valid.length-problems.length}</strong><small data-i18n="Correctes">Correctes</small></div><div class="${problems.length?"ow-warn":""}"><strong>${problems.length}</strong><small data-i18n="Revisar">Revisar</small></div></div>
+  return `<div class="ow-summary"><div><strong>${valid.length}</strong><small title="${esc(window.PCCI18n.t("Monitoritzats"))}">${zone.config.widget.only_problems?"Resultats":"Total"}</small></div><div class="ow-good"><strong>${valid.length-problems.length}</strong><small data-i18n="Correctes">Correctes</small></div><div class="${problems.length?"ow-warn":""}"><strong>${problems.length}</strong><small data-i18n="Revisar">Revisar</small></div></div>
     <div class="ow-track"><i style="width:${100*(valid.length-problems.length)/valid.length}%"></i></div>
     <div class="ow-issues">${problems.slice(0,2).map(r=>`<div class="ow-detail-row"><i class="ow-dot ${tone(r)}"></i><span>${esc(r.label)}</span><strong>${esc(r.summary||r.value)}</strong></div>`).join("")||'<span class="ow-good" data-i18n="Cap incidència detectada">Cap incidència detectada</span>'}</div>
     <button class="mini-btn ow-detail-button" data-widget-detail="${esc(zone.id)}">Veure detall · ${valid.length}</button>
@@ -8716,7 +8716,7 @@ function wireOverviewWidgetEditor(){
   async function edit(initial,zoneId){
     const dialog=document.createElement("dialog");
     dialog.style.cssText="max-width:min(680px,90vw);width:100%;padding:20px;background:#111b2b;color:#e5edf8;border:1px solid #35465e;border-radius:12px;color-scheme:dark";
-    dialog.innerHTML='<h2 data-i18n="Definició del widget">Definició del widget</h2><p data-i18n="Modifica o importa el JSON. Els canvis es desen amb l’Overview.">Modifica o importa el JSON. Els canvis es desen amb l’Overview.</p><textarea aria-label="JSON del widget" rows="14" style="width:100%;box-sizing:border-box;background:#0d1421;color:#e5edf8;border:1px solid #35465e;padding:10px"></textarea><p role="alert"></p><button class="action-btn" data-save data-i18n="Aplicar">Aplicar</button> <button class="action-btn" data-export data-i18n="Exportar JSON">Exportar JSON</button> <button class="action-btn" data-cancel data-i18n="Cancel·lar">Cancel·lar</button>';
+    dialog.innerHTML='<h2 data-i18n="Definició del widget">Definició del widget</h2><p data-i18n="Modifica o importa el JSON. Els canvis es desen amb l’Overview.">Modifica o importa el JSON. Els canvis es desen amb l’Overview.</p><textarea aria-label="${esc(window.PCCI18n.t("JSON del widget"))}" rows="14" style="width:100%;box-sizing:border-box;background:#0d1421;color:#e5edf8;border:1px solid #35465e;padding:10px"></textarea><p role="alert"></p><button class="action-btn" data-save data-i18n="Aplicar">Aplicar</button> <button class="action-btn" data-export data-i18n="Exportar JSON">Exportar JSON</button> <button class="action-btn" data-cancel data-i18n="Cancel·lar">Cancel·lar</button>';
     const input=dialog.querySelector("textarea"), error=dialog.querySelector("[role=alert]");
     input.value=initial?JSON.stringify(initial,null,2):"";
     const file=document.createElement("input");file.type="file";file.accept=".json,.pccwidget,application/json";file.setAttribute("aria-label","Importar fitxer de widget");
@@ -10046,7 +10046,7 @@ function updateOnboardingNavigationLock(){
     const locked=onboardingActive && button.dataset.page!=="overview";
     button.disabled=locked;
     button.setAttribute("aria-disabled",locked?"true":"false");
-    if(locked)button.title="Connecta Proxmox per continuar";
+    if(locked)button.title=window.PCCI18n.t("Connecta Proxmox per continuar");
     else button.removeAttribute("title");
   });
   const settings=document.getElementById("settingsButton");
@@ -10333,7 +10333,7 @@ async function bootstrapOnboardingProxmox(){
 function proxmoxSetupPanelHtml(){
   const manual=onboardingMode==="manual";
   return `
-    <div class="setup-paths" role="tablist" aria-label="Mètode de connexió">
+    <div class="setup-paths" role="tablist" aria-label="${esc(window.PCCI18n.t("Mètode de connexió"))}">
       <button class="setup-path ${manual?"":"active"}" data-setup-mode="automatic">
         <strong>${esc(window.PCCI18n.t("Configuració automàtica"))}</strong>
         <span>${esc(window.PCCI18n.t("Recomanada"))}</span>
@@ -10363,7 +10363,7 @@ pveum aclmod / -token 'controlcenter@pve!pcc-token' -role PCCOperator</pre>
           <label>Proxmox URL<input id="setupProxmoxUrl" type="url" autocomplete="url" value="https://proxmox.example:8006" data-default-select="proxmox.example"></label>
           <label>User / realm<input id="setupProxmoxUser" autocomplete="username" value="controlcenter@pve"></label>
           <label>Token ID<input id="setupTokenId" autocomplete="off" value="pcc-token"></label>
-          <label>Token secret<input id="setupTokenSecret" type="password" autocomplete="new-password" placeholder="Només es mostra una vegada"></label>
+          <label>Token secret<input id="setupTokenSecret" type="password" autocomplete="new-password" placeholder="${esc(window.PCCI18n.t("Només es mostra una vegada"))}"></label>
           <label class="setup-check"><input id="setupVerifyTls" type="checkbox" checked><span>Verificar certificat TLS<small>Recomanat. Desactiva-ho només si aquest Proxmox usa un certificat self-signed que reconeixes i en el qual confies.</small></span></label>
         </div>
         <div class="setup-actions">
@@ -10476,7 +10476,7 @@ function managedHostCurrentStep(setup=managedHostSetup){
 function managedHostStepsHtml(setup=managedHostSetup){
   const current=managedHostCurrentStep(setup);
   const labels=setup.batchActive?["Selecció","Inspecció","Revisió","Preparació","Resultat"]:["Host","Preflight","Pla","Preparació","Validació"];
-  return `<div class="managed-host-steps" aria-label="Passos de preparació">
+  return `<div class="managed-host-steps" aria-label="${esc(window.PCCI18n.t("Passos de preparació"))}">
     ${labels.map((label,index)=>{
       const step=index+1;
       return `<span class="${step===current?"active":step<current?"done":""}" ${step===current?'aria-current="step"':""}>${step} · ${label}</span>`;
@@ -10731,7 +10731,7 @@ function renderManagedHostWorkspace(){
     <div class="managed-host-workspace" role="dialog" aria-modal="true" aria-labelledby="managedHostWorkspaceTitle" tabindex="-1">
       <header class="managed-host-workspace-header">
         <div><div class="setup-kicker">Configuració d'Apps</div><h2 id="managedHostWorkspaceTitle" data-i18n="Managed App Host">Managed App Host</h2></div>
-        <button class="discover-dialog-close" type="button" data-close-managed-host-workspace aria-label="Tancar" title="Tancar">×</button>
+        <button class="discover-dialog-close" type="button" data-close-managed-host-workspace aria-label="${esc(window.PCCI18n.t("Tancar"))}" title="${esc(window.PCCI18n.t("Tancar"))}">×</button>
       </header>
       <div class="managed-host-workspace-steps">${managedHostStepsHtml()}</div>
       <div class="managed-host-workspace-body">${managedAppHostSetupHtml()}</div>
@@ -10788,7 +10788,7 @@ function managedHostPreflightProgressHtml(preflight){
     {label:features?"Features LXC":"Requisits",state:featuresDone?"done":["assisted_step","restart_required"].includes(action)?"active":"pending"},
     {label:"Inspecció",state:inspectionDone?"done":accessDone&&featuresDone?"active":"pending"},
   ];
-  return `<div class="managed-host-micro-progress" aria-label="Progrés del preflight">
+  return `<div class="managed-host-micro-progress" aria-label="${esc(window.PCCI18n.t("Progrés del preflight"))}">
     ${items.map(item=>`<span class="${item.state}" ${item.state==="active"?'aria-current="step"':""}><i></i>${esc(item.label)}<em>${item.state==="done"?"✓":item.state==="active"?"●":""}</em></span>`).join("")}
   </div>`;
 }
@@ -10799,7 +10799,7 @@ function managedHostPreflightHtml(setup,selected){
       <h3 data-i18n="Inspecció read-only">Inspecció read-only</h3>
       <p>Primer PCC comprovarà Proxmox sense modificar res. L'adreça és opcional: en un LXC, PCC intentarà descobrir-la automàticament.</p>
       <div class="setup-form">
-        <label>Adreça SSH<input id="managedHostAddress" value="${esc(setup.address||"")}" autocomplete="off" placeholder="IP o hostname"></label>
+        <label>Adreça SSH<input id="managedHostAddress" value="${esc(setup.address||"")}" autocomplete="off" placeholder="${esc(window.PCCI18n.t("IP o hostname"))}"></label>
         <label>Port<input id="managedHostPort" type="number" value="${Number(setup.port||22)}" min="1" max="65535"></label>
         <label class="setup-wide">Directori d'apps<input id="managedHostStorageRoot" value="${esc(setup.storageRoot||"/srv/pcc/apps")}" autocomplete="off"></label>
       </div>

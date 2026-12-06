@@ -58,8 +58,11 @@ for(const match of source.matchAll(/<([a-z][\w-]*)([^<>]*?)>([^<>{}$\n`"']{2,100
 }
 
 // Guard new direct presentation literals; existing exceptions remain reviewable.
-const presentationBaseline=new Set(["Anterior","Aquesta aplicació no té una interfície web configurada","Canviar icona","Captura anterior","Captura següent","Cerca a Installed i Discover...","Cerca categoria...","Cerca una icona...","Clica per ampliar","Connecta Proxmox per continuar","Disponible en una fase posterior","IP o hostname","JSON del widget","Monitoritzats","Mètode de connexió","Només es mostra una vegada","Obrir informació de l'actualització","Passos de preparació","Progrés del preflight","Següent","Tancar","Tancar detall","Un valor per línia","control-center","controlcenter@pve","https://proxmox.example:8006","root","Ús intern del guest no disponible"]);
+const presentationBaseline=new Set(["Disponible en una fase posterior","control-center","controlcenter@pve","https://proxmox.example:8006","root"]);
 for(const match of source.matchAll(/(?:\b(?:title|placeholder|aria-label|alt)="([^"<>${}\n]+)"|\.(?:textContent|innerText|title|placeholder)\s*=\s*"([^"\\\n]+)")/g)){
  const value=match[1]||match[2];
  if(/[a-zÀ-ž]{3}/.test(value))assert.ok(presentationBaseline.has(value),"New presentation literal: "+value);
 }
+
+const dynamicPresentationBaseline=new Set(["Color de ${ids.size} widgets","No s'ha pogut actualitzar el progrés: ${error.message}","No s'ha pogut sol·licitar la cancel·lació: ${error.message}","Temps total · ${discoverInstallFormatElapsed(\n        discoverInstallTotalElapsed(session)\n      )}"]);
+for(const match of source.matchAll(/\.(?:textContent|innerText|title|placeholder)\s*=\s*`([^`]+)`/g))if(/[a-zÀ-ž]{3}/.test(match[1].replace(/\$\{[^}]*\}/g,"")))assert.ok(dynamicPresentationBaseline.has(match[1]),"New dynamic presentation literal: "+match[1]);

@@ -123,7 +123,7 @@ function renderAppHostFilters(){
   target.innerHTML=`
     <button class="host-pill host-filter ${filters.size===0?"active":""}"
             type="button" onclick="clearAppHostFilters()" aria-pressed="${filters.size===0}">
-      Tots
+      ${esc(window.PCCI18n.t("Tots"))}
     </button>
     ${hosts.map(h=>{
       const ct=Number(h.ct);
@@ -131,7 +131,7 @@ function renderAppHostFilters(){
       const count=(data.apps||[]).filter(a=>Number(a.ct)===ct).length;
       return `<button class="host-pill host-filter ${active?"active":""} ${h.online?"":"offline"}"
                       type="button" onclick="toggleAppHostFilter(${ct})" aria-pressed="${active}"
-                      title="${active?"Oculta":"Mostra"} les apps de CT${ct}">
+                      title="${esc(window.PCCI18n.t(active?"Oculta les apps de CT{ct}":"Mostra les apps de CT{ct}",{ct}))}">
                 <span class="host-filter-light" aria-hidden="true"></span>
                 <span class="host-filter-label">CT${ct} ${esc(h.name)}</span>
                 <span class="host-filter-count">${count}</span>
@@ -2379,7 +2379,7 @@ function renderAppUpdatePanel(app,hosts){
                onerror="this.src='/static/icons/app.svg'">
           <div>
             <h2>${esc(app.name)}</h2>
-            <div class="meta">Update Intelligence · CT${app.ct}</div>
+            <div class="meta">${esc(window.PCCI18n.t("Update Intelligence"))} · CT${app.ct}</div>
           </div>
         </div>
         <div class="status warn" data-i18n="● Update">● Update</div>
@@ -2392,7 +2392,7 @@ function renderAppUpdatePanel(app,hosts){
           <button class="action-btn"
                   onclick="closeAppUpdate()">
             <span class="action-icon">←</span>
-            Enrere
+            ${esc(window.PCCI18n.t("Enrere"))}
           </button>
 
           ${
@@ -2401,7 +2401,7 @@ function renderAppUpdatePanel(app,hosts){
                 <button class="action-btn"
                         onclick="window.open('${esc(assessment.truenas.changelog_url)}','_blank','noopener')">
                   <span class="action-icon">↗</span>
-                  Release notes
+                  ${esc(window.PCCI18n.t("Release notes"))}
                 </button>
               `
               : ""
@@ -2414,7 +2414,7 @@ function renderAppUpdatePanel(app,hosts){
                         id="runUpdatePreflight"
                         onclick="startUpdatePreflight('${esc(key)}')">
                   <span class="action-icon">↑</span>
-                  Actualitzar
+                  ${esc(window.PCCI18n.t("Actualitzar"))}
                 </button>
               `
               : ""
@@ -2430,7 +2430,7 @@ function renderAppUpdatePanel(app,hosts){
             : `
               <div class="update-loading">
                 <span class="state-dot busy"></span>
-                Analitzant actualització...
+                ${esc(window.PCCI18n.t("Analitzant actualització..."))}
               </div>
             `
         }
@@ -2473,7 +2473,7 @@ async function loadUpdatePanelAssessment(app){
     if(box){
       box.innerHTML=`
         <div class="status ko">
-          ✕ No s'ha pogut analitzar l'actualització
+          ✕ ${esc(window.PCCI18n.t("No s'ha pogut analitzar l'actualització"))}
         </div>
       `;
     }
@@ -2497,7 +2497,7 @@ async function startUpdatePreflight(key){
     button.disabled=true;
     button.innerHTML=`
       <span class="state-dot busy"></span>
-      Preparant...
+      ${esc(window.PCCI18n.t("Preparant..."))}
     `;
   }
 
@@ -2507,7 +2507,7 @@ async function startUpdatePreflight(key){
         <div class="detail-label" data-i18n="Preparing update">Preparing update</div>
         <div class="update-loading">
           <span class="state-dot busy"></span>
-          Executant comprovacions prèvies...
+          ${esc(window.PCCI18n.t("Executant comprovacions prèvies..."))}
         </div>
       </div>
     `;
@@ -2558,7 +2558,7 @@ async function startUpdatePreflight(key){
         <div class="update-block">
           <div class="detail-label" data-i18n="Preflight">Preflight</div>
           <div class="status ko">
-            ✕ No s'han pogut executar les comprovacions
+            ✕ ${esc(window.PCCI18n.t("No s'han pogut executar les comprovacions"))}
           </div>
           <div class="muted">
             ${esc(pccDisplayMessage(error.message||String(error)))}
@@ -2571,7 +2571,7 @@ async function startUpdatePreflight(key){
       button.disabled=false;
       button.innerHTML=`
         <span class="action-icon">↑</span>
-        Actualitzar
+        ${esc(window.PCCI18n.t("Actualitzar"))}
       `;
     }
   }
@@ -2702,9 +2702,9 @@ function renderAppUpdatePreflight(app,preflight){
           </span>
 
           <div class="preflight-check-title">
-            <strong>${esc(item.title||item.code)}</strong>
+            <strong>${esc(pccDisplayMessage(item.title||item.code))}</strong>
             <span class="${meta.cls}">
-              ${meta.label}
+              ${esc(window.PCCI18n.t(meta.label))}
             </span>
           </div>
         </div>
@@ -2713,7 +2713,7 @@ function renderAppUpdatePreflight(app,preflight){
           item.message
             ? `
               <div class="preflight-check-message">
-                ${esc(item.message)}
+                ${esc(pccDisplayMessage(item.message))}
               </div>
             `
             : ""
@@ -2725,7 +2725,7 @@ function renderAppUpdatePreflight(app,preflight){
               <button type="button"
                       class="inline-link"
                       onclick="window.open('${esc(item.source_url)}','_blank','noopener')">
-                Official / upstream information ↗
+                ${esc(window.PCCI18n.t("Official / upstream information"))} ↗
               </button>
             `
             : ""
@@ -2737,10 +2737,10 @@ function renderAppUpdatePreflight(app,preflight){
               <div class="preflight-verification">
                 ${
                   item.verification==="automatic"
-                    ? "Automatic verification available"
+                    ? esc(window.PCCI18n.t("Automatic verification available"))
                     : item.verification==="manual_confirmation"
-                      ? "Manual confirmation required"
-                      : "Cannot be automatically verified"
+                      ? esc(window.PCCI18n.t("Manual confirmation required"))
+                      : esc(window.PCCI18n.t("Cannot be automatically verified"))
                 }
               </div>
             `
@@ -2757,7 +2757,7 @@ function renderAppUpdatePreflight(app,preflight){
       <div class="preflight-verdict blocked">
         <strong data-i18n="✕ Actualització bloquejada">✕ Actualització bloquejada</strong>
         <span>
-          Hi ha comprovacions que impedeixen continuar.
+          ${esc(window.PCCI18n.t("Hi ha comprovacions que impedeixen continuar."))}
         </span>
       </div>
     `;
@@ -2766,7 +2766,7 @@ function renderAppUpdatePreflight(app,preflight){
       <div class="preflight-verdict manual">
         <strong data-i18n="✋ Acció manual necessària">✋ Acció manual necessària</strong>
         <span>
-          Cal completar els passos manuals abans de continuar.
+          ${esc(window.PCCI18n.t("Cal completar els passos manuals abans de continuar."))}
         </span>
       </div>
     `;
@@ -2775,9 +2775,7 @@ function renderAppUpdatePreflight(app,preflight){
       <div class="preflight-verdict unknown">
         <strong data-i18n="⚠ Preparat amb punts per revisar">⚠ Preparat amb punts per revisar</strong>
         <span>
-          No hi ha cap bloqueig, però hi ha informació
-          que no s'ha pogut verificar.
-          Revisa-la abans de decidir si vols continuar.
+          ${esc(window.PCCI18n.t("No hi ha cap bloqueig, però hi ha informació que no s'ha pogut verificar. Revisa-la abans de decidir si vols continuar."))}
         </span>
       </div>
     `;
@@ -2786,8 +2784,7 @@ function renderAppUpdatePreflight(app,preflight){
       <div class="preflight-verdict warning">
         <strong data-i18n="⚠ Actualització amb advertiments">⚠ Actualització amb advertiments</strong>
         <span>
-          Cal revisar i acceptar els advertiments
-          abans de continuar.
+          ${esc(window.PCCI18n.t("Cal revisar i acceptar els advertiments abans de continuar."))}
         </span>
       </div>
     `;
@@ -2796,8 +2793,7 @@ function renderAppUpdatePreflight(app,preflight){
       <div class="preflight-verdict ready">
         <strong data-i18n="✓ Preparat per actualitzar">✓ Preparat per actualitzar</strong>
         <span>
-          Totes les comprovacions han finalitzat
-          correctament.
+          ${esc(window.PCCI18n.t("Totes les comprovacions han finalitzat correctament."))}
         </span>
       </div>
     `;
@@ -2850,24 +2846,20 @@ function renderAppUpdatePreflight(app,preflight){
           ? `
             <div class="prepare-intro">
               <div class="muted">
-                No hi ha cap bloqueig ni acció manual pendent.
-                Pots continuar amb la preparació de
-                l'actualització.
+                ${esc(window.PCCI18n.t("No hi ha cap bloqueig ni acció manual pendent. Pots continuar amb la preparació de l'actualització."))}
               </div>
 
               <button type="button"
                       class="btn update-action"
                       onclick="startUpdatePrepare('${esc(`${app.ct}:${app.name}`)}')">
                 <span class="action-icon">→</span>
-                Continuar
+                ${esc(window.PCCI18n.t("Continuar"))}
               </button>
             </div>
           `
           : `
             <div class="muted">
-              No s'ha fet cap canvi al sistema.
-              Cal resoldre els punts anteriors
-              abans de poder actualitzar.
+              ${esc(window.PCCI18n.t("No s'ha fet cap canvi al sistema. Cal resoldre els punts anteriors abans de poder actualitzar."))}
             </div>
           `
       }
@@ -2882,7 +2874,7 @@ function renderAppUpdatePreflight(app,preflight){
     button.disabled=false;
     button.innerHTML=`
       <span class="action-icon">↻</span>
-      Tornar a comprovar
+      ${esc(window.PCCI18n.t("Tornar a comprovar"))}
     `;
   }
 }
@@ -3782,7 +3774,7 @@ function renderUpdatePanelContent(a){
 
       <div class="info-row">
         <span data-i18n="Direct upgrade">Direct upgrade</span>
-        <span class="${directClass}">${directLabel}</span>
+        <span class="${directClass}">${esc(window.PCCI18n.t(directLabel))}</span>
       </div>
     </div>
 
@@ -3805,7 +3797,7 @@ function renderUpdatePanelContent(a){
             <div class="release-signals">
               ${(release.signals||[]).map(signal=>`
                 <span class="release-signal warn">
-                  ${esc(signalLabel(signal))}
+                  ${esc(window.PCCI18n.t(signalLabel(signal)))}
                 </span>
               `).join("")}
 
@@ -3839,7 +3831,7 @@ function renderUpdatePanelContent(a){
 
                     <strong>
                       #${esc(issue.number)} ·
-                      ${issue.state==="open" ? "OPEN" : esc(issue.state)}
+                      ${esc(window.PCCI18n.t(issue.state==="open"?"OPEN":issue.state))}
                     </strong>
 
                     ${
@@ -3850,13 +3842,13 @@ function renderUpdatePanelContent(a){
                   </div>
 
                   <div class="known-issue-title">
-                    ${esc(issue.title||"Known issue")}
+                    ${esc(issue.title||window.PCCI18n.t("Known issue"))}
                   </div>
 
                   ${
                     issue.url
                       ? `<div class="known-issue-link">
-                           Open upstream issue ↗
+                           ${esc(window.PCCI18n.t("Open upstream issue"))} ↗
                          </div>`
                       : ""
                   }
@@ -3879,8 +3871,8 @@ function renderUpdatePanelContent(a){
                 <strong>${esc(release.version)}</strong>
                 <span>${
                   (release.signals||[]).length
-                    ? release.signals.map(signalLabel).map(esc).join(" · ")
-                    : "Patch release"
+                    ? release.signals.map(signalLabel).map(x=>esc(window.PCCI18n.t(x))).join(" · ")
+                    : esc(window.PCCI18n.t("Patch release"))
                 }</span>
               </div>
               <span class="release-expand">›</span>
@@ -3899,7 +3891,7 @@ function renderUpdatePanelContent(a){
                     <button type="button"
                             class="inline-link"
                             onclick="window.open('${esc(release.url)}','_blank','noopener')">
-                      Official release ${esc(release.version)} ↗
+                      ${esc(window.PCCI18n.t("Official release {version}",{version:release.version}))} ↗
                     </button>
                   `
                   : ""
@@ -3918,7 +3910,7 @@ function renderUpdatePanelContent(a){
         <span class="${tn.supported && tn.healthy ? "ok":"warn"}">
           ${
             tn.app_version
-              ? `${esc(tn.app_version)} · ${tn.supported?"Supported":"Unsupported"} · ${tn.healthy?"Healthy":"Review"}`
+              ? `${esc(tn.app_version)} · ${esc(window.PCCI18n.t(tn.supported?"Supported":"Unsupported"))} · ${esc(window.PCCI18n.t(tn.healthy?"Healthy":"Review"))}`
               : "—"
           }
         </span>
@@ -3932,13 +3924,13 @@ function renderUpdatePanelContent(a){
       <div class="info-row">
         <span data-i18n="Official blocking rules">Official blocking rules</span>
         <span class="${rules.length?"warn":"ok"}">
-          ${rules.length ? rules.length+" detected":"None detected"}
+          ${esc(window.PCCI18n.t(rules.length?"{count} detected":"None detected",{count:rules.length}))}
         </span>
       </div>
 
       <div class="info-row">
         <span data-i18n="Upgrade path">Upgrade path</span>
-        <span class="${directClass}">${directLabel}</span>
+        <span class="${directClass}">${esc(window.PCCI18n.t(directLabel))}</span>
       </div>
     </div>
   `;
@@ -4249,7 +4241,7 @@ function renderAppsTable(){
             return '<td class="update-none">—</td>';
 
           if(!update.update_available)
-            return '<td class="update-none"><span class="ok">${esc(window.PCCI18n.t("✓ up to date"))}</span></td>';
+            return `<td class="update-none"><span class="ok">${esc(window.PCCI18n.t("✓ up to date"))}</span></td>`;
 
           const review=(
             update.direct_upgrade===false ||
@@ -8224,7 +8216,7 @@ function overviewWidgetContent(zone){
   if(typeof overviewWidgetDefinition(zone)?.html==="string")return `<iframe class="pcc-programmable-widget" data-programmable-widget="${esc(zone.id)}" sandbox="allow-scripts" title="${esc(overviewWidgetTitle(zone.config.widget))}" style="border:0;width:100%;height:100%;min-height:0;display:block;pointer-events:${overviewCustomize?"none":"auto"}"></iframe>`;
   const rows=zone.widgets||[];
   const provider=zone.config?.widget?.provider;
-  if(provider==="projects.pending")return rows.map(r=>`<div class="overview-widget"><span>${esc(r.label)}</span><strong>${esc(overviewWidgetValueText(provider,r.value,window.PCCI18n.t))}</strong></div>`).join("")||'<span class="ow-good" data-i18n="Cap acció pendent">Cap acció pendent</span>';
+  if(provider==="projects.pending")return rows.map(r=>`<div class="overview-widget"><span>${esc(["pending","unknown","empty"].includes(r.id)?window.PCCI18n.t(r.label):r.label)}</span><strong>${esc(overviewWidgetValueText(provider,r.value,window.PCCI18n.t))}</strong></div>`).join("")||'<span class="ow-good" data-i18n="Cap acció pendent">Cap acció pendent</span>';
   if(["proxy.domains","backups.coverage"].includes(provider)){if(rows.some(r=>r.id==="pending"))return '<span class="overview-muted" data-i18n="Consultant dades…">Consultant dades…</span>';return rows.map(r=>`<div class="ow-detail-row"><i class="ow-dot ${r.status==="OK"?"good":r.status==="Crític"?"bad":"warn"}"></i><span>${esc(r.label)}</span><strong>${esc(provider==="backups.coverage"?(r.latest?overviewBackupAge(r.latest):window.PCCI18n.t("Sense còpia verificada"))+(r.status==="Desconegut"?" · "+window.PCCI18n.t("No verificat"):r.status==="Avís"?" · "+window.PCCI18n.t("En termini"):""):r.summary||r.value)}</strong></div>`).join("")||'<span class="ow-good">'+(provider==="proxy.domains"?window.PCCI18n.t("Cap domini amb incidències detectades"):window.PCCI18n.t("Cap backup planificat detectat"))+'</span>';}
   if(provider==="overview.attention"){if(rows.some(r=>r.id==="pending"))return '<span class="overview-muted" data-i18n="Consultant incidències…">Consultant incidències…</span>';return rows.map(r=>`<div class="overview-widget"><span>${esc(r.label)}<small style="display:block;opacity:.65">${esc(r.source.split(".")[0])}</small></span><strong class="${r.status==="Crític"?"ow-bad":"ow-warn"}">${esc(overviewWidgetValueText(r.source||provider,r.summary,window.PCCI18n.t))}</strong></div>`).join("")||'<span class="ow-good" data-i18n="Cap incidència detectada">Cap incidència detectada</span>';}
   const valid=rows.filter(r=>!["pending","unknown","empty"].includes(r.id));
@@ -8232,7 +8224,7 @@ function overviewWidgetContent(zone){
   const problems=valid.filter(r=>!healthy(r));
   const tone=r=>healthy(r)?"good":/Crític|Aturada|No saludable/.test(r.value)?"bad":"warn";
   if(!["apps.status","containers.pressure","disks.temperature","disks.health"].includes(provider)||!valid.length)
-    return rows.map(r=>`<div class="overview-widget"><span>${esc(r.label)}</span><strong>${esc(overviewWidgetValueText(provider,overviewMetricValue(r),window.PCCI18n.t))}</strong></div>`).join("");
+    return rows.map(r=>`<div class="overview-widget"><span>${esc(["pending","unknown","empty"].includes(r.id)?window.PCCI18n.t(r.label):r.label)}</span><strong>${esc(overviewWidgetValueText(provider,overviewMetricValue(r),window.PCCI18n.t))}</strong></div>`).join("");
   const detail=valid.map(r=>`<div class="ow-detail-row"><i class="ow-dot ${tone(r)}"></i><span>${esc(r.label)}</span><strong>${esc(overviewWidgetValueText(provider,r.value,window.PCCI18n.t))}</strong></div>`).join("");
   return `<div class="ow-summary"><div><strong>${valid.length}</strong><small title="${esc(window.PCCI18n.t("Monitoritzats"))}">${esc(window.PCCI18n.t(zone.config.widget.only_problems?"Resultats":"Total"))}</small></div><div class="ow-good"><strong>${valid.length-problems.length}</strong><small data-i18n="Correctes">Correctes</small></div><div class="${problems.length?"ow-warn":""}"><strong>${problems.length}</strong><small data-i18n="Revisar">Revisar</small></div></div>
     <div class="ow-track"><i style="width:${100*(valid.length-problems.length)/valid.length}%"></i></div>
@@ -8707,6 +8699,7 @@ window.addEventListener("message",event=>{
 // comparisons and user-defined names. This helper also runs inside the iframe.
 function overviewWidgetValueText(provider,value,t){
   if(typeof value!=="string")return value;
+  if(/^Pendent (?:d['’]|de )integració$/i.test(value.trim()))return t("Pendent d’integració");
   const sslDays=provider==="overview.ssl"&&value.match(/^(\d+) dies$/);
   if(sslDays){const count=Number(sslDays[1]);return t(count===1?"{count} dia":"{count} dies",{count});}
   const latency=provider==="overview.internet"&&value.match(/^Latència ([\d.,]+) ms$/);
@@ -8741,7 +8734,9 @@ function localizeOfficialWidgetDom(root,provider,t,valueText){
     if(node.children.length||node.closest(".detail")&&rates)continue;
     const raw=node.textContent, key=raw.trim();
     let translated=key;
-    if(rates){
+    if(/^Pendent (?:d['’]|de )integració$/i.test(key)){
+      translated=t("Pendent d’integració");
+    }else if(rates){
       if(rateLabels.includes(key))translated=t(key);
     }else if(provider==="apps.status"){
       const bullet=key.match(/^●\s*(.+)$/);
@@ -11967,6 +11962,19 @@ function storageEsc(value){
     .replaceAll('"',"&quot;");
 }
 
+// Backend topology strings combine technical identifiers with human status labels.
+// Translate only the known presentation tokens, never storage names or raw state.
+function storageTopologyText(value,role=false){
+  const t=window.PCCI18n.t;
+  const text=String(value??"");
+  const known=new Set(["assignat","No importat","Disc assignat","Sistema Proxmox","Ús no identificat","Sistema de fitxers","Estat desconegut","Aturada","En execució"]);
+  return text.split(" · ").map((part,index,parts)=>{
+    if(!known.has(part))return part;
+    if(role&&index===0&&parts.length>1)return part;
+    return t(part);
+  }).join(" · ");
+}
+
 let storageView="hardware";
 const storageRaidExpanded=new Set();
 
@@ -12125,7 +12133,7 @@ async function loadDisks(){
         usage.used!=null
           ? storageBytes(usage.used)+" / "+storageBytes(usage.total)
           : (d.guest_status==="stopped"?window.PCCI18n.t("Ocupació no disponible · VM aturada"):window.PCCI18n.t("Capacitat")+" "+storageBytes(usage.total)),
-        usage.label
+        storageTopologyText(usage.label,true)
       ):""}
 
       <div style="
@@ -12168,7 +12176,7 @@ async function loadDisks(){
         border-top:1px solid rgba(130,150,180,.09);
         font-size:9px;opacity:.52;white-space:nowrap;
         overflow:hidden;text-overflow:ellipsis">
-        ${(d.storage_associations||[]).map(st=>`<div style="white-space:normal;margin-bottom:4px">${storageEsc(st.name)} · ${storageEsc(st.type)}${st.total?` · ${storageBytes(st.used)} / ${storageBytes(st.total)}`:""}</div>`).join("")}S/N ${storageEsc(d.serial||"-")}
+        ${(d.storage_associations||[]).map(st=>`<div style="white-space:normal;margin-bottom:4px">${storageEsc(st.name)} · ${storageEsc(storageTopologyText(st.type))}${st.total?` · ${storageBytes(st.used)} / ${storageBytes(st.total)}`:""}</div>`).join("")}S/N ${storageEsc(d.serial||"-")}
       </div>
     </div>`;
   }
@@ -12444,7 +12452,7 @@ async function loadDisks(){
 
         <div>
           <strong>${storageEsc(st.name)}</strong>
-          <div style="font-size:10px;opacity:.60">${storageEsc(st.type||"-")}</div>
+          <div style="font-size:10px;opacity:.60">${storageEsc(storageTopologyText(st.type||"-"))}</div>
         </div>
 
         <div style="font-size:10px;opacity:.68">
@@ -12490,7 +12498,7 @@ async function loadDisks(){
         color:inherit;opacity:${storageView==="pools"?"1":".72"}">${storageEsc(window.PCCI18n.t("Pools i storage"))}</button>
     </div>
 
-    ${[data.disk_error,data.pool_error,data.storage_error,data.truenas_error,data.topology_error].filter(Boolean).map(e=>`<div class="card" style="margin-bottom:8px">${storageEsc(e)}</div>`).join("")}
+    ${[data.disk_error,data.pool_error,data.storage_error,data.truenas_error,data.topology_error].filter(Boolean).map(e=>`<div class="card" style="margin-bottom:8px">${storageEsc(pccDisplayMessage(e))}</div>`).join("")}
     <div id="disk-hardware" style="display:${storageView==="hardware"?"":"none"}">
       <section>
         <div style="

@@ -28,3 +28,10 @@ new (require("node:vm").Script)(updateSource);
 for(const match of updateSource.matchAll(/\bt\("([^"\n]+)"/g))for(const catalog of Object.values(i.catalogs))assert.ok(Object.hasOwn(catalog,match[1]),match[1]);
 assert.ok(updateSource.includes("status.current===target"));
 assert.ok(updateSource.includes('fetch("/api/pcc-update/execute",{method:"POST"})'));
+
+const projectsSource=require("node:fs").readFileSync(require("node:path").join(__dirname,"../static/js/projects.js"),"utf8");
+new (require("node:vm").Script)(projectsSource);
+for(const match of projectsSource.matchAll(/\bt\("([^"\n]+)"\)/g))for(const catalog of Object.values(i.catalogs))assert.ok(Object.hasOwn(catalog,match[1]),match[1]);
+assert.ok(projectsSource.includes('actions.includes("deploy")?["deploy"]:[]'));
+assert.ok(projectsSource.includes('operation.status==="succeeded"'));
+assert.ok(projectsSource.includes('JSON.stringify(action==="approve"?{expected_sha:expectedSha}:{})'));

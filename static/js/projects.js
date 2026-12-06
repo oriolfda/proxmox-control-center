@@ -1,8 +1,9 @@
 /* Projects delivery cockpit: restricted T01 actions via PCC backend. */
 (function () {
   "use strict";
+  const t=key=>window.PCCI18n.t(key);
   const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-  const sha = v => v ? '<code title="'+esc(v)+'">'+esc(v.slice(0,10))+'</code>' : '<span class="pj-muted">Sense dades</span>';
+  const sha = v => v ? '<code title="'+esc(v)+'">'+esc(v.slice(0,10))+'</code>' : '<span class="pj-muted">'+esc(t("Sense dades"))+'</span>';
   const css = `
   .pj-root{width:100%;max-width:none;margin:0;display:grid;gap:12px;color:var(--text,#e5e7eb)}
   .pj-workspace{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(330px,1fr);gap:14px;min-height:460px}
@@ -115,7 +116,7 @@
     return actions.filter(a=>a==="deploy"||a==="approve");
   };
   const actionButtons=p=>permittedActions(p).map(a=>
-    '<button type="button" data-pj-action="'+a+'" data-pj-project="'+esc(p.id)+'" '+(busy?"disabled":"")+'>'+(a==="approve"?"Aprovar T01":"Desplegar a T01")+'</button>'
+    '<button type="button" data-pj-action="'+a+'" data-pj-project="'+esc(p.id)+'" '+(busy?"disabled":"")+'>'+(a==="approve"?t("Aprovar T01"):t("Desplegar a T01"))+'</button>'
   ).join(" ");
   function boardCells(p) {
     const actions=permittedActions(p);
@@ -123,41 +124,41 @@
     const canApprove=actions.includes("approve");
     const deployed=!!p.deployed_commit;
     const validated=deployed&&p.validated_commit===p.deployed_commit;
-    const state=newerQa(p)?"Nova QA pendent de desplegar":validated?"Validat a T01":deployed?"Desplegat · pendent de validar":"Sense desplegament verificat";
+    const state=newerQa(p)?t("Nova QA pendent de desplegar"):validated?t("Validat a T01"):deployed?t("Desplegat · pendent de validar"):t("Sense desplegament verificat");
     const dot=newerQa(p)?"warn":validated?"good":deployed?"warn":"";
     const t01='<div class="pj-env"><div class="pj-env-top"><span class="pj-env-dot '+dot+'"></span>'+esc(state)+'</div>'+
       '<div class="pj-env-sub">'+(deployed?esc(p.deployed_commit.slice(0,10)):"—")+'</div></div>';
-    const p01='<div class="pj-env"><div class="pj-env-top"><span class="pj-env-dot"></span><span class="pj-env-muted">Promoció no configurada</span></div>'+
-      '<div class="pj-board-meta">Promoció T01 → P01 no implementada · estat productiu no verificat</div></div>';
+    const p01='<div class="pj-env"><div class="pj-env-top"><span class="pj-env-dot"></span><span class="pj-env-muted">'+esc(t("Promoció no configurada"))+'</span></div>'+
+      '<div class="pj-board-meta">'+esc(t("Promoció T01 → P01 no implementada · estat productiu no verificat"))+'</div></div>';
     const action=canDeploy
-      ?'<button type="button" class="pj-board-action" data-pj-action="deploy" data-pj-project="'+esc(p.id)+'" '+(busy?"disabled":"")+'>Desplegar a T01</button>'
+      ?'<button type="button" class="pj-board-action" data-pj-action="deploy" data-pj-project="'+esc(p.id)+'" '+(busy?"disabled":"")+'>'+esc(t("Desplegar a T01"))+'</button>'
       :canApprove
-      ?'<button type="button" class="pj-board-action" data-pj-action="approve" data-pj-project="'+esc(p.id)+'" '+(busy?"disabled":"")+'>Aprovar T01</button>'
+      ?'<button type="button" class="pj-board-action" data-pj-action="approve" data-pj-project="'+esc(p.id)+'" '+(busy?"disabled":"")+'>'+esc(t("Aprovar T01"))+'</button>'
       :'<span class="pj-board-arrow" aria-hidden="true">›</span>';
     return '<td>'+t01+'</td><td>'+p01+'</td><td>'+action+'</td>';
   }
   const pill=(text,type)=>'<span class="pj-pill '+type+'">'+esc(text)+'</span>';
   function status(p) {
-    if (p.manifest==="invalid") return {label:"Manifest invàlid",type:"warn",next:"Revisar manifest",rank:0};
-    if (!p.deployed_commit) return {label:"Pendent de desplegar",type:"warn",next:p.prepared_commit?"Desplegar a T01":"Preparar a T01",rank:1};
-    if (p.prepared_commit && p.prepared_commit!==p.deployed_commit) return {label:"Preparat, no desplegat",type:"warn",next:"Desplegar a T01",rank:1};
-    if (p.validated_commit!==p.deployed_commit) return {label:"Validació pendent",type:"warn",next:"Validar T01",rank:2};
-    return {label:"T01 validat",type:"good",next:"Consultar promoció",rank:3};
+    if (p.manifest==="invalid") return {label:t("Manifest invàlid"),type:"warn",next:t("Revisar manifest"),rank:0};
+    if (!p.deployed_commit) return {label:t("Pendent de desplegar"),type:"warn",next:p.prepared_commit?t("Desplegar a T01"):t("Preparar a T01"),rank:1};
+    if (p.prepared_commit && p.prepared_commit!==p.deployed_commit) return {label:t("Preparat, no desplegat"),type:"warn",next:t("Desplegar a T01"),rank:1};
+    if (p.validated_commit!==p.deployed_commit) return {label:t("Validació pendent"),type:"warn",next:t("Validar T01"),rank:2};
+    return {label:t("T01 validat"),type:"good",next:t("Consultar promoció"),rank:3};
   }
   function projectCard(p) {
     const s=status(p), valid=p.validated_commit===p.deployed_commit&&!!p.deployed_commit;
     return '<article class="pj-card" data-project="'+esc(p.id)+'">'+
-      '<div class="pj-card-head"><div><div class="pj-name">'+esc(p.id)+'</div><div class="pj-muted">Manifest: '+esc(p.manifest||"desconegut")+'</div></div></div>'+
+      '<div class="pj-card-head"><div><div class="pj-name">'+esc(p.id)+'</div><div class="pj-muted">'+esc(t("Manifest: "))+esc(t(p.manifest||"desconegut"))+'</div></div></div>'+
       '<div class="pj-flow">'+
-      '<div class="pj-node '+(p.qa_commit&&p.qa_commit===p.deployed_commit?'good':p.qa_commit?'active':'')+'"><h4>① REPO · QA / MAIN</h4><strong>'+esc(!p.qa_commit?'QA no informat':p.qa_commit===p.deployed_commit?'QA desplegat a T01':'QA pendent de desplegar')+'</strong><div>QA observat: '+sha(p.qa_commit)+'</div><div class="pj-muted">Últim push Forgejo/qa observat · no verificació remota en temps real</div></div>'+
+      '<div class="pj-node '+(p.qa_commit&&p.qa_commit===p.deployed_commit?'good':p.qa_commit?'active':'')+'"><h4>① REPO · QA / MAIN</h4><strong>'+esc(!p.qa_commit?'QA no informat':p.qa_commit===p.deployed_commit?'QA desplegat a T01':'QA pendent de desplegar')+'</strong><div>'+esc(t("QA observat: "))+sha(p.qa_commit)+'</div><div class="pj-muted">'+esc(t("Últim push Forgejo/qa observat · no verificació remota en temps real"))+'</div></div>'+
       '<div class="pj-arrow" aria-hidden="true">→</div>'+
-      '<div class="pj-node '+(valid?"good":s.type==="warn"?"active":"")+'"><h4>② T01 · PROVES</h4><div>Commit: '+sha(p.deployed_commit)+'</div><div class="pj-muted">Preparat: '+sha(p.prepared_commit)+'</div></div>'+
+      '<div class="pj-node '+(valid?"good":s.type==="warn"?"active":"")+'"><h4>'+esc(t("② T01 · PROVES"))+'</h4><div>Commit: '+sha(p.deployed_commit)+'</div><div class="pj-muted">'+esc(t("Preparat: "))+sha(p.prepared_commit)+'</div></div>'+
       '<div class="pj-arrow" aria-hidden="true">→</div>'+
-      '<div class="pj-node"><h4>③ P01 · PRODUCCIÓ</h4><strong>Promoció no configurada</strong><div class="pj-muted">Promoció T01 → P01 no implementada · estat productiu no verificat</div></div>'+
+      '<div class="pj-node"><h4>'+esc(t("③ P01 · PRODUCCIÓ"))+'</h4><strong>'+esc(t("Promoció no configurada"))+'</strong><div class="pj-muted">'+esc(t("Promoció T01 → P01 no implementada · estat productiu no verificat"))+'</div></div>'+
       '</div>'+
       (actionButtons(p)?'<div class="pj-actions"><div>'+actionButtons(p)+'</div></div>':"") +
-      '<div class="pj-details"><strong>Commits i detalls</strong><dl>'+
-      '<dt>Preparat T01</dt><dd>'+sha(p.prepared_commit)+'</dd><dt>Desplegat T01</dt><dd>'+sha(p.deployed_commit)+'</dd><dt>Aprovat T01</dt><dd>'+sha(p.validated_commit)+'</dd><dt>Manifest</dt><dd>'+esc(p.manifest||"—")+'</dd></dl></div>'+
+      '<div class="pj-details"><strong>'+esc(t("Commits i detalls"))+'</strong><dl>'+
+      '<dt>'+esc(t("Preparat T01"))+'</dt><dd>'+sha(p.prepared_commit)+'</dd><dt>'+esc(t("Desplegat T01"))+'</dt><dd>'+sha(p.deployed_commit)+'</dd><dt>'+esc(t("Aprovat T01"))+'</dt><dd>'+sha(p.validated_commit)+'</dd><dt>'+esc(t("Manifest"))+'</dt><dd>'+esc(t(p.manifest||"—"))+'</dd></dl></div>'+
       '</article>';
   }
   function paint(data) {
@@ -166,20 +167,20 @@
     const attention=projects.filter(p=>status(p).type==="warn").length;
     const shown=projects.filter(p=>filter==="all"||(filter==="attention"?status(p).type==="warn":status(p).type==="good"));
     const current=projects.find(p=>p.id===selected);
-    const rows=shown.map(p=>'<tr tabindex="0" role="button" aria-label="Detalls de '+esc(p.id)+'" data-id="'+esc(p.id)+'" class="'+(p.id===selected?"selected":"")+'">'+
+    const rows=shown.map(p=>'<tr tabindex="0" role="button" aria-label="'+esc(t("Detalls de "))+esc(p.id)+'" data-id="'+esc(p.id)+'" class="'+(p.id===selected?"selected":"")+'">'+
       '<td><div class="pj-board-name">'+esc(p.id)+'</div><div class="pj-board-meta">'+(p.qa_commit?'QA '+esc(p.qa_commit.slice(0,10)):'QA no informat')+'</div></td>'+boardCells(p)+'</tr>').join("");
     const root=document.getElementById("content");
     root.innerHTML='<div class="pj-root">'+
-      '<div class="pj-hero"><div><h2 class="pj-title">Centre de lliuraments</h2><div class="pj-muted">REPO → T01 → P01 · '+esc(data.environment||"Entorn no indicat")+'</div></div>'+
-      '<div class="pj-stats"><div class="pj-stat"><strong>'+projects.length+'</strong><span>Projectes</span></div><div class="pj-stat"><strong>'+attention+'</strong><span>Requereixen atenció</span></div><div class="pj-stat"><strong>'+projects.filter(p=>status(p).type==="good").length+'</strong><span>Aprovats T01</span></div></div></div>'+
-      '<div class="pj-toolbar"><strong>Projectes</strong><div class="pj-toolbar-status">'+
-      (result?'<div class="pj-notice '+(result.success?"success":busy?"":"error")+'" role="status" aria-live="polite"><strong>'+esc(result.title)+'</strong><button type="button" data-pj-dismiss aria-label="Tancar avís">×</button></div>':busy?'<div class="pj-notice" role="status" aria-live="polite">Operació en curs a T01…</div>':"")+
-      '<div class="pj-filter" role="group" aria-label="Filtrar projectes">'+
-      [['all','Tots'],['attention','Requereixen atenció'],['ready','Validats T01']].map(([id,label])=>'<button type="button" data-pj-filter="'+id+'" aria-pressed="'+(filter===id)+'">'+label+'</button>').join("")+
+      '<div class="pj-hero"><div><h2 class="pj-title">'+esc(t("Centre de lliuraments"))+'</h2><div class="pj-muted">REPO → T01 → P01 · '+esc(data.environment||t("Entorn no indicat"))+'</div></div>'+
+      '<div class="pj-stats"><div class="pj-stat"><strong>'+projects.length+'</strong><span>'+esc(t("Projectes"))+'</span></div><div class="pj-stat"><strong>'+attention+'</strong><span>'+esc(t("Requereixen atenció"))+'</span></div><div class="pj-stat"><strong>'+projects.filter(p=>status(p).type==="good").length+'</strong><span>'+esc(t("Aprovats T01"))+'</span></div></div></div>'+
+      '<div class="pj-toolbar"><strong>'+esc(t("Projectes"))+'</strong><div class="pj-toolbar-status">'+
+      (result?'<div class="pj-notice '+(result.success?"success":busy?"":"error")+'" role="status" aria-live="polite"><strong>'+esc(result.title)+'</strong><button type="button" data-pj-dismiss aria-label=t("Tancar avís")>×</button></div>':busy?'<div class="pj-notice" role="status" aria-live="polite">'+esc(t("Operació en curs a T01…"))+'</div>':"")+
+      '<div class="pj-filter" role="group" aria-label=t("Filtrar projectes")>'+
+      [['all',t("Tots")],['attention',t("Requereixen atenció")],['ready',t("Validats T01")]].map(([id,label])=>'<button type="button" data-pj-filter="'+id+'" aria-pressed="'+(filter===id)+'">'+esc(t(label))+'</button>').join("")+
       '</div></div></div>'+
-      '<div class="pj-workspace"><div class="pj-table-wrap"><table class="pj-board"><thead><tr><th>PROJECTE</th><th>T01 · PROVES</th><th>P01 · PRODUCCIÓ</th><th>ACCIÓ DISPONIBLE</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
-      '<aside class="pj-side" aria-label="Detall del projecte">'+(current?projectCard(current):'<p>Selecciona un projecte</p>')+'</aside></div>'+
-      '<div class="pj-muted">Accions limitades a T01. REPO i P01 requereixen estat verificat.</div></div>';
+      '<div class="pj-workspace"><div class="pj-table-wrap"><table class="pj-board"><thead><tr><th>'+esc(t("PROJECTE"))+'</th><th>'+esc(t("T01 · PROVES"))+'</th><th>'+esc(t("P01 · PRODUCCIÓ"))+'</th><th>'+esc(t("ACCIÓ DISPONIBLE"))+'</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+      '<aside class="pj-side" aria-label=t("Detall del projecte")>'+(current?projectCard(current):'<p>'+esc(t("Selecciona un projecte"))+'</p>')+'</aside></div>'+
+      '<div class="pj-muted">'+esc(t("Accions limitades a T01. REPO i P01 requereixen estat verificat."))+'</div></div>';
     root.querySelector("[data-pj-dismiss]")?.addEventListener("click",()=>{result=null;successSeenAt=null;paint(last);});
     root.querySelectorAll("[data-pj-filter]").forEach(b=>b.addEventListener("click",()=>{filter=b.dataset.pjFilter;paint(last);}));
     root.querySelectorAll("[data-pj-action]").forEach(b=>b.addEventListener("click",e=>{e.stopPropagation();runAction(b.dataset.pjAction,b.dataset.pjProject);}));
@@ -193,7 +194,7 @@
     return new Promise(resolve=>{
       const d=document.createElement("dialog");
       d.className="pj-dialog";
-      d.innerHTML='<h3>Confirmar acció a T01</h3><p>Vols '+esc(verb)+' <strong>'+esc(project)+'</strong> a T01?</p><p>P01 i producció no es modificaran.</p><button type="button" data-cancel>Cancel·lar</button><button type="button" data-confirm>Confirmar</button>';
+      d.innerHTML='<h3>'+esc(t("Confirmar acció a T01"))+'</h3><p>'+esc(t("Vols "))+esc(verb)+' <strong>'+esc(project)+'</strong>'+esc(t(" a T01?"))+'</p><p>'+esc(t("P01 i producció no es modificaran."))+'</p><button type="button" data-cancel>'+esc(t("Cancel·lar"))+'</button><button type="button" data-confirm>'+esc(t("Confirmar"))+'</button>';
       document.body.appendChild(d);
       let confirmed=false;
       d.querySelector("[data-confirm]").addEventListener("click",()=>{confirmed=true;d.close();});
@@ -231,14 +232,14 @@
       if(!operation.ok || operation.id!==pending.operation_id || operation.project!==pending.project) return;
       if(operation.status==="queued" || operation.status==="running") {
         busy=true;
-        result={title:"Operació "+operation.status+" · "+pending.project,output:"O01 està executant l'operació "+pending.operation_id};
+        result={title:t("Operació ")+operation.status+" · "+pending.project,output:t("O01 està executant l'operació ")+pending.operation_id};
       } else {
         sessionStorage.removeItem(pendingKey);
         busy=false;
         const ok=operation.status==="succeeded";
-        result={title:(ok?(pending.action==="approve"?"Aprovació registrada: ":"Desplegament completat: "):operation.status==="unknown"?"Resultat desconegut: ":"Error: ")+pending.project,
+        result={title:(ok?(pending.action==="approve"?t("Aprovació registrada: "):t("Desplegament completat: ")):operation.status==="unknown"?t("Resultat desconegut: "):t("Error: "))+pending.project,
           success:ok,
-          output:ok?(pending.action==="approve"?"O01 ha registrat l’aprovació.":"O01 ha confirmat el desplegament."):([operation.result?.stdout,operation.result?.stderr,operation.result?.error].filter(Boolean).join("\\n") || "Estat confirmat per O01: "+operation.status)};
+          output:ok?(pending.action==="approve"?t("O01 ha registrat l’aprovació."):t("O01 ha confirmat el desplegament.")):([operation.result?.stdout,operation.result?.stderr,operation.result?.error].filter(Boolean).join("\\n") || "Estat confirmat per O01: "+operation.status)};
         successSeenAt=ok?Date.now():null;
       }
       if(currentPage==="projects" && last) paint(last);
@@ -249,8 +250,8 @@
     if(busy || !["deploy","approve"].includes(action) || !item || !Array.isArray(item.available_actions) || !permittedActions(item).includes(action)) return;
     const expectedSha=action==="approve"?item.deployed_commit:null;
     if(action==="approve" && !/^[0-9a-f]{40}$/.test(expectedSha||"")) return;
-    if(!(await confirmProjectAction(action==="approve"?"APROVAR el commit "+expectedSha.slice(0,10)+" de":"DESPLEGAR",project))) return;
-    busy=true;result={title:"Sol·licitant "+(action==="approve"?"aprovació":"desplegament")+" · "+project,output:"Esperant confirmació d'O01"};paint(last);
+    if(!(await confirmProjectAction(action==="approve"?t("APROVAR el commit ")+expectedSha.slice(0,10)+" de":t("DESPLEGAR"),project))) return;
+    busy=true;result={title:t("Sol·licitant ")+(action==="approve"?t("aprovació"):t("desplegament"))+" · "+project,output:t("Esperant confirmació d'O01")};paint(last);
     try {
       const response=await fetch("/api/projects/"+encodeURIComponent(project)+"/"+action,{
         method:"POST",headers:{"Accept":"application/json","Content-Type":"application/json"},body:JSON.stringify(action==="approve"?{expected_sha:expectedSha}:{}),cache:"no-store"
@@ -260,29 +261,29 @@
         sessionStorage.setItem(pendingKey,JSON.stringify({action,project,operation_id:data.operation_id}));
         await checkPendingOperation();
       } else {
-        result={title:"No s'ha iniciat el desplegament · "+project,
+        result={title:t("No s'ha iniciat el desplegament · ")+project,
           output:[data.error,data.detail,data.stderr].filter(Boolean).join("\\n") || "HTTP "+response.status};
         busy=false;
       }
     } catch (_) {
-      result={title:"Confirmació pendent · "+project,output:"La connexió s'ha interromput abans de rebre l'identificador. No repeteixis l'acció fins a comprovar O01."};
+      result={title:t("Confirmació pendent · ")+project,output:t("La connexió s'ha interromput abans de rebre l'identificador. No repeteixis l'acció fins a comprovar O01.")};
       busy=false;
     } finally {
       if(currentPage==="projects") {paint(last);await refreshProjects();}
     }
   }
   async function renderProjects() {
-    document.getElementById("title").textContent="Projectes";
-    document.getElementById("subtitle").textContent="Centre de lliuraments · REPO → T01 → P01";
-    document.getElementById("summary").textContent="Inventari i accions de lliurament";
+    document.getElementById("title").textContent=t("Projectes");
+    document.getElementById("subtitle").textContent=t("Centre de lliuraments · REPO → T01 → P01");
+    document.getElementById("summary").textContent=t("Inventari i accions de lliurament");
     if(polling) clearTimeout(polling);
     polling=null;
     if(sessionStorage.getItem(pendingKey)) busy=true;
     if(last) paint(last);
-    if(!last) document.getElementById("content").innerHTML='<div class="pj-card" role="status">Carregant projectes…</div>';
+    if(!last) document.getElementById("content").innerHTML='<div class="pj-card" role="status">'+esc(t("Carregant projectes…"))+'</div>';
     await refreshProjects();
     if(currentPage==="projects" && !last) {
-      document.getElementById("content").innerHTML='<div class="pj-card" role="status">Inventari O01 no disponible. Reintentant automàticament…</div>';
+      document.getElementById("content").innerHTML='<div class="pj-card" role="status">'+esc(t("Inventari O01 no disponible. Reintentant automàticament…"))+'</div>';
     }
     if(currentPage!=="projects") return;
     schedulePoll();

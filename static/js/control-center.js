@@ -10594,7 +10594,7 @@ function managedAppHostSetupHtml(){
         <div class="setup-kicker" data-i18n="Accés temporal batch">Accés temporal batch</div>
         <div class="managed-host-result-head"><h3>Una sola ordre per ${(setup.batchBootstrap.entries||[]).filter(item=>item.ok).length} hosts</h3><span class="overview-badge temporary_access">PVE</span></div>
         <p>Aquesta ordre només crea l'accés temporal PCC als hosts seleccionats. No instal·la Docker, no toca storage i no prepara els hosts.</p>
-        ${setup.bootstrapCollapsed?`<div class="setup-feedback success"><strong data-i18n="✓ Ordre copiada">✓ Ordre copiada</strong><small>Instruccions plegades. <button class="mini-btn" data-managed-host-show-bootstrap data-i18n="Mostrar instruccions">Mostrar instruccions</button></small></div>`:`<pre class="managed-host-command">${esc(setup.batchBootstrap.command)}</pre><div class="managed-host-bootstrap-actions"><button class="action-btn managed-host-primary-action" data-managed-host-copy-batch-bootstrap>Copiar ordre per als ${(setup.batchBootstrap.entries||[]).filter(item=>item.ok).length} hosts</button>${managedHostCopyFeedbackHtml(setup,"batch-bootstrap")}</div>`}
+        ${setup.bootstrapCollapsed?`<div class="setup-feedback success"><strong data-i18n="✓ Ordre copiada">✓ Ordre copiada</strong><small><span data-i18n="Instruccions plegades.">Instruccions plegades.</span> <button class="mini-btn" data-managed-host-show-bootstrap data-i18n="Mostrar instruccions">Mostrar instruccions</button></small></div>`:`<pre class="managed-host-command">${esc(setup.batchBootstrap.command)}</pre><div class="managed-host-bootstrap-actions"><button class="action-btn managed-host-primary-action" data-managed-host-copy-batch-bootstrap>${esc(window.PCCI18n.t("Copiar ordre per als {count} hosts",{count:(setup.batchBootstrap.entries||[]).filter(item=>item.ok).length}))}</button>${managedHostCopyFeedbackHtml(setup,"batch-bootstrap")}</div>`}
         <div class="managed-host-batch-status">${(setup.batchBootstrap.entries||[]).map(item=>`<span class="${item.ok?"pending":"error"}">${item.ok?"○":"!"} ${esc(item.name||item.resource_id)}${item.ok?"":` · ${esc(pccDisplayMessage(item.error||"No preparable"))}`}</span>`).join("")}</div>
       </div>
     `:selecting&&!setup.batchActive?`
@@ -10905,7 +10905,7 @@ function managedHostBootstrapHtml(setup,preflight){
       <li>Obre el Shell del node Proxmox <strong>${esc(setup.bootstrap.node)}</strong>.</li>
       <li data-i18n="Copia i executa aquesta ordre:">Copia i executa aquesta ordre:</li>
     </ol>
-    ${setup.bootstrapCollapsed?`<div class="setup-feedback success"><strong data-i18n="✓ Ordre copiada">✓ Ordre copiada</strong><small>L'ordre queda plegada perquè puguis continuar. <button class="mini-btn" data-managed-host-show-bootstrap data-i18n="Mostrar instruccions">Mostrar instruccions</button></small></div>`:`<pre class="managed-host-command">${esc(setup.bootstrap.command)}</pre>
+    ${setup.bootstrapCollapsed?`<div class="setup-feedback success"><strong data-i18n="✓ Ordre copiada">✓ Ordre copiada</strong><small><span data-i18n="L'ordre queda plegada perquè puguis continuar.">L'ordre queda plegada perquè puguis continuar.</span> <button class="mini-btn" data-managed-host-show-bootstrap data-i18n="Mostrar instruccions">Mostrar instruccions</button></small></div>`:`<pre class="managed-host-command">${esc(setup.bootstrap.command)}</pre>
     <div class="managed-host-bootstrap-actions">
       <button class="action-btn primary" data-managed-host-copy-bootstrap data-i18n="Copiar ordre">Copiar ordre</button>
       ${managedHostCopyFeedbackHtml(setup,"bootstrap")}
@@ -11001,7 +11001,7 @@ function managedHostPlanHtml(plan){
 
 function managedHostPlanDetailsHtml(plan){
   return `${(plan.actions||[]).map(item=>`<div class="managed-host-plan-action"><span>${item.scope==="proxmox"?"PVE/LXC":"Guest"}</span><div><strong>${esc(item.label)}</strong><small>${esc(item.detail)}</small></div></div>`).join("")}
-    ${(plan.manual_steps||[]).map(item=>`<div class="setup-feedback warning"><strong>${esc(item.label)} · Pas assistit</strong><br>${esc(item.detail)}<ul>${(item.instructions||[]).map(step=>`<li>${esc(step)}</li>`).join("")}</ul></div>`).join("")}
+    ${(plan.manual_steps||[]).map(item=>`<div class="setup-feedback warning"><strong>${esc(window.PCCI18n.t("{label} · Pas assistit",{label:window.PCCI18n.t(item.label)}))}</strong><br>${esc(item.detail)}<ul>${(item.instructions||[]).map(step=>`<li>${esc(step)}</li>`).join("")}</ul></div>`).join("")}
     ${(plan.blockers||[]).length?`<div class="setup-feedback error">${esc(window.PCCI18n.t("Hi ha {count} incompatibilitat(s). PCC no improvisarà canvis host-level.",{count:plan.blockers.length}))}</div>`:""}
     <div class="managed-host-rollback"><strong data-i18n="Rollback">Rollback</strong><ul>${(plan.rollback||[]).map(item=>`<li>${esc(item)}</li>`).join("")}</ul></div>`;
 }

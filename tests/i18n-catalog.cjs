@@ -301,3 +301,6 @@ const reviewedSharedSpellings={
   ]
 };
 for(const [lang,allowed] of Object.entries(reviewedSharedSpellings)){const baseline=new Set(allowed);for(const key of Object.keys(i.catalogs.ca))if(i.catalogs[lang][key]===i.catalogs.ca[key])assert.ok(baseline.has(key),"Review shared translation "+lang+": "+key);}
+
+const wizardSource=fs.readFileSync(path.join(__dirname,"../static/js/control-center.js"),"utf8");
+for(const fragment of ["<small>Instruccions plegades.","<small>L\'ordre queda plegada","Copiar ordre per als ${","${esc(item.label)} · Pas assistit"])assert.ok(!wizardSource.includes(fragment),"Unlocalized wizard fragment: "+fragment);

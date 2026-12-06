@@ -3,6 +3,10 @@
 "use strict";
 const catalogs={
   "ca": {
+    "{label} · Pas assistit": "{label} · Pas assistit",
+    "Copiar ordre per als {count} hosts": "Copiar ordre per als {count} hosts",
+    "L'ordre queda plegada perquè puguis continuar.": "L'ordre queda plegada perquè puguis continuar.",
+    "Instruccions plegades.": "Instruccions plegades.",
     "Confirmació pendent · {project}": "Confirmació pendent · {project}",
     "No s'ha iniciat el desplegament · {project}": "No s'ha iniciat el desplegament · {project}",
     "Sol·licitant {action} · {project}": "Sol·licitant {action} · {project}",
@@ -1195,6 +1199,10 @@ const catalogs={
     "{size} assignats": "{size} assignats"
   },
   "en": {
+    "{label} · Pas assistit": "{label} · Assisted step",
+    "Copiar ordre per als {count} hosts": "Copy command for {count} hosts",
+    "L'ordre queda plegada perquè puguis continuar.": "The command is collapsed so you can continue.",
+    "Instruccions plegades.": "Instructions collapsed.",
     "Confirmació pendent · {project}": "Confirmation pending · {project}",
     "No s'ha iniciat el desplegament · {project}": "Deployment not started · {project}",
     "Sol·licitant {action} · {project}": "Requesting {action} · {project}",
@@ -2387,6 +2395,10 @@ const catalogs={
     "{size} assignats": "{size} allocated"
   },
   "es": {
+    "{label} · Pas assistit": "{label} · Paso asistido",
+    "Copiar ordre per als {count} hosts": "Copiar orden para {count} hosts",
+    "L'ordre queda plegada perquè puguis continuar.": "La orden queda plegada para que puedas continuar.",
+    "Instruccions plegades.": "Instrucciones plegadas.",
     "Confirmació pendent · {project}": "Confirmación pendiente · {project}",
     "No s'ha iniciat el desplegament · {project}": "No se ha iniciado el despliegue · {project}",
     "Sol·licitant {action} · {project}": "Solicitando {action} · {project}",
@@ -3579,6 +3591,10 @@ const catalogs={
     "{size} assignats": "{size} asignados"
   },
   "gl": {
+    "{label} · Pas assistit": "{label} · Paso asistido",
+    "Copiar ordre per als {count} hosts": "Copiar orde para {count} hosts",
+    "L'ordre queda plegada perquè puguis continuar.": "A orde queda pregada para que poidas continuar.",
+    "Instruccions plegades.": "Instrucións pregadas.",
     "Confirmació pendent · {project}": "Confirmación pendente · {project}",
     "No s'ha iniciat el desplegament · {project}": "Non se iniciou o despregamento · {project}",
     "Sol·licitant {action} · {project}": "Solicitando {action} · {project}",
@@ -4771,6 +4787,10 @@ const catalogs={
     "{size} assignats": "{size} asignados"
   },
   "eu": {
+    "{label} · Pas assistit": "{label} · Lagundutako urratsa",
+    "Copiar ordre per als {count} hosts": "Kopiatu {count} ostalarientzako komandoa",
+    "L'ordre queda plegada perquè puguis continuar.": "Komandoa tolestuta dago jarraitu ahal izateko.",
+    "Instruccions plegades.": "Argibideak tolestuta.",
     "Confirmació pendent · {project}": "Baieztapena zain · {project}",
     "No s'ha iniciat el desplegament · {project}": "Hedapena ez da hasi · {project}",
     "Sol·licitant {action} · {project}": "{action} eskatzen · {project}",

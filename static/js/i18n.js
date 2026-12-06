@@ -5358,6 +5358,7 @@ function applyMarkedText(){
  document.querySelectorAll('[data-i18n]').forEach(el=>{const value=t(el.dataset.i18n);if(el.textContent!==value)el.textContent=value;});
 }
 function apply(){
+ if(typeof document==="undefined")return;
  document.documentElement.lang=locale;
  applyMarkedText();
  document.querySelectorAll("[data-i18n-title]").forEach(el=>{el.title=t(el.dataset.i18nTitle);});

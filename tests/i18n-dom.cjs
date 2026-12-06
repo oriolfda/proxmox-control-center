@@ -147,7 +147,8 @@ async function run(){
   w.eval(section("function imageVersion(image){","function pccDisplayMessage("));
   w.eval(section("function renderAppsTable(){","async function loadAllAppUpdateAssessments("));
   w.eval(section("function storageBytes(value){","let storageView="));
-  w.eval("let storageView='hardware';const storageRaidExpanded=new Set();");
+  w.storageView="hardware";
+  w.storageRaidExpanded=new Set();
   const diskStart=source.indexOf("async function loadDisks(){");
   const diskEnd=source.indexOf("\nlet ",diskStart);
   w.eval(source.slice(diskStart,diskEnd));

@@ -6682,7 +6682,7 @@ function applyOverview(){
  for(const root of roots){
  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
  let node;while((node=walker.nextNode())){
- if(node.parentElement.closest("script,style,pre,code,textarea,input,[contenteditable=true],[data-i18n-preserve]"))continue;
+ if(node.parentElement.closest("script,style,pre,code,textarea,input,[contenteditable=true],[data-i18n-preserve],[data-i18n],[data-i18n-key]"))continue;
  const previous=overviewOriginal.get(node);
  const raw=previous&&node.data===previous.rendered?previous.raw:node.data;
  const key=raw.trim();
@@ -6701,6 +6701,13 @@ function applyInitial(){
 function applyMarkedText(){
  document.querySelectorAll('[data-i18n-title]').forEach(el=>{const value=t(el.dataset.i18nTitle);if(el.title!==value)el.title=value;});
  document.querySelectorAll('[data-i18n]').forEach(el=>{const value=t(el.dataset.i18n);if(el.textContent!==value)el.textContent=value;});
+ // Dynamic presentation messages keep the original key and parameters so an
+ // in-place locale change never needs to recreate a form or its input values.
+ document.querySelectorAll('[data-i18n-key]').forEach(el=>{
+  let params;try{params=JSON.parse(el.dataset.i18nParams||"{}");}catch(_){params={};}
+  const value=t(el.dataset.i18nKey,params);
+  if(el.textContent!==value)el.textContent=value;
+ });
 }
 function apply(){
  if(typeof document==="undefined")return;

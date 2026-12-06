@@ -3,6 +3,10 @@
 "use strict";
 const catalogs={
   "ca": {
+    "{target} · Només lectura del servidor; no desplega.": "{target} · Només lectura del servidor; no desplega.",
+    "Desplegament a sandbox descartable {target}. Producció no es modificarà.": "Desplegament a sandbox descartable {target}. Producció no es modificarà.",
+    "Validar {project} a T01 amb O01. Producció no es modificarà.": "Validar {project} a T01 amb O01. Producció no es modificarà.",
+    "Desplegar {project} a T01 amb O01. Producció no es modificarà.": "Desplegar {project} a T01 amb O01. Producció no es modificarà.",
     "↓ Desplegament": "↓ Desplegament",
     "Simulació no confirmada: {error}": "Simulació no confirmada: {error}",
     "Desplegar prova a {target}": "Desplegar prova a {target}",
@@ -1127,6 +1131,10 @@ const catalogs={
     "{size} assignats": "{size} assignats"
   },
   "en": {
+    "{target} · Només lectura del servidor; no desplega.": "{target} · Read-only server access; no deployment.",
+    "Desplegament a sandbox descartable {target}. Producció no es modificarà.": "Deployment to disposable sandbox {target}. Production will not change.",
+    "Validar {project} a T01 amb O01. Producció no es modificarà.": "Validate {project} on T01 with O01. Production will not change.",
+    "Desplegar {project} a T01 amb O01. Producció no es modificarà.": "Deploy {project} to T01 with O01. Production will not change.",
     "↓ Desplegament": "↓ Deployment",
     "Simulació no confirmada: {error}": "Simulation not confirmed: {error}",
     "Desplegar prova a {target}": "Deploy test to {target}",
@@ -2251,6 +2259,10 @@ const catalogs={
     "{size} assignats": "{size} allocated"
   },
   "es": {
+    "{target} · Només lectura del servidor; no desplega.": "{target} · Solo lectura del servidor; no despliega.",
+    "Desplegament a sandbox descartable {target}. Producció no es modificarà.": "Despliegue en sandbox desechable {target}. Producción no se modificará.",
+    "Validar {project} a T01 amb O01. Producció no es modificarà.": "Validar {project} en T01 con O01. Producción no se modificará.",
+    "Desplegar {project} a T01 amb O01. Producció no es modificarà.": "Desplegar {project} en T01 con O01. Producción no se modificará.",
     "↓ Desplegament": "↓ Despliegue",
     "Simulació no confirmada: {error}": "Simulación no confirmada: {error}",
     "Desplegar prova a {target}": "Desplegar prueba en {target}",
@@ -2792,7 +2804,7 @@ const catalogs={
     "Inactiu": "Inactivo",
     "Sense resultats.": "Sin resultados.",
     "Hardware físic i emmagatzematge": "Hardware físico y almacenamiento",
-    "Discos no disponible": "Discos no disponible",
+    "Discos no disponible": "Discos no disponibles",
     "La vista pot utilitzar Proxmox i TrueNAS, però cap d'aquests providers aporta dades d'emmagatzematge ara mateix.": "La vista puede utilizar Proxmox y TrueNAS, pero ninguno de estos proveedores aporta datos de almacenamiento ahora mismo.",
     "Ús físic no disponible": "Uso físico no disponible",
     "● POOL NO IMPORTAT": "● POOL NO IMPORTADO",
@@ -3334,14 +3346,14 @@ const catalogs={
     "Managed App Host": "Host de aplicaciones gestionado",
     "Default Orchestrator": "Orquestador predeterminado",
     "stopped": "Detenido",
-    "healthy": "Saludable",
+    "healthy": "saludable",
     "running": "En ejecución",
     "starting": "Iniciando",
     "stopping": "Deteniendo",
     "restarting": "Reiniciando",
     "degraded": "Degradado",
-    "unhealthy": "No saludable",
-    "problem": "Problema",
+    "unhealthy": "no saludable",
+    "problem": "problema",
     "stale": "Desactualizado",
     "● Stopped": "● Detenido",
     "● Healthy": "● Saludable",
@@ -3375,6 +3387,10 @@ const catalogs={
     "{size} assignats": "{size} asignados"
   },
   "gl": {
+    "{target} · Només lectura del servidor; no desplega.": "{target} · Só lectura do servidor; non desprega.",
+    "Desplegament a sandbox descartable {target}. Producció no es modificarà.": "Despregamento en sandbox desbotable {target}. Produción non se modificará.",
+    "Validar {project} a T01 amb O01. Producció no es modificarà.": "Validar {project} en T01 con O01. Produción non se modificará.",
+    "Desplegar {project} a T01 amb O01. Producció no es modificarà.": "Despregar {project} en T01 con O01. Produción non se modificará.",
     "↓ Desplegament": "↓ Despregamento",
     "Simulació no confirmada: {error}": "Simulación non confirmada: {error}",
     "Desplegar prova a {target}": "Despregar proba en {target}",
@@ -4465,7 +4481,7 @@ const catalogs={
     "restarting": "Reiniciando",
     "degraded": "Degradado",
     "unhealthy": "Non saudable",
-    "problem": "Problema",
+    "problem": "problema",
     "stale": "Desactualizado",
     "● Stopped": "● Detido",
     "● Healthy": "● Saudable",
@@ -4499,6 +4515,10 @@ const catalogs={
     "{size} assignats": "{size} asignados"
   },
   "eu": {
+    "{target} · Només lectura del servidor; no desplega.": "{target} · Zerbitzarian irakurtzeko soilik; ez du hedatzen.",
+    "Desplegament a sandbox descartable {target}. Producció no es modificarà.": "Hedapena {target} sandbox baztergarrian. Produkzioa ez da aldatuko.",
+    "Validar {project} a T01 amb O01. Producció no es modificarà.": "Baliozkotu {project} T01en O01 erabiliz. Produkzioa ez da aldatuko.",
+    "Desplegar {project} a T01 amb O01. Producció no es modificarà.": "Hedatu {project} T01era O01 erabiliz. Produkzioa ez da aldatuko.",
     "↓ Desplegament": "↓ Hedapena",
     "Simulació no confirmada: {error}": "Simulazioa baieztatu gabe: {error}",
     "Desplegar prova a {target}": "Hedatu proba {target} helburura",

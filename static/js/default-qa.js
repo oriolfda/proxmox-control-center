@@ -242,7 +242,7 @@ async function render(snapshotOnly=false){
      btn.onclick=async()=>{
       const expectedSha=action==="approve"?p.deployed_commit:null;
       if(action==="approve"&&!/^[0-9a-f]{40}$/.test(expectedSha||""))return;
-      const accepted=await dialog("Confirmar operació", (action==="deploy"?"Desplegar":"Validar")+" "+p.id+" a T01 amb O01. Producció no es modificarà.",{confirmLabel:window.PCCI18n.t("Confirmar")});
+      const accepted=await dialog(window.PCCI18n.t("Confirmar operació"), window.PCCI18n.t(action==="deploy"?"Desplegar {project} a T01 amb O01. Producció no es modificarà.":"Validar {project} a T01 amb O01. Producció no es modificarà.",{project:p.id}),{confirmLabel:window.PCCI18n.t("Confirmar")});
       if(!accepted)return;
       btn.disabled=true;
       lastOperationMessage="";mount.querySelector(".pj-notice")?.remove();rowResults.delete(p.id);paintProjectProgress(projectRow(mount,p.id),p.id+" · "+(action==="deploy"?"Desplegant a T01":"Validant T01"));
@@ -305,7 +305,7 @@ async function render(snapshotOnly=false){
     deploy.disabled=!s?.deployment_execution_enabled||!!entry.error||!!s?.requires_manual_recovery||!b.project_id.startsWith("test-")||!b.target_id.startsWith("test-");
     deploy.onclick=async()=>{
      const available=gitVersion?.available?gitVersion.commit:"";
-     const values=await dialog("Desplegar prova QA","Desplegament a sandbox descartable "+b.target_id+". Producció no es modificarà.",{confirmLabel:"Desplegar",fields:[{name:"commit",label:window.PCCI18n.t("SHA QA exacte (40 caràcters)"),value:available}]});
+     const values=await dialog("Desplegar prova QA",window.PCCI18n.t("Desplegament a sandbox descartable {target}. Producció no es modificarà.",{target:b.target_id}),{confirmLabel:"Desplegar",fields:[{name:"commit",label:window.PCCI18n.t("SHA QA exacte (40 caràcters)"),value:available}]});
      if(!values||!/^[0-9a-f]{40}$/.test(values.commit||""))return;
      deploy.disabled=true;
      const operationKey=b.project_id+" / "+b.target_id;beginDefaultOperation(mount,operationKey,"Desplegament");
@@ -315,7 +315,7 @@ async function render(snapshotOnly=false){
     actions.appendChild(deploy);
    }
    if(engine==="Default"&&b){
-    const edit=document.createElement("button");edit.textContent=window.PCCI18n.t(b.adoption?"Editar adopció":"Adoptar instal·lació");edit.onclick=async()=>{try{const a=b.adoption||{};const v=await dialog("Adoptar instal·lació existent",b.target_id+" · Només lectura del servidor; no desplega.",{confirmLabel:window.PCCI18n.t("Verificar i desar"),fields:[{name:"path",label:"Directori",value:a.path||""},{name:"compose",label:"Fitxer Compose",value:a.compose||"compose.yml"},{name:"name",label:"Projecte Docker",value:a.name||""},{name:"lock",label:window.PCCI18n.t("Bloqueig compartit"),value:a.lock||""},{name:"persistence",label:window.PCCI18n.t("Directoris persistents (separats per comes)"),value:(a.persistence||[]).join(",")}]});if(!v)return;await get("/api/deployer/adoption",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...v,project_id:b.project_id,target_id:b.target_id})});lastOperationMessage=window.PCCI18n.t("Adopció registrada · ")+b.target_id;lastOperationError=false;await render();}catch(e){notice(mount,e.message,true);}};actions.appendChild(edit);
+    const edit=document.createElement("button");edit.textContent=window.PCCI18n.t(b.adoption?"Editar adopció":"Adoptar instal·lació");edit.onclick=async()=>{try{const a=b.adoption||{};const v=await dialog("Adoptar instal·lació existent",window.PCCI18n.t("{target} · Només lectura del servidor; no desplega.",{target:b.target_id}),{confirmLabel:window.PCCI18n.t("Verificar i desar"),fields:[{name:"path",label:"Directori",value:a.path||""},{name:"compose",label:"Fitxer Compose",value:a.compose||"compose.yml"},{name:"name",label:"Projecte Docker",value:a.name||""},{name:"lock",label:window.PCCI18n.t("Bloqueig compartit"),value:a.lock||""},{name:"persistence",label:window.PCCI18n.t("Directoris persistents (separats per comes)"),value:(a.persistence||[]).join(",")}]});if(!v)return;await get("/api/deployer/adoption",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...v,project_id:b.project_id,target_id:b.target_id})});lastOperationMessage=window.PCCI18n.t("Adopció registrada · ")+b.target_id;lastOperationError=false;await render();}catch(e){notice(mount,e.message,true);}};actions.appendChild(edit);
    }
    if(!actions.children.length)actions.textContent=window.PCCI18n.t("Sense accions disponibles");
    if(engine==="Default"&&b){

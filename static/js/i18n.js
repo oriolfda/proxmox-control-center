@@ -1216,7 +1216,27 @@ const catalogs={
     "Passos de preparació": "Passos de preparació",
     "Progrés del preflight": "Progrés del preflight",
     "IP o hostname": "IP o hostname",
-    "{size} assignats": "{size} assignats"
+    "{size} assignats": "{size} assignats",
+    "No verificat": "No verificat",
+    "Validat": "Validat",
+    "↓ Recepció": "↓ Recepció",
+    "↑ Enviament": "↑ Enviament",
+    "↓ Descàrrega": "↓ Descàrrega",
+    "↑ Pujada": "↑ Pujada",
+    "Historial disponible · fins a 30 min": "Historial disponible · fins a 30 min",
+    "Estat d’Internet": "Estat d’Internet",
+    "Pools ONLINE": "Pools ONLINE",
+    "Requereix la teva atenció": "Requereix la teva atenció",
+    "Capacitat d’emmagatzematge": "Capacitat d’emmagatzematge",
+    "Rendiment d’emmagatzematge": "Rendiment d’emmagatzematge",
+    "historial real": "historial real",
+    "Selecciona fins a 3 aplicacions a Configurar.": "Selecciona fins a 3 aplicacions a Configurar.",
+    "Temperatura màxima dels membres": "Temperatura màxima dels membres",
+    "Ús compartit": "Ús compartit",
+    "{count} discos": "{count} discos",
+    "{percent}% ocupat": "{percent}% ocupat",
+    "{count} dies": "{count} dies",
+    "Latència {value} ms": "Latència {value} ms"
   },
   "en": {
     "Aquest host no disposa d'emmagatzematge gestionat per instal·lar aplicacions.": "This host has no managed storage for installing applications.",
@@ -2432,7 +2452,27 @@ const catalogs={
     "Passos de preparació": "Preparation steps",
     "Progrés del preflight": "Preflight progress",
     "IP o hostname": "IP or hostname",
-    "{size} assignats": "{size} allocated"
+    "{size} assignats": "{size} allocated",
+    "No verificat": "Not verified",
+    "Validat": "Validated",
+    "↓ Recepció": "↓ Receive",
+    "↑ Enviament": "↑ Transmit",
+    "↓ Descàrrega": "↓ Download",
+    "↑ Pujada": "↑ Upload",
+    "Historial disponible · fins a 30 min": "History available · up to 30 min",
+    "Estat d’Internet": "Internet status",
+    "Pools ONLINE": "Pools ONLINE",
+    "Requereix la teva atenció": "Requires your attention",
+    "Capacitat d’emmagatzematge": "Storage capacity",
+    "Rendiment d’emmagatzematge": "Storage performance",
+    "historial real": "Actual history",
+    "Selecciona fins a 3 aplicacions a Configurar.": "Select up to 3 apps in Configure.",
+    "Temperatura màxima dels membres": "Maximum member temperature",
+    "Ús compartit": "Shared usage",
+    "{count} discos": "{count} disks",
+    "{percent}% ocupat": "{percent}% used",
+    "{count} dies": "{count} days",
+    "Latència {value} ms": "Latency {value} ms"
   },
   "es": {
     "Aquest host no disposa d'emmagatzematge gestionat per instal·lar aplicacions.": "Este host no dispone de almacenamiento gestionado para instalar aplicaciones.",
@@ -3648,7 +3688,27 @@ const catalogs={
     "Passos de preparació": "Pasos de preparación",
     "Progrés del preflight": "Progreso de la comprobación previa",
     "IP o hostname": "IP o nombre de host",
-    "{size} assignats": "{size} asignados"
+    "{size} assignats": "{size} asignados",
+    "No verificat": "No verificado",
+    "Validat": "Validado",
+    "↓ Recepció": "↓ Recepción",
+    "↑ Enviament": "↑ Envío",
+    "↓ Descàrrega": "↓ Descarga",
+    "↑ Pujada": "↑ Subida",
+    "Historial disponible · fins a 30 min": "Historial disponible · hasta 30 min",
+    "Estat d’Internet": "Estado de Internet",
+    "Pools ONLINE": "Pools ONLINE",
+    "Requereix la teva atenció": "Requiere tu atención",
+    "Capacitat d’emmagatzematge": "Capacidad de almacenamiento",
+    "Rendiment d’emmagatzematge": "Rendimiento de almacenamiento",
+    "historial real": "Historial real",
+    "Selecciona fins a 3 aplicacions a Configurar.": "Selecciona hasta 3 aplicaciones en Configurar.",
+    "Temperatura màxima dels membres": "Temperatura máxima de los miembros",
+    "Ús compartit": "Uso compartido",
+    "{count} discos": "{count} discos",
+    "{percent}% ocupat": "{percent}% ocupado",
+    "{count} dies": "{count} días",
+    "Latència {value} ms": "Latencia {value} ms"
   },
   "gl": {
     "Aquest host no disposa d'emmagatzematge gestionat per instal·lar aplicacions.": "Este host non dispón de almacenamento xestionado para instalar aplicacións.",
@@ -4864,7 +4924,27 @@ const catalogs={
     "Passos de preparació": "Pasos de preparación",
     "Progrés del preflight": "Progreso da comprobación previa",
     "IP o hostname": "IP ou nome de host",
-    "{size} assignats": "{size} asignados"
+    "{size} assignats": "{size} asignados",
+    "No verificat": "Non verificado",
+    "Validat": "Validado",
+    "↓ Recepció": "↓ Recepción",
+    "↑ Enviament": "↑ Envío",
+    "↓ Descàrrega": "↓ Descarga",
+    "↑ Pujada": "↑ Subida",
+    "Historial disponible · fins a 30 min": "Historial dispoñible · ata 30 min",
+    "Estat d’Internet": "Estado de Internet",
+    "Pools ONLINE": "Pools ONLINE",
+    "Requereix la teva atenció": "Require a túa atención",
+    "Capacitat d’emmagatzematge": "Capacidade de almacenamento",
+    "Rendiment d’emmagatzematge": "Rendemento de almacenamento",
+    "historial real": "Historial real",
+    "Selecciona fins a 3 aplicacions a Configurar.": "Selecciona ata 3 aplicacións en Configurar.",
+    "Temperatura màxima dels membres": "Temperatura máxima dos membros",
+    "Ús compartit": "Uso compartido",
+    "{count} discos": "{count} discos",
+    "{percent}% ocupat": "{percent}% ocupado",
+    "{count} dies": "{count} días",
+    "Latència {value} ms": "Latencia {value} ms"
   },
   "eu": {
     "Aquest host no disposa d'emmagatzematge gestionat per instal·lar aplicacions.": "Ostalari honek ez du aplikazioak instalatzeko biltegiratze kudeaturik.",
@@ -5102,7 +5182,7 @@ const catalogs={
     "Sense certificat": "Ziurtagiririk gabe",
     "HTTP sense resposta": "HTTP erantzunik gabe",
     "Fonts de monitorització disponibles": "Monitorizazio-iturri erabilgarriak",
-    "Ocupació no disponible": "Erabilera ez dago eskuragarri",
+    "Ocupació no disponible": "Erabilera ez dago erabilgarri",
     "Validació i promoció de projectes · vista preliminar": "Proiektuen baliozkotzea eta sustapena · aurrebista",
     "✓ Ordre copiada": "✓ Komandoa kopiatuta",
     "Verificant…": "Egiaztatzen…",
@@ -6080,7 +6160,27 @@ const catalogs={
     "Passos de preparació": "Prestaketa-urratsak",
     "Progrés del preflight": "Aurretiazko egiaztapenaren aurrerapena",
     "IP o hostname": "IP edo ostalari-izena",
-    "{size} assignats": "{size} esleituta"
+    "{size} assignats": "{size} esleituta",
+    "No verificat": "Egiaztatu gabe",
+    "Validat": "Baliozkotuta",
+    "↓ Recepció": "↓ Harrera",
+    "↑ Enviament": "↑ Bidalketa",
+    "↓ Descàrrega": "↓ Deskarga",
+    "↑ Pujada": "↑ Igoera",
+    "Historial disponible · fins a 30 min": "Historia erabilgarri · 30 min arte",
+    "Estat d’Internet": "Interneteko egoera",
+    "Pools ONLINE": "ONLINE poolak",
+    "Requereix la teva atenció": "Zure arreta behar du",
+    "Capacitat d’emmagatzematge": "Biltegiratze-edukiera",
+    "Rendiment d’emmagatzematge": "Biltegiratze-errendimendua",
+    "historial real": "Benetako historia",
+    "Selecciona fins a 3 aplicacions a Configurar.": "Hautatu gehienez 3 aplikazio Konfiguratu atalean.",
+    "Temperatura màxima dels membres": "Kideen gehieneko tenperatura",
+    "Ús compartit": "Erabilera partekatua",
+    "{count} discos": "{count} disko",
+    "{percent}% ocupat": "% {percent} erabilita",
+    "{count} dies": "{count} egun",
+    "Latència {value} ms": "Latentzia {value} ms"
   }
 };
 const languages={ca:"Català",en:"English",es:"Español",gl:"Galego",eu:"Euskara"};
@@ -6097,7 +6197,7 @@ function applyOverview(){
  for(const root of roots){
  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
  let node;while((node=walker.nextNode())){
- if(node.parentElement.closest("script,style,pre,code,textarea,input,[contenteditable=true]"))continue;
+ if(node.parentElement.closest("script,style,pre,code,textarea,input,[contenteditable=true],[data-i18n-preserve]"))continue;
  const previous=overviewOriginal.get(node);
  const raw=previous&&node.data===previous.rendered?previous.raw:node.data;
  const key=raw.trim();

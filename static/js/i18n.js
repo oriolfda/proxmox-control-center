@@ -1299,7 +1299,14 @@ const catalogs={
     "Unsupported widget schema": "Esquema de widget no compatible",
     "Invalid title": "Títol no vàlid",
     "Invalid selection": "Selecció no vàlida",
-    "Invalid widget document size": "Mida del document de widget no vàlida"
+    "Invalid widget document size": "Mida del document de widget no vàlida",
+    "Unknown widget identity or provider": "Identitat o proveïdor de widget desconegut",
+    "Invalid problem filter": "Filtre d’incidències no vàlid",
+    "Invalid SSL filters": "Filtres SSL no vàlids",
+    "Invalid SSL expiry threshold": "Llindar de caducitat SSL no vàlid",
+    "Invalid threshold": "Llindar no vàlid",
+    "Thresholds out of order": "Llindars fora d’ordre",
+    "Invalid memory metrics": "Mètriques de memòria no vàlides"
   },
   "en": {
     "Aquest host no disposa d'emmagatzematge gestionat per instal·lar aplicacions.": "This host has no managed storage for installing applications.",
@@ -2598,7 +2605,14 @@ const catalogs={
     "Unsupported widget schema": "Unsupported widget schema",
     "Invalid title": "Invalid title",
     "Invalid selection": "Invalid selection",
-    "Invalid widget document size": "Invalid widget document size"
+    "Invalid widget document size": "Invalid widget document size",
+    "Unknown widget identity or provider": "Unknown widget identity or provider",
+    "Invalid problem filter": "Invalid problem filter",
+    "Invalid SSL filters": "Invalid SSL filters",
+    "Invalid SSL expiry threshold": "Invalid SSL expiry threshold",
+    "Invalid threshold": "Invalid threshold",
+    "Thresholds out of order": "Thresholds out of order",
+    "Invalid memory metrics": "Invalid memory metrics"
   },
   "es": {
     "Aquest host no disposa d'emmagatzematge gestionat per instal·lar aplicacions.": "Este host no dispone de almacenamiento gestionado para instalar aplicaciones.",
@@ -3897,7 +3911,14 @@ const catalogs={
     "Unsupported widget schema": "Esquema de widget no admitido",
     "Invalid title": "Título no válido",
     "Invalid selection": "Selección no válida",
-    "Invalid widget document size": "Tamaño de documento de widget no válido"
+    "Invalid widget document size": "Tamaño de documento de widget no válido",
+    "Unknown widget identity or provider": "Identidad o proveedor de widget desconocido",
+    "Invalid problem filter": "Filtro de incidencias no válido",
+    "Invalid SSL filters": "Filtros SSL no válidos",
+    "Invalid SSL expiry threshold": "Umbral de caducidad SSL no válido",
+    "Invalid threshold": "Umbral no válido",
+    "Thresholds out of order": "Umbrales fuera de orden",
+    "Invalid memory metrics": "Métricas de memoria no válidas"
   },
   "gl": {
     "Aquest host no disposa d'emmagatzematge gestionat per instal·lar aplicacions.": "Este host non dispón de almacenamento xestionado para instalar aplicacións.",
@@ -5196,7 +5217,14 @@ const catalogs={
     "Unsupported widget schema": "Esquema de widget non compatible",
     "Invalid title": "Título non válido",
     "Invalid selection": "Selección non válida",
-    "Invalid widget document size": "Tamaño do documento de widget non válido"
+    "Invalid widget document size": "Tamaño do documento de widget non válido",
+    "Unknown widget identity or provider": "Identidade ou provedor de widget descoñecido",
+    "Invalid problem filter": "Filtro de incidencias non válido",
+    "Invalid SSL filters": "Filtros SSL non válidos",
+    "Invalid SSL expiry threshold": "Limiar de caducidade SSL non válido",
+    "Invalid threshold": "Limiar non válido",
+    "Thresholds out of order": "Limiares fóra de orde",
+    "Invalid memory metrics": "Métricas de memoria non válidas"
   },
   "eu": {
     "Aquest host no disposa d'emmagatzematge gestionat per instal·lar aplicacions.": "Ostalari honek ez du aplikazioak instalatzeko biltegiratze kudeaturik.",
@@ -6495,7 +6523,14 @@ const catalogs={
     "Unsupported widget schema": "Widget-eskema ez da onartzen",
     "Invalid title": "Izenburu baliogabea",
     "Invalid selection": "Hautapen baliogabea",
-    "Invalid widget document size": "Widget-dokumentuaren tamaina baliogabea"
+    "Invalid widget document size": "Widget-dokumentuaren tamaina baliogabea",
+    "Unknown widget identity or provider": "Widget-identitate edo hornitzaile ezezaguna",
+    "Invalid problem filter": "Arazo-iragazki baliogabea",
+    "Invalid SSL filters": "SSL iragazki baliogabeak",
+    "Invalid SSL expiry threshold": "SSL iraungitze-atalase baliogabea",
+    "Invalid threshold": "Atalase baliogabea",
+    "Thresholds out of order": "Atalaseak ordenaz kanpo",
+    "Invalid memory metrics": "Memoria-metrika baliogabeak"
   }
 };
 const languages={ca:"Català",en:"English",es:"Español",gl:"Galego",eu:"Euskara"};

@@ -20,7 +20,8 @@ const original=JSON.parse(JSON.parse(appLine.slice("OFFICIAL_WIDGETS = json.load
 const scriptFromLine=line=>JSON.parse(line.slice(line.indexOf('"js":')+5,-1));
 const legacyRates=scriptFromLine(backend.split("\n").find(line=>line.includes("const points=new Map();")));
 const legacySSL=scriptFromLine(backend.split("\n").find(line=>line.includes("n.textContent=r.label;v.textContent=r.value;")));
-const currentRates=scriptFromLine(backend.split("\n").find(line=>line.includes("const io=pcc.provider==='overview.io'")));
+const currentRatesLine=backend.split("\n").find(line=>line.includes("const io=pcc.provider==='overview.io'"));
+const currentRates=JSON.parse(currentRatesLine.slice(currentRatesLine.indexOf(" = ")+3));
 const errors=[];
 const virtualConsole=new VirtualConsole();
 virtualConsole.on("jsdomError",error=>errors.push(error));

@@ -148,15 +148,15 @@ function updateInstalledAppsSummary(apps,data){
   const offline=Object.values(data?.hosts||{}).filter(h=>!h.online).length;
   const filters=normalizedAppHostFilters(data);
   const badges=[
-    `${apps.length} apps${filters.size?" filtrades":""}`,
-    healthSummary.healthy?`${healthSummary.healthy} healthy`:null,
-    healthSummary.running?`${healthSummary.running} running`:null,
-    healthSummary.degraded?`${healthSummary.degraded} degraded`:null,
-    healthSummary.unhealthy?`${healthSummary.unhealthy} unhealthy`:null,
-    healthSummary.starting?`${healthSummary.starting} starting`:null,
-    healthSummary.problem?`${healthSummary.problem} problem`:null,
-    healthSummary.stopped?`${healthSummary.stopped} stopped`:null,
-    offline?`${offline} hosts offline`:"Tots els hosts online"
+    window.PCCI18n.t(filters.size?"{count} filtered apps":"{count} apps",{count:apps.length}),
+    healthSummary.healthy?`${healthSummary.healthy} ${window.PCCI18n.t("healthy")}`:null,
+    healthSummary.running?`${healthSummary.running} ${window.PCCI18n.t("running")}`:null,
+    healthSummary.degraded?`${healthSummary.degraded} ${window.PCCI18n.t("degraded")}`:null,
+    healthSummary.unhealthy?`${healthSummary.unhealthy} ${window.PCCI18n.t("unhealthy")}`:null,
+    healthSummary.starting?`${healthSummary.starting} ${window.PCCI18n.t("starting")}`:null,
+    healthSummary.problem?`${healthSummary.problem} ${window.PCCI18n.t("problem")}`:null,
+    healthSummary.stopped?`${healthSummary.stopped} ${window.PCCI18n.t("stopped")}`:null,
+    offline?window.PCCI18n.t("{count} hosts offline",{count:offline}):window.PCCI18n.t("Tots els hosts online")
   ].filter(Boolean);
   const summary=document.getElementById("summary");
   if(summary)summary.innerHTML=badges.map(x=>`<div class="badge">${esc(x)}</div>`).join("");
@@ -1448,7 +1448,7 @@ function renderAppDetail(app,hosts){
   delete panel.dataset.updateKey;
 
   if(!app){
-    panel.innerHTML=`<div class="no-selection">Selecciona una aplicació per veure'n els detalls.</div>`;
+    panel.innerHTML=`<div class="no-selection">${esc(window.PCCI18n.t("Selecciona una aplicació per veure'n els detalls."))}</div>`;
     return;
   }
 
@@ -1461,10 +1461,10 @@ function renderAppDetail(app,hosts){
   const lifecyclePolicy=appOperationDecision(app,"restart");
 
   panel.innerHTML=`
-    ${offline?`<div class="offline-banner">CT${app.ct} no respon. Es mostren les últimes dades conegudes.</div>`:""}
+    ${offline?`<div class="offline-banner">${esc(window.PCCI18n.t("CT{ct} no respon. Es mostren les últimes dades conegudes.",{ct:app.ct}))}</div>`:""}
     ${lifecyclePolicy.policy && lifecyclePolicy.policy!=="managed"?`
       <div class="offline-banner">
-        Policy ${esc(lifecyclePolicy.policy)} · ${esc(lifecyclePolicy.reason||"Algunes operacions estan restringides.")}
+        ${esc(window.PCCI18n.t("Policy {policy} · {reason}",{policy:lifecyclePolicy.policy,reason:window.PCCI18n.t(lifecyclePolicy.reason||"Algunes operacions estan restringides.")}))}
       </div>
     `:""}
     <div class="detail-head">
@@ -1668,15 +1668,15 @@ function renderAppDetail(app,hosts){
           return `
             <div class="info-row">
               <span data-i18n="Components">Components</span>
-              <span>${h.running} / ${h.total} running</span>
+              <span>${esc(window.PCCI18n.t("{running} / {total} running",{running:h.running,total:h.total}))}</span>
             </div>
 
             <div class="info-row">
               <span data-i18n="Healthchecks">Healthchecks</span>
               <span>${
                 h.healthchecks
-                  ? `${h.healthy} / ${h.healthchecks} healthy`
-                  : "No healthchecks"
+                  ? esc(window.PCCI18n.t("{healthy} / {total} healthy",{healthy:h.healthy,total:h.healthchecks}))
+                  : esc(window.PCCI18n.t("No healthchecks"))
               }</span>
             </div>
 
@@ -1708,7 +1708,7 @@ function renderAppDetail(app,hosts){
                       ${esc(c.service||c.name)}
                     </span>
                     <span class="${cls}">
-                      ● ${label}
+                      ● ${esc(window.PCCI18n.t(label))}
                     </span>
                   </div>
                 `;
@@ -1789,16 +1789,7 @@ async function loadAppUpdateAssessment(app){
 
     // L'usuari pot haver seleccionat una altra app mentre
     // esperàvem la resposta.
-    const current=selectedApp;
-
-    if(
-      current &&
-      (
-        Number(current.ct)!==Number(app.ct) ||
-        current.name!==app.name
-      )
-    ) return;
-
+    if(selectedApp!==key || appDetailMode!=="normal" || currentPage!=="apps")return;
     renderAppUpdateAssessment(data.assessment);
   }catch(error){
     console.warn("Update assessment unavailable",error);
@@ -1820,13 +1811,13 @@ function renderAppUpdateAssessment(a){
   const pathText=a.direct_upgrade===false
     ? (
         a.next_safe_version
-          ? `Next safe: ${esc(a.next_safe_version)}`
-          : "Intermediate upgrade required"
+          ? esc(window.PCCI18n.t("Next safe: {version}",{version:a.next_safe_version}))
+          : esc(window.PCCI18n.t("Intermediate upgrade required"))
       )
     : (
         a.direct_upgrade==="unknown"
-          ? "Direct upgrade not verified"
-          : "Direct upgrade verified"
+          ? esc(window.PCCI18n.t("Direct upgrade not verified"))
+          : esc(window.PCCI18n.t("Direct upgrade verified"))
       );
 
   section.style.display="block";
@@ -1839,7 +1830,7 @@ function renderAppUpdateAssessment(a){
       </div>
 
       <span class="update-state ${risk.cls}">
-        ● ${risk.text}
+        ● ${esc(window.PCCI18n.t(risk.text))}
       </span>
     </div>
 
@@ -1860,11 +1851,9 @@ function renderAppUpdateAssessment(a){
             <div class="update-warning">
               <span class="update-warning-icon">⚠</span>
               <div>
-                <strong>${openIssues.length} known upgrade issue${
-                  openIssues.length===1?"":"s"
-                }</strong>
+                <strong>${esc(window.PCCI18n.t(openIssues.length===1?"{count} known upgrade issue":"{count} known upgrade issues",{count:openIssues.length}))}</strong>
                 <span>${
-                  esc(openIssues[0].title||"Requires review")
+                  esc(openIssues[0].title||window.PCCI18n.t("Requires review"))
                 }</span>
               </div>
             </div>
@@ -1875,14 +1864,14 @@ function renderAppUpdateAssessment(a){
 
     <button class="action-btn update-review-btn"
             onclick="reviewAppUpdate()">
-      Review update
+      ${esc(window.PCCI18n.t("Review update"))}
       <span>›</span>
     </button>
   `;
 }
 
 function reviewAppUpdate(){
-  // El drawer complet de Release Intelligence serà el següent pas.
+  if(selectedApp)openAppUpdate(selectedApp);
 }
 
 async function resourceAction(type,vmid,action){
@@ -2123,7 +2112,7 @@ async function runAppAction(ct,name,action,state,message){
   if(status){
     status.className="action-progress";
     status.innerHTML=
-      `<span class="state-dot busy"></span> ${message}`;
+      `<span class="state-dot busy"></span> ${esc(window.PCCI18n.t(message))}`;
   }
 
   renderAppsTable();
@@ -4190,7 +4179,7 @@ function renderAppsTable(){
                  onerror="this.src='/static/icons/app.svg'">
             <div>
               <div class="app-name">${esc(appCatalogIdentity(a).title)}</div>
-              <div class="app-sub">${a.components?.length||0} ${a.components?.length===1?"component":"components"}</div>
+              <div class="app-sub">${esc(window.PCCI18n.t(a.components?.length===1?"{count} component":"{count} components",{count:a.components?.length||0}))}</div>
             </div>
           </div>
         </td>
@@ -4244,7 +4233,7 @@ function renderAppsTable(){
           const update=window.appUpdateAssessments?.[key];
 
           if(update===undefined)
-            return '<td class="update-none"><span class="state-dot busy"></span> checking…</td>';
+            return `<td class="update-none"><span class="state-dot busy"></span> ${esc(window.PCCI18n.t("checking…"))}</td>`;
 
           if(update===null)
             return '<td class="update-none">—</td>';
@@ -4275,7 +4264,7 @@ function renderAppsTable(){
     const docker=data.features?.installed_apps||data.providers?.docker;
     const message=docker && !docker.available
       ? statusMessage(docker,"Docker hosts")
-      : "No hi ha aplicacions instal·lades.";
+      : window.PCCI18n.t("No hi ha aplicacions instal·lades.");
 
     tbody.innerHTML=`
       <tr>
@@ -7452,7 +7441,7 @@ async function fetchAppsData(){
 async function loadApps(){
   loadAppHostFilters();
   await loadIconIndex();
-  await ensureDiscoverCatalog();
+  try{await ensureDiscoverCatalog();}catch(error){console.warn("Discovery catalog unavailable",error);}
 
   const data=await fetchAppsData();
   if(currentPage!=="apps")return;
@@ -7505,7 +7494,7 @@ async function loadApps(){
       starting?`${starting} starting`:null,
       problems?`${problems} problem`:null,
       stopped?`${stopped} stopped`:null,
-      offline?`${offline} hosts offline`:"Tots els hosts online"
+      offline?window.PCCI18n.t("{count} hosts offline",{count:offline}):window.PCCI18n.t("Tots els hosts online")
     ].filter(Boolean)
   );
 
@@ -7520,11 +7509,11 @@ async function loadApps(){
           <div class="apps-view-tabs">
             <button class="apps-view-tab active"
                     onclick="switchAppsView('installed')">
-              Installed
+              ${esc(window.PCCI18n.t("Installed"))}
             </button>
             <button class="apps-view-tab"
                     onclick="switchAppsView('discover')">
-              Discover
+              ${esc(window.PCCI18n.t("Discover"))}
             </button>
           </div>
 

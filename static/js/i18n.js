@@ -3,6 +3,13 @@
 "use strict";
 const catalogs={
   "ca": {
+    "Entorn registrat correctament: {id}": "Entorn registrat correctament: {id}",
+    "Entorn no registrat: {id}": "Entorn no registrat: {id}",
+    "Actualització no disponible: {error}": "Actualització no disponible: {error}",
+    "Desplegament no confirmat: {error}": "Desplegament no confirmat: {error}",
+    "Validació no confirmada: {error}": "Validació no confirmada: {error}",
+    "Operació no confirmada: {error}": "Operació no confirmada: {error}",
+    "Operació no confirmada · {status}": "Operació no confirmada · {status}",
     "Es promocionarà el commit validat i es crearà una instal·lació nova. No es copiaran dades ni secrets de QA. El directori pare ha d’existir.": "Es promocionarà el commit validat i es crearà una instal·lació nova. No es copiaran dades ni secrets de QA. El directori pare ha d’existir.",
     "no detectat": "no detectat",
     "detectat": "detectat",
@@ -1170,6 +1177,13 @@ const catalogs={
     "{size} assignats": "{size} assignats"
   },
   "en": {
+    "Entorn registrat correctament: {id}": "Environment registered successfully: {id}",
+    "Entorn no registrat: {id}": "Environment not registered: {id}",
+    "Actualització no disponible: {error}": "Update unavailable: {error}",
+    "Desplegament no confirmat: {error}": "Deployment not confirmed: {error}",
+    "Validació no confirmada: {error}": "Validation not confirmed: {error}",
+    "Operació no confirmada: {error}": "Operation not confirmed: {error}",
+    "Operació no confirmada · {status}": "Operation not confirmed · {status}",
     "Es promocionarà el commit validat i es crearà una instal·lació nova. No es copiaran dades ni secrets de QA. El directori pare ha d’existir.": "The validated commit will be promoted and a new installation created. No QA data or secrets will be copied. The parent directory must exist.",
     "no detectat": "not detected",
     "detectat": "detected",
@@ -2337,6 +2351,13 @@ const catalogs={
     "{size} assignats": "{size} allocated"
   },
   "es": {
+    "Entorn registrat correctament: {id}": "Entorno registrado correctamente: {id}",
+    "Entorn no registrat: {id}": "Entorno no registrado: {id}",
+    "Actualització no disponible: {error}": "Actualización no disponible: {error}",
+    "Desplegament no confirmat: {error}": "Despliegue no confirmado: {error}",
+    "Validació no confirmada: {error}": "Validación no confirmada: {error}",
+    "Operació no confirmada: {error}": "Operación no confirmada: {error}",
+    "Operació no confirmada · {status}": "Operación no confirmada · {status}",
     "Es promocionarà el commit validat i es crearà una instal·lació nova. No es copiaran dades ni secrets de QA. El directori pare ha d’existir.": "Se promocionará el commit validado y se creará una instalación nueva. No se copiarán datos ni secretos de QA. El directorio padre debe existir.",
     "no detectat": "no detectado",
     "detectat": "detectado",
@@ -3504,6 +3525,13 @@ const catalogs={
     "{size} assignats": "{size} asignados"
   },
   "gl": {
+    "Entorn registrat correctament: {id}": "Contorno rexistrado correctamente: {id}",
+    "Entorn no registrat: {id}": "Contorno non rexistrado: {id}",
+    "Actualització no disponible: {error}": "Actualización non dispoñible: {error}",
+    "Desplegament no confirmat: {error}": "Despregamento non confirmado: {error}",
+    "Validació no confirmada: {error}": "Validación non confirmada: {error}",
+    "Operació no confirmada: {error}": "Operación non confirmada: {error}",
+    "Operació no confirmada · {status}": "Operación non confirmada · {status}",
     "Es promocionarà el commit validat i es crearà una instal·lació nova. No es copiaran dades ni secrets de QA. El directori pare ha d’existir.": "Promoverase o commit validado e crearase unha instalación nova. Non se copiarán datos nin segredos de QA. O directorio pai debe existir.",
     "no detectat": "non detectado",
     "detectat": "detectado",
@@ -4671,6 +4699,13 @@ const catalogs={
     "{size} assignats": "{size} asignados"
   },
   "eu": {
+    "Entorn registrat correctament: {id}": "Ingurunea behar bezala erregistratu da: {id}",
+    "Entorn no registrat: {id}": "Ingurunea erregistratu gabe: {id}",
+    "Actualització no disponible: {error}": "Eguneratzea ez dago erabilgarri: {error}",
+    "Desplegament no confirmat: {error}": "Hedapena baieztatu gabe: {error}",
+    "Validació no confirmada: {error}": "Baliozkotzea baieztatu gabe: {error}",
+    "Operació no confirmada: {error}": "Eragiketa baieztatu gabe: {error}",
+    "Operació no confirmada · {status}": "Eragiketa baieztatu gabe · {status}",
     "Es promocionarà el commit validat i es crearà una instal·lació nova. No es copiaran dades ni secrets de QA. El directori pare ha d’existir.": "Baliozkotutako commita sustatuko da eta instalazio berria sortuko da. Ez dira QAko datuak edo sekretuak kopiatuko. Direktorio gurasoak existitu behar du.",
     "no detectat": "detektatu gabe",
     "detectat": "detektatuta",

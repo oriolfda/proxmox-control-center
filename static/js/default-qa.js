@@ -95,7 +95,7 @@ async function pollOperations(){
  }
  const pending=readPending();
  for(const [id,op] of Object.entries(pending)){
-  try{const status=await operationState(op.operation_id);if(["succeeded","failed","unknown"].includes(status.status)){delete pending[id];writePending(pending);recordRowResult(mount,id,status.status==="succeeded",status.status==="succeeded"?window.PCCI18n.t("Operació completada · T01"):window.PCCI18n.t("Operació no confirmada · ")+status.status);refreshAfterOperation=true;}else paintProjectProgress(rowFor(id),id+window.PCCI18n.t(" · Operació en curs"));}catch(_){paintProjectProgress(rowFor(id),id+window.PCCI18n.t(" · Connexió temporalment no disponible…"));}
+  try{const status=await operationState(op.operation_id);if(["succeeded","failed","unknown"].includes(status.status)){delete pending[id];writePending(pending);recordRowResult(mount,id,status.status==="succeeded",status.status==="succeeded"?window.PCCI18n.t("Operació completada · T01"):window.PCCI18n.t("Operació no confirmada · {status}",{status:window.PCCI18n.t(status.status)}));refreshAfterOperation=true;}else paintProjectProgress(rowFor(id),id+window.PCCI18n.t(" · Operació en curs"));}catch(_){paintProjectProgress(rowFor(id),id+window.PCCI18n.t(" · Connexió temporalment no disponible…"));}
  }
  if(refreshAfterOperation&&!adoptedTracking.size&&!Object.keys(readPending()).length){void render();}
  scheduleOperationRefresh();
@@ -196,7 +196,7 @@ async function render(snapshotOnly=false){
   await Promise.all(Object.entries(pending).map(async ([id,operation])=>{
    if(!/^[0-9a-f]{32}$/.test(operation.operation_id))return;
    try{const status=await operationState(operation.operation_id);operationStates[id]=status;
-    if(["succeeded","failed","unknown"].includes(status.status)){delete pending[id];writePending(pending);recordRowResult(mount,id,status.status==="succeeded",status.status==="succeeded"?window.PCCI18n.t("Operació completada · T01"):window.PCCI18n.t("Operació no confirmada · ")+status.status);}
+    if(["succeeded","failed","unknown"].includes(status.status)){delete pending[id];writePending(pending);recordRowResult(mount,id,status.status==="succeeded",status.status==="succeeded"?window.PCCI18n.t("Operació completada · T01"):window.PCCI18n.t("Operació no confirmada · {status}",{status:window.PCCI18n.t(status.status)}));}
    }catch(_){operationStates[id]={status:"unavailable"};}
   }));
 
@@ -253,7 +253,7 @@ async function render(snapshotOnly=false){
        const next=readPending();next[p.id]={operation_id:data.operation_id,action};writePending(next);
        lastOperationMessage="";lastOperationError=false;paintProjectProgress(projectRow(mount,p.id),p.id+" · Operació acceptada per O01");scheduleOperationRefresh();
        await render();
-      }catch(error){recordRowResult(mount,p.id,false,window.PCCI18n.t("Operació no confirmada: ")+error.message);btn.disabled=false;}
+      }catch(error){recordRowResult(mount,p.id,false,window.PCCI18n.t("Operació no confirmada: {error}",{error:error.message}));btn.disabled=false;}
      };
      actions.appendChild(btn);
     }
@@ -298,7 +298,7 @@ async function render(snapshotOnly=false){
      approve.disabled=true;
      const operationKey=b.project_id+" / "+b.target_id;beginDefaultOperation(mount,operationKey,"Validació");
      try{await get(endpoint(b.project_id,b.target_id)+"/approve",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({operation_id:s.operation_id,commit:s.commit,approved:true})});finishDefaultOperation(mount,operationKey,true,"QA validada · "+b.project_id);}
-     catch(error){finishDefaultOperation(mount,operationKey,false,window.PCCI18n.t("Validació no confirmada: ")+error.message);approve.disabled=false;}
+     catch(error){finishDefaultOperation(mount,operationKey,false,window.PCCI18n.t("Validació no confirmada: {error}",{error:error.message}));approve.disabled=false;}
     };
     actions.appendChild(approve);
     const deploy=document.createElement("button");deploy.type="button";deploy.dataset.actionKind="deploy";deploy.textContent=window.PCCI18n.t("Desplegar prova a {target}",{target:targetLabel(b)});
@@ -310,7 +310,7 @@ async function render(snapshotOnly=false){
      deploy.disabled=true;
      const operationKey=b.project_id+" / "+b.target_id;beginDefaultOperation(mount,operationKey,"Desplegament");
      try{await get(endpoint(b.project_id,b.target_id)+"/deploy-test",{method:"POST",headers:{"Content-Type":"application/json","X-PCC-QA-Approval-Token":values.token},body:JSON.stringify({operation_id:"op-"+Date.now(),commit:values.commit,confirmed:true})});finishDefaultOperation(mount,operationKey,true,"Desplegament QA completat · "+b.project_id);}
-     catch(error){finishDefaultOperation(mount,operationKey,false,window.PCCI18n.t("Desplegament no confirmat: ")+error.message);deploy.disabled=false;}
+     catch(error){finishDefaultOperation(mount,operationKey,false,window.PCCI18n.t("Desplegament no confirmat: {error}",{error:error.message}));deploy.disabled=false;}
     };
     actions.appendChild(deploy);
    }
@@ -479,7 +479,7 @@ async function render(snapshotOnly=false){
   if(mount.isConnected&&!adoptedTracking.size&&!defaultInFlight.size){mount.replaceChildren(...draft.childNodes);refreshAfterOperation=false;}else if(mount.isConnected&&!mount.querySelector("table")){mount.replaceChildren(...draft.childNodes);}
   scheduleOperationRefresh();
 
- }catch(e){if(!mount.querySelector("table")&&!defaultInFlight.size)notice(mount,window.PCCI18n.t("Actualització no disponible: ")+e.message,true);}
+ }catch(e){if(!mount.querySelector("table")&&!defaultInFlight.size)notice(mount,window.PCCI18n.t("Actualització no disponible: {error}",{error:e.message}),true);}
  finally{rendering=false;}
 }
 let overviewProjectCache=null,overviewProjectAt=0;
@@ -562,9 +562,9 @@ await send("git-identities/confirm",{id:s.id,identity:v.identity,repository:v.re
  if(!(await send("environments/reuse",{...payload,save:true})).saved)throw Error(window.PCCI18n.t("Entorn no desat"));
  }
  const registered=(await get("/api/deployer/environments")).environments.some(e=>e.id===v.id);
- if(!registered)throw Error(window.PCCI18n.t("Entorn no registrat: ")+v.id);
+ if(!registered)throw Error(window.PCCI18n.t("Entorn no registrat: {id}",{id:v.id}));
  await window.renderDeploymentInfrastructure();
- notice(mount,window.PCCI18n.t("Entorn registrat correctament: ")+v.id);
+ notice(mount,window.PCCI18n.t("Entorn registrat correctament: {id}",{id:v.id}));
  });
 
  }catch(e){notice(mount,e.message,true);}

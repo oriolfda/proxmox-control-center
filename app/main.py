@@ -726,6 +726,8 @@ def onboarding_journey_payload():
         "optional": False,
         "state": proxmox_state,
         "summary": proxmox_summary,
+        "summary_key": proxmox_summary,
+        "summary_params": {},
         "action": "proxmox" if proxmox_state != "ready" else None,
         "action_label": "Connectar Proxmox" if not proxmox.get("configured") else "Revisar connexió",
         "action_available": True,
@@ -743,13 +745,19 @@ def onboarding_journey_payload():
         if core_discovery_feature:
             feature_ready = feature_ready and resource_discovery_ready
 
+        summary_key = None
+        summary_params = {}
         if feature_id == "containers" and feature_ready:
             summary = f"Ready · {metrics['containers']['resources']} recursos"
+            summary_key = "Ready · {count} recursos"
+            summary_params = {"count": metrics["containers"]["resources"]}
         elif feature_id == "apps" and feature.get("available"):
             managed = len(
                 site_config_store.SITE_CONFIG.install_placement_hosts("docker")
             )
             summary = f"Ready · {managed} Managed App Host"
+            summary_key = "Ready · {count} Managed App Host"
+            summary_params = {"count": managed}
         elif feature_ready:
             summary = "Disponible"
         elif core_discovery_feature and proxmox.get("available"):
@@ -787,6 +795,8 @@ def onboarding_journey_payload():
             "optional": not bool(metadata.get("core")),
             "state": state_name,
             "summary": summary,
+            "summary_key": summary_key or summary,
+            "summary_params": summary_params,
             "action": action,
             "action_label": (
                 "Gestionar hosts"

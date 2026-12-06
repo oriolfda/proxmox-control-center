@@ -8681,6 +8681,69 @@ window.addEventListener("message",event=>{
   const row=zone?.widgets?.find(r=>r.id===event.data.id);
   if(zone?.config?.widget?.provider==="apps.status"&&row?.ct!=null)openInstalledApp(row.ct,row.name);
 });
+// Widget values are presentation only: retain raw rows, selection IDs, status
+// comparisons and user-defined names. This helper also runs inside the iframe.
+function overviewWidgetValueText(provider,value,t){
+  if(typeof value!=="string")return value;
+  const sslDays=provider==="overview.ssl"&&value.match(/^(\d+) dies$/);
+  if(sslDays)return t("{count} dies",{count:Number(sslDays[1])});
+  const latency=provider==="overview.internet"&&value.match(/^Latència ([\d.,]+) ms$/);
+  if(latency)return t("Latència {value} ms",{value:latency[1]});
+  const states=["OK","Crític","Avís","Desconegut","En execució","Aturada","Parcial","No saludable"];
+  const parts=value.split(" · ");
+  if(parts.length>1&&states.includes(parts[0])){
+    return parts.map((part,index)=>{
+      if(index===0||["Sense dades","Font no disponible"].includes(part))return t(part);
+      const metric=part.match(/^(Disc|Lliure|Serveis aprox\.) (.+)$/);
+      return metric?t(metric[1])+" "+metric[2]:part;
+    }).join(" · ");
+  }
+  return t(value);
+}
+
+// Compatibility for persisted official templates that predate the widget SDK
+// translations. Only visit their known presentation nodes; never translate
+// app, project, domain, disk or interface names, or rewrite saved widget code.
+function localizeOfficialWidgetDom(root,provider,t,valueText){
+  const rates=provider==="overview.io"||provider==="overview.traffic";
+  const rateLabels=["Lectura","Escriptura","↓ Recepció","↑ Enviament","Recepció","Enviament","Suma dels elements seleccionats","Historial disponible · fins a 30 min","Sense dades"];
+  const appStates=["En execució","Aturada","Parcial","No saludable","Desconegut"];
+  const genericStates=["Crític","Avís","Desconegut","No disponibles","Sense dades","Sense coincidències","Pendent d’integració","Últim test","Sense resultat complet","Fonts de monitorització disponibles","Serveis disponibles","Pools ONLINE"];
+  const selector=rates?"main .pair *,main > span,main > small,main > div,main span,main small":
+    provider==="apps.status"?"main button small,main article small,main .status,main":
+    provider==="overview.ssl"?"main header span,main .good,main .warn,main .bad,main .unknown":
+    provider==="overview.internet"?"main small,main .muted,main article div":
+    provider==="disks.temperature"?"main small,main .disk b":
+    "main .good,main .warn,main .bad,main .unknown,main .muted";
+  for(const node of root.querySelectorAll(selector)){
+    if(node.children.length||node.closest(".detail")&&rates)continue;
+    const raw=node.textContent, key=raw.trim();
+    let translated=key;
+    if(rates){
+      if(rateLabels.includes(key))translated=t(key);
+    }else if(provider==="apps.status"){
+      const bullet=key.match(/^●\s*(.+)$/);
+      if(bullet&&appStates.includes(bullet[1]))translated="● "+t(bullet[1]);
+      else if(appStates.includes(key)||key==="Selecciona fins a 3 aplicacions a Configurar.")translated=t(key);
+    }else if(provider==="overview.ssl"){
+      if(/^\d+ dies$/.test(key)||["Caducat","Sense certificat","Caducitat no verificada",...genericStates].includes(key))translated=valueText(provider,key,t);
+    }else if(provider==="overview.internet"){
+      if(/^Latència [\d.,]+ ms$/.test(key)||["↓ Descàrrega","↑ Pujada",...genericStates].includes(key))translated=valueText(provider,key,t);
+    }else if(provider==="disks.temperature"){
+      const usage=key.match(/^([\d.,]+)% ocupat( · RAW)?$/);
+      const shared=key.match(/^Ús compartit · (.+)$/);
+      const members=key.match(/^(.+ · )(\d+) discos( · .+)$/);
+      if(usage)translated=t("{percent}% ocupat",{percent:usage[1]})+(usage[2]||"");
+      else if(shared)translated=t("Ús compartit")+" · "+shared[1];
+      else if(members)translated=members[1]+t("{count} discos",{count:Number(members[2])})+members[3];
+      else if(key==="Ocupació no disponible")translated=t(key);
+    }else if(genericStates.includes(key)||/^(Crític|Avís|Desconegut) · /.test(key)){
+      translated=valueText(provider,key,t);
+    }
+    if(translated!==key)node.textContent=raw.replace(key,()=>translated);
+  }
+}
+
 function mountProgrammableWidgets(){
   const model=overviewActiveModel();
   document.querySelectorAll("[data-programmable-widget]").forEach(frame=>{
@@ -8688,8 +8751,9 @@ function mountProgrammableWidgets(){
     if(!zone)return;
     const widget=overviewWidgetDefinition(zone);
     const encode=value=>JSON.stringify(value).replace(/</g,"\\u003c");
-    const payload={locale:window.PCCI18n.locale,messages:window.PCCI18n.catalogs[window.PCCI18n.locale],rows:zone.widgets||[],settings:{selection:widget.selection,warning:widget.warning,critical:widget.critical},provider:widget.provider};
-    const signature=JSON.stringify([widget.html,widget.css,widget.js,widget.provider,payload.settings,payload.locale]);
+    const officialPresentation=widget.id===widget.provider&&widget.html==="<main></main>"&&(overviewCache?.widget_catalog||[]).some(w=>w.id===widget.id&&w.provider===widget.provider);
+    const payload={locale:window.PCCI18n.locale,messages:window.PCCI18n.catalogs[window.PCCI18n.locale],rows:zone.widgets||[],settings:{selection:widget.selection,warning:widget.warning,critical:widget.critical},provider:widget.provider,officialPresentation};
+    const signature=JSON.stringify([widget.html,widget.css,widget.js,widget.provider,payload.settings,payload.locale,officialPresentation]);
     const snapshot=JSON.stringify(payload.rows);
     if(frame._pccSignature===signature){
       if(frame._pccSnapshot!==snapshot){frame._pccSnapshot=snapshot;frame.contentWindow.postMessage({type:"pcc-widget-data",rows:payload.rows},"*");}
@@ -8698,7 +8762,12 @@ function mountProgrammableWidgets(){
     frame._pccSignature=signature;frame._pccSnapshot=snapshot;
     frame.onload=()=>{const current=overviewActiveModel()?.zones?.find(z=>z.id===frame.dataset.programmableWidget);if(current)frame.contentWindow.postMessage({type:"pcc-widget-data",rows:current.widgets||[]},"*");};
     const bootstrap="const data="+encode(payload)+";const listeners=new Set();window.pcc=Object.freeze({data:()=>Promise.resolve(data.rows),subscribe:fn=>{listeners.add(fn);return ()=>listeners.delete(fn)},settings:()=>data.settings,locale:data.locale,t:(key,params)=>{const value=Object.hasOwn(data.messages,key)?data.messages[key]:key;return params?value.replace(/\\{(\\w+)\\}/g,(m,k)=>Object.hasOwn(params,k)?String(params[k]):m):value},provider:data.provider,navigate:id=>parent.postMessage({type:'pcc-widget-navigate',id},'*')});window.addEventListener('message',e=>{if(e.source!==parent||e.data?.type!=='pcc-widget-data'||!Array.isArray(e.data.rows)||JSON.stringify(data.rows)===JSON.stringify(e.data.rows))return;data.rows=e.data.rows;for(const fn of listeners)try{fn(data.rows)}catch(err){console.error(err)}});";
-    const script=bootstrap+"\n"+(widget.js||"");
+    const presentation=officialPresentation?"\n("+function(localize,valueText){
+      const update=()=>localize(document,pcc.provider,pcc.t,valueText);
+      new MutationObserver(update).observe(document.body,{subtree:true,childList:true,characterData:true});
+      update();
+    }.toString()+")("+localizeOfficialWidgetDom.toString()+","+overviewWidgetValueText.toString()+");":"";
+    const script=bootstrap+presentation+"\n"+(widget.js||"");
     frame.srcdoc='<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data:; connect-src \'none\'; form-action \'none\'; base-uri \'none\'"><style>html,body{margin:0;min-width:0;min-height:0}body{color:#e5edf8;font:13px system-ui}html{scrollbar-width:thin;scrollbar-color:#40536a transparent;color-scheme:dark}*,*::before,*::after{box-sizing:border-box}'+(widget.css||"").replace(/<\/style/gi,"<\\/style")+'</style>'+widget.html+'<script>'+script.replace(/<\/script/gi,"<\\/script")+'</script>';
   });
 }

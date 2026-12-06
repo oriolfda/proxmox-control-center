@@ -8188,6 +8188,7 @@ function overviewLegacyWidgetSource(script){
     .replace("pcc.t('Latència {value} ms',{value:Number(r.ping_ms).toFixed(1)})","'Latència '+Number(r.ping_ms).toFixed(1)+' ms'")
     .replace("date.toLocaleString(pcc.locale)","date.toLocaleString('ca-ES')")
     .replaceAll("pcc.t(r.value)","r.value")
+    .replaceAll("pcc.display(r.value)","r.value")
     .replaceAll("pcc.t(v||'No verificat')","v||'No verificat'")
     .replace("pcc.t(rows[0]?.value||'Sense dades')","rows[0]?.value||'Sense dades'")
     .replace("r.label+' '+pcc.t('historial real')","r.label+' historial real'")
@@ -8213,19 +8214,19 @@ function overviewWidgetContent(zone){
   if(typeof overviewWidgetDefinition(zone)?.html==="string")return `<iframe class="pcc-programmable-widget" data-programmable-widget="${esc(zone.id)}" sandbox="allow-scripts" title="${esc(overviewWidgetTitle(zone.config.widget))}" style="border:0;width:100%;height:100%;min-height:0;display:block;pointer-events:${overviewCustomize?"none":"auto"}"></iframe>`;
   const rows=zone.widgets||[];
   const provider=zone.config?.widget?.provider;
-  if(provider==="projects.pending")return rows.map(r=>`<div class="overview-widget"><span>${esc(r.label)}</span><strong>${esc(pccDisplayMessage(r.value))}</strong></div>`).join("")||'<span class="ow-good" data-i18n="Cap acció pendent">Cap acció pendent</span>';
+  if(provider==="projects.pending")return rows.map(r=>`<div class="overview-widget"><span>${esc(r.label)}</span><strong>${esc(overviewWidgetValueText(provider,r.value,window.PCCI18n.t))}</strong></div>`).join("")||'<span class="ow-good" data-i18n="Cap acció pendent">Cap acció pendent</span>';
   if(["proxy.domains","backups.coverage"].includes(provider)){if(rows.some(r=>r.id==="pending"))return '<span class="overview-muted" data-i18n="Consultant dades…">Consultant dades…</span>';return rows.map(r=>`<div class="ow-detail-row"><i class="ow-dot ${r.status==="OK"?"good":r.status==="Crític"?"bad":"warn"}"></i><span>${esc(r.label)}</span><strong>${esc(provider==="backups.coverage"?(r.latest?overviewBackupAge(r.latest):window.PCCI18n.t("Sense còpia verificada"))+(r.status==="Desconegut"?" · "+window.PCCI18n.t("No verificat"):r.status==="Avís"?" · "+window.PCCI18n.t("En termini"):""):r.summary||r.value)}</strong></div>`).join("")||'<span class="ow-good">'+(provider==="proxy.domains"?window.PCCI18n.t("Cap domini amb incidències detectades"):window.PCCI18n.t("Cap backup planificat detectat"))+'</span>';}
-  if(provider==="overview.attention"){if(rows.some(r=>r.id==="pending"))return '<span class="overview-muted" data-i18n="Consultant incidències…">Consultant incidències…</span>';return rows.map(r=>`<div class="overview-widget"><span>${esc(r.label)}<small style="display:block;opacity:.65">${esc(r.source.split(".")[0])}</small></span><strong class="${r.status==="Crític"?"ow-bad":"ow-warn"}">${esc(pccDisplayMessage(r.summary))}</strong></div>`).join("")||'<span class="ow-good" data-i18n="Cap incidència detectada">Cap incidència detectada</span>';}
+  if(provider==="overview.attention"){if(rows.some(r=>r.id==="pending"))return '<span class="overview-muted" data-i18n="Consultant incidències…">Consultant incidències…</span>';return rows.map(r=>`<div class="overview-widget"><span>${esc(r.label)}<small style="display:block;opacity:.65">${esc(r.source.split(".")[0])}</small></span><strong class="${r.status==="Crític"?"ow-bad":"ow-warn"}">${esc(overviewWidgetValueText(r.source||provider,r.summary,window.PCCI18n.t))}</strong></div>`).join("")||'<span class="ow-good" data-i18n="Cap incidència detectada">Cap incidència detectada</span>';}
   const valid=rows.filter(r=>!["pending","unknown","empty"].includes(r.id));
   const healthy=r=>r.value==="En execució"||String(r.value).startsWith("OK ·");
   const problems=valid.filter(r=>!healthy(r));
   const tone=r=>healthy(r)?"good":/Crític|Aturada|No saludable/.test(r.value)?"bad":"warn";
   if(!["apps.status","containers.pressure","disks.temperature","disks.health"].includes(provider)||!valid.length)
-    return rows.map(r=>`<div class="overview-widget"><span>${esc(r.label)}</span><strong>${esc(pccDisplayMessage(overviewMetricValue(r)))}</strong></div>`).join("");
-  const detail=valid.map(r=>`<div class="ow-detail-row"><i class="ow-dot ${tone(r)}"></i><span>${esc(r.label)}</span><strong>${esc(pccDisplayMessage(r.value))}</strong></div>`).join("");
+    return rows.map(r=>`<div class="overview-widget"><span>${esc(r.label)}</span><strong>${esc(overviewWidgetValueText(provider,overviewMetricValue(r),window.PCCI18n.t))}</strong></div>`).join("");
+  const detail=valid.map(r=>`<div class="ow-detail-row"><i class="ow-dot ${tone(r)}"></i><span>${esc(r.label)}</span><strong>${esc(overviewWidgetValueText(provider,r.value,window.PCCI18n.t))}</strong></div>`).join("");
   return `<div class="ow-summary"><div><strong>${valid.length}</strong><small title="${esc(window.PCCI18n.t("Monitoritzats"))}">${esc(window.PCCI18n.t(zone.config.widget.only_problems?"Resultats":"Total"))}</small></div><div class="ow-good"><strong>${valid.length-problems.length}</strong><small data-i18n="Correctes">Correctes</small></div><div class="${problems.length?"ow-warn":""}"><strong>${problems.length}</strong><small data-i18n="Revisar">Revisar</small></div></div>
     <div class="ow-track"><i style="width:${100*(valid.length-problems.length)/valid.length}%"></i></div>
-    <div class="ow-issues">${problems.slice(0,2).map(r=>`<div class="ow-detail-row"><i class="ow-dot ${tone(r)}"></i><span>${esc(r.label)}</span><strong>${esc(pccDisplayMessage(r.summary||r.value))}</strong></div>`).join("")||'<span class="ow-good" data-i18n="Cap incidència detectada">Cap incidència detectada</span>'}</div>
+    <div class="ow-issues">${problems.slice(0,2).map(r=>`<div class="ow-detail-row"><i class="ow-dot ${tone(r)}"></i><span>${esc(r.label)}</span><strong>${esc(overviewWidgetValueText(provider,r.summary||r.value,window.PCCI18n.t))}</strong></div>`).join("")||'<span class="ow-good" data-i18n="Cap incidència detectada">Cap incidència detectada</span>'}</div>
     <button class="mini-btn ow-detail-button" data-widget-detail="${esc(zone.id)}">${esc(window.PCCI18n.t("Veure detall · {count}",{count:valid.length}))}</button>
     <template data-widget-detail-content="${esc(zone.id)}">${detail}</template>`;
 }
@@ -8673,7 +8674,18 @@ function renderOverview(){
 }
 
 
-document.addEventListener("change",event=>{if(event.target.matches("[data-pcc-locale]")&&currentPage==="overview")queueMicrotask(()=>renderOverview());});
+document.addEventListener("change",event=>{
+  if(!event.target.matches("[data-pcc-locale]"))return;
+  queueMicrotask(()=>{
+    if(currentPage==="overview")renderOverview();
+    else if(currentPage==="settings"){
+      // Re-render the read-only settings panels immediately, but never discard
+      // unsaved credentials, prepared SSH commands or an active dialog.
+      const ssh=document.getElementById("sshWizard");
+      if(!document.getElementById("setupAutomaticUrl")&&!document.getElementById("setupProxmoxUrl")&&(!ssh||ssh.hidden)&&!document.querySelector("dialog[open]"))renderSettings();
+    }
+  });
+});
 window.addEventListener("message",event=>{
   if(overviewCustomize||event.data?.type!=="pcc-widget-navigate")return;
   const frame=Array.from(document.querySelectorAll("[data-programmable-widget]")).find(f=>f.contentWindow===event.source);
@@ -8686,7 +8698,7 @@ window.addEventListener("message",event=>{
 function overviewWidgetValueText(provider,value,t){
   if(typeof value!=="string")return value;
   const sslDays=provider==="overview.ssl"&&value.match(/^(\d+) dies$/);
-  if(sslDays)return t("{count} dies",{count:Number(sslDays[1])});
+  if(sslDays){const count=Number(sslDays[1]);return t(count===1?"{count} dia":"{count} dies",{count});}
   const latency=provider==="overview.internet"&&value.match(/^Latència ([\d.,]+) ms$/);
   if(latency)return t("Latència {value} ms",{value:latency[1]});
   const states=["OK","Crític","Avís","Desconegut","En execució","Aturada","Parcial","No saludable"];
@@ -8761,7 +8773,7 @@ function mountProgrammableWidgets(){
     }
     frame._pccSignature=signature;frame._pccSnapshot=snapshot;
     frame.onload=()=>{const current=overviewActiveModel()?.zones?.find(z=>z.id===frame.dataset.programmableWidget);if(current)frame.contentWindow.postMessage({type:"pcc-widget-data",rows:current.widgets||[]},"*");};
-    const bootstrap="const data="+encode(payload)+";const listeners=new Set();window.pcc=Object.freeze({data:()=>Promise.resolve(data.rows),subscribe:fn=>{listeners.add(fn);return ()=>listeners.delete(fn)},settings:()=>data.settings,locale:data.locale,t:(key,params)=>{const value=Object.hasOwn(data.messages,key)?data.messages[key]:key;return params?value.replace(/\\{(\\w+)\\}/g,(m,k)=>Object.hasOwn(params,k)?String(params[k]):m):value},provider:data.provider,navigate:id=>parent.postMessage({type:'pcc-widget-navigate',id},'*')});window.addEventListener('message',e=>{if(e.source!==parent||e.data?.type!=='pcc-widget-data'||!Array.isArray(e.data.rows)||JSON.stringify(data.rows)===JSON.stringify(e.data.rows))return;data.rows=e.data.rows;for(const fn of listeners)try{fn(data.rows)}catch(err){console.error(err)}});";
+    const bootstrap="const data="+encode(payload)+";const listeners=new Set();window.pcc=Object.freeze({data:()=>Promise.resolve(data.rows),subscribe:fn=>{listeners.add(fn);return ()=>listeners.delete(fn)},settings:()=>data.settings,locale:data.locale,t:(key,params)=>{const value=Object.hasOwn(data.messages,key)?data.messages[key]:key;return params?value.replace(/\\{(\\w+)\\}/g,(m,k)=>Object.hasOwn(params,k)?String(params[k]):m):value},display:value=>("+overviewWidgetValueText.toString()+")(data.provider,value,window.pcc.t),provider:data.provider,navigate:id=>parent.postMessage({type:'pcc-widget-navigate',id},'*')});window.addEventListener('message',e=>{if(e.source!==parent||e.data?.type!=='pcc-widget-data'||!Array.isArray(e.data.rows)||JSON.stringify(data.rows)===JSON.stringify(e.data.rows))return;data.rows=e.data.rows;for(const fn of listeners)try{fn(data.rows)}catch(err){console.error(err)}});";
     const presentation=officialPresentation?"\n("+function(localize,valueText){
       const update=()=>localize(document,pcc.provider,pcc.t,valueText);
       new MutationObserver(update).observe(document.body,{subtree:true,childList:true,characterData:true});

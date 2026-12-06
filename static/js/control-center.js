@@ -7999,7 +7999,7 @@ function overviewStatusLabel(status){
 
 function overviewBadge(status){
   return `<span class="overview-badge ${esc(status||"")}">
-    ${esc(overviewStatusLabel(status))}
+    ${esc(window.PCCI18n.t(overviewStatusLabel(status)))}
   </span>`;
 }
 
@@ -9712,7 +9712,7 @@ function settingsAttentionHtml(attention){
 
 async function renderSettings(){
   const features=(await loadFeatureState()).features||{};
-  setHead("Configuració",window.PCCI18n.t("Sistema, Features, Integrations, Orquestradors i Overview."));
+  setHead(window.PCCI18n.t("Configuració"),window.PCCI18n.t("Sistema, Features, Integrations, Orquestradors i Overview."));
   const orchestrators=overviewSettingsTab==="orchestrators"
     ? await fetch("/api/orchestrators",{cache:"no-store"})
         .then(response=>{if(!response.ok)throw new Error("Inventory unavailable");return response.json();})
@@ -9932,7 +9932,7 @@ function settingsFeaturesHtml(features){
         <div class="settings-row">
           <div>
             <strong>${esc(window.PCCI18n.t(feature.label))}</strong>
-            <span>${esc(feature.id==="proxy"&&!feature.available?window.PCCI18n.t("No disponible"):overviewStatusLabel(feature.technical_state))}</span>
+            <span>${esc(feature.id==="proxy"&&!feature.available?window.PCCI18n.t("No disponible"):window.PCCI18n.t(overviewStatusLabel(feature.technical_state)))}</span>
           </div>
           <div class="settings-integration-actions">
             ${feature.guidance_skipped?`<button class="mini-btn" data-resume-guidance="${esc(feature.id)}">${esc(window.PCCI18n.t("Mostrar setup"))}</button>`:""}
@@ -9974,7 +9974,7 @@ function settingsOverviewHtml(overview){
     <p class="overview-muted" data-i18n="El renderer canvia només la representació. El posicionament decideix com es comporten els pròxims drops.">El renderer canvia només la representació. El posicionament decideix com es comporten els pròxims drops.</p>
     <div class="settings-list">
       <div class="settings-row">
-        <div><strong data-i18n="Estil de connexió">Estil de connexió</strong><span>${esc(overview.renderer)}</span></div>
+        <div><strong data-i18n="Estil de connexió">Estil de connexió</strong><span>${esc(window.PCCI18n.t(({physical:"Physical",magnetic:"Magnetic",technical:"Technical",none:"Sense enllaços"})[overview.renderer]||overview.renderer))}</span></div>
         <select id="settingsOverviewRenderer">
           <option value="physical" ${overview.renderer==="physical"?"selected":""}>${esc(window.PCCI18n.t("Physical"))}</option>
           <option value="magnetic" ${overview.renderer==="magnetic"?"selected":""}>${esc(window.PCCI18n.t("Magnetic"))}</option>
@@ -9982,7 +9982,7 @@ function settingsOverviewHtml(overview){
         </select>
       </div>
       <div class="settings-row">
-        <div><strong data-i18n="Posicionament">Posicionament</strong><span>${esc(overview.positioning||"free")}</span></div>
+        <div><strong data-i18n="Posicionament">Posicionament</strong><span>${esc(window.PCCI18n.t(overview.positioning==="sticky"?"Sticky":"Lliure"))}</span></div>
         <select id="settingsOverviewPositioning">
           <option value="free" ${(overview.positioning||"free")==="free"?"selected":""}>${esc(window.PCCI18n.t("Lliure"))}</option>
           <option value="sticky" ${overview.positioning==="sticky"?"selected":""}>${esc(window.PCCI18n.t("Sticky"))}</option>
@@ -10046,8 +10046,8 @@ function updateSystemSetupIndicator(journey,attention=attentionAlertsCache){
   button.classList.toggle("has-setup-pending",count>0);
   button.dataset.pendingSetup=count>0?String(count):"";
   button.title=count>0
-    ? `Configuració del sistema · ${count} punts requereixen atenció`
-    : "Configuració del sistema";
+    ? window.PCCI18n.t("Configuració del sistema · {count} punts requereixen atenció",{count})
+    : window.PCCI18n.t("Configuració del sistema");
 }
 
 function updateOnboardingNavigationLock(){
@@ -10355,10 +10355,7 @@ function proxmoxSetupPanelHtml(){
     </div>
     ${manual ? `
       <div class="setup-method">
-        <p>
-          Executa aquestes ordres a la <strong>shell d'un node Proxmox com a root</strong>.
-          El secret del token només es mostra una vegada: copia'l abans de tancar la sortida.
-        </p>
+        ${setupLocalizedText("p","Executa aquestes ordres a la shell d'un node Proxmox com a root. El secret del token només es mostra una vegada: copia'l abans de tancar la sortida.")}
         <pre class="setup-commands">pveum user add controlcenter@pve --comment "Proxmox Control Center"
 pveum role add PCCOperator -privs "Datastore.Audit Sys.Audit VM.Audit VM.Config.Options VM.PowerMgmt"
 pveum user token add controlcenter@pve pcc-token --privsep 1
@@ -10374,7 +10371,7 @@ pveum aclmod / -token 'controlcenter@pve!pcc-token' -role PCCOperator</pre>
           <label><span data-i18n="User / realm">User / realm</span><input id="setupProxmoxUser" autocomplete="username" value="controlcenter@pve"></label>
           <label><span data-i18n="Token ID">Token ID</span><input id="setupTokenId" autocomplete="off" value="pcc-token"></label>
           <label><span data-i18n="Token secret">Token secret</span><input id="setupTokenSecret" type="password" autocomplete="new-password" placeholder="${esc(window.PCCI18n.t("Només es mostra una vegada"))}"></label>
-          <label class="setup-check"><input id="setupVerifyTls" type="checkbox" checked><span>Verificar certificat TLS<small>Recomanat. Desactiva-ho només si aquest Proxmox usa un certificat self-signed que reconeixes i en el qual confies.</small></span></label>
+          <label class="setup-check"><input id="setupVerifyTls" type="checkbox" checked><span>${setupLocalizedText("span","Verificar certificat TLS")}${setupLocalizedText("small","Recomanat. Desactiva-ho només si aquest Proxmox usa un certificat self-signed que reconeixes i en el qual confies.")}</span></label>
         </div>
         <div class="setup-actions">
           <button id="setupValidate" class="action-btn" data-i18n="Comprovar connexió">Comprovar connexió</button>
@@ -10382,22 +10379,18 @@ pveum aclmod / -token 'controlcenter@pve!pcc-token' -role PCCOperator</pre>
         </div>
       </div>` : `
       <div class="setup-method">
-        <p>
-          PCC usarà aquestes credencials d'administració <strong>${esc(window.PCCI18n.t("només en memòria"))}</strong>
-          per crear un usuari, rol i token dedicats amb permisos mínims.
-          La contrasenya no s'escriu a disc, configuració, credencials ni logs i es descarta tot seguit.
-        </p>
+        ${setupLocalizedText("p","PCC usarà aquestes credencials d'administració només en memòria per crear un usuari, rol i token dedicats amb permisos mínims. La contrasenya no s'escriu a disc, configuració, credencials ni logs i es descarta tot seguit.")}
         <div class="setup-form">
           <label><span data-i18n="Proxmox URL">Proxmox URL</span><input id="setupAutomaticUrl" type="url" autocomplete="url" value="https://proxmox.example:8006" data-default-select="proxmox.example"></label>
-          <label>Administrador / realm<input id="setupAdminUser" autocomplete="username" value="root@pam"></label>
-          <label class="setup-wide">Contrasenya temporal d'administració<input id="setupAdminPassword" type="password" autocomplete="current-password"></label>
-          <label class="setup-check"><input id="setupAutomaticVerifyTls" type="checkbox" checked><span>Verificar certificat TLS<small data-i18n="Recomanat. Desactiva-ho només per un certificat self-signed que reconeixes i en el qual confies.">Recomanat. Desactiva-ho només per un certificat self-signed que reconeixes i en el qual confies.</small></span></label>
+          <label>${setupLocalizedText("span","Administrador / realm")}<input id="setupAdminUser" autocomplete="username" value="root@pam"></label>
+          <label class="setup-wide">${setupLocalizedText("span","Contrasenya temporal d'administració")}<input id="setupAdminPassword" type="password" autocomplete="current-password"></label>
+          <label class="setup-check"><input id="setupAutomaticVerifyTls" type="checkbox" checked><span>${setupLocalizedText("span","Verificar certificat TLS")}<small data-i18n="Recomanat. Desactiva-ho només per un certificat self-signed que reconeixes i en el qual confies.">Recomanat. Desactiva-ho només per un certificat self-signed que reconeixes i en el qual confies.</small></span></label>
         </div>
         <div class="setup-actions">
           <button id="setupAutomaticSubmit" class="action-btn primary">${esc(window.PCCI18n.t("Crear identitat PCC i connectar"))}</button>
         </div>
       </div>`}
-    <div id="setupFeedback" class="setup-feedback">Cap secret d'administració es conservarà.</div>`;
+    <div id="setupFeedback" class="setup-feedback">${setupLocalizedText("span","Cap secret d'administració es conservarà.")}</div>`;
 }
 
 function bindSetupDefaultEditing(root=document){
@@ -10420,6 +10413,21 @@ function bindSetupDefaultEditing(root=document){
   });
 }
 
+// Mark the original key, not the translated string, so switching locale in the
+// setup view does not recreate credential inputs or change backend state.
+function setupLocalizedText(tag,key,params=null,attrs=""){
+  const parameterAttribute=params?' data-i18n-params="'+esc(JSON.stringify(params))+'"':"";
+  return '<'+tag+attrs+' data-i18n-key="'+esc(key)+'"'+parameterAttribute+'>'+esc(window.PCCI18n.t(key,params))+'</'+tag+'>';
+}
+
+function setupJourneySummary(item){
+  if(item.summary_key)return {key:item.summary_key,params:item.summary_params||{}};
+  // Compatibility with backend payloads cached before summary keys were added.
+  const raw=String(item.summary||"");
+  const count=raw.match(/^Ready · (\d+) (recursos|Managed App Host)$/);
+  return count?{key:"Ready · {count} "+count[2],params:{count:Number(count[1])}}:{key:raw,params:null};
+}
+
 function systemSetupHtml(journey,{embedded=false,focus=null}={}){
   if(!journey)return "";
   const firstConnection=!!journey.setup?.setup_required;
@@ -10429,25 +10437,25 @@ function systemSetupHtml(journey,{embedded=false,focus=null}={}){
     <section class="overview-guidance ${journey.prominent?"prominent":"compact"} ${embedded?"embedded":"system-setup-view"} ${firstConnection?"first-connection":""}">
       <div class="overview-guidance-head">
         <div>
-          <div class="setup-kicker">${firstConnection?"Primer pas":"Configuració del sistema"}</div>
-          <h2>${firstConnection?"Connecta Proxmox":focus==="proxmox" && !journey.prominent?"Configuració de Proxmox":"Estat i capacitats del sistema"}</h2>
-          <p>${firstConnection?"Connecta PCC amb el teu servidor o clúster Proxmox. Quan estigui connectat, configurarem Containers, Apps, Xarxa, Proxy / Dominis i Discos.":focus==="proxmox" && !journey.prominent?"Valida o substitueix la identitat dedicada que utilitza PCC.":"El nucli ja funciona. Configura, posposa o reprèn les capacitats opcionals des d'aquí."}</p>
+          ${setupLocalizedText("div",firstConnection?"Primer pas":"Configuració del sistema",null,' class="setup-kicker"')}
+          ${setupLocalizedText("h2",firstConnection?"Connecta Proxmox":focus==="proxmox" && !journey.prominent?"Configuració de Proxmox":"Estat i capacitats del sistema")}
+          ${setupLocalizedText("p",firstConnection?"Connecta PCC amb el teu servidor o clúster Proxmox. Quan estigui connectat, configurarem Containers, Apps, Xarxa, Proxy / Dominis i Discos.":focus==="proxmox" && !journey.prominent?"Valida o substitueix la identitat dedicada que utilitza PCC.":"El nucli ja funciona. Configura, posposa o reprèn les capacitats opcionals des d'aquí.")}
         </div>
-        <span class="overview-progress-state">${firstConnection?"1 · Proxmox":"Nucli preparat"}</span>
+        ${setupLocalizedText("span",firstConnection?"1 · Proxmox":"Nucli preparat",null,' class="overview-progress-state"')}
       </div>
       ${showJourney?`<div class="overview-journey-list">
-        ${(journey.items||[]).map(item=>`
+        ${(journey.items||[]).map(item=>{const message=setupJourneySummary(item);return `
           <div class="overview-journey-item ${esc(item.state)}">
             <span class="journey-state-dot"></span>
-            <div><strong>${esc(item.label)}</strong><span>${esc(item.summary)}</span></div>
-            <em>${item.guidance_skipped?"Ara no":item.optional?"Opcional":"Necessari"}</em>
+            <div>${setupLocalizedText("strong",item.label)}${setupLocalizedText("span",message.key,message.params)}</div>
+            ${setupLocalizedText("em",item.guidance_skipped?"Ara no":item.optional?"Opcional":"Necessari")}
             <div class="journey-actions">
               ${item.id==="proxmox" && !journey.setup?.setup_required
                 ? `<button class="mini-btn" data-focus-system-setup="proxmox" data-i18n="Configurar">Configurar</button>`
                 : ""}
               ${item.action==="managed_app_host"?managedAppHostSetupAction({inSetup:true}):""}
               ${item.action && item.action!=="managed_app_host" && item.id!=="proxmox" && item.state!=="ready"
-                ? (item.id==="network"?`<button class="action-btn" data-settings-tab="ssh">${esc(window.PCCI18n.t("Configurar accés SSH"))}</button>`:`<button class="action-btn" disabled>Configurar <small data-i18n="Pendent">Pendent</small></button>`)
+                ? (item.id==="network"?`<button class="action-btn" data-settings-tab="ssh">${esc(window.PCCI18n.t("Configurar accés SSH"))}</button>`:`<button class="action-btn" disabled><span data-i18n="Configurar">Configurar</span> <small data-i18n="Pendent">Pendent</small></button>`)
                 : ""}
               ${item.optional && item.state==="setup_required" && !item.guidance_skipped
                 ? `<button class="mini-btn" data-skip-guidance="${esc(item.id)}">${esc(window.PCCI18n.t("Ara no"))}</button>`
@@ -10456,16 +10464,14 @@ function systemSetupHtml(journey,{embedded=false,focus=null}={}){
                 ? `<button class="mini-btn" data-resume-guidance="${esc(item.id)}">${esc(window.PCCI18n.t("Reprendre"))}</button>`
                 : ""}
             </div>
-          </div>`).join("")}
+          </div>`;}).join("")}
       </div>`:""}
       ${setupRequired?`<div class="overview-proxmox-setup">${proxmoxSetupPanelHtml()}</div>`:""}
     </section>`;
 }
 
 function managedAppHostSetupAction({inSetup=false}={}){
-  return `<button class="action-btn managed-host-cta" data-open-managed-host-workspace>
-            Gestionar hosts
-          </button>`;
+  return `<button class="action-btn managed-host-cta" data-open-managed-host-workspace data-i18n="Gestionar hosts">${esc(window.PCCI18n.t("Gestionar hosts"))}</button>`;
 }
 
 function managedHostCurrentStep(setup=managedHostSetup){

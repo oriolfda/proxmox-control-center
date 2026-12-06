@@ -64,5 +64,7 @@ for(const match of source.matchAll(/(?:\b(?:title|placeholder|aria-label|alt)="(
  if(/[a-zÀ-ž]{3}/.test(value))assert.ok(presentationBaseline.has(value),"New presentation literal: "+value);
 }
 
-const dynamicPresentationBaseline=new Set(["Color de ${ids.size} widgets","No s'ha pogut actualitzar el progrés: ${error.message}","No s'ha pogut sol·licitar la cancel·lació: ${error.message}","Temps total · ${discoverInstallFormatElapsed(\n        discoverInstallTotalElapsed(session)\n      )}"]);
+const dynamicPresentationBaseline=new Set();
 for(const match of source.matchAll(/\.(?:textContent|innerText|title|placeholder)\s*=\s*`([^`]+)`/g))if(/[a-zÀ-ž]{3}/.test(match[1].replace(/\$\{[^}]*\}/g,"")))assert.ok(dynamicPresentationBaseline.has(match[1]),"New dynamic presentation literal: "+match[1]);
+
+for(const locale of Object.keys(i.catalogs)){assert.ok(i.setLocale(locale));assert.equal(i.t("Color de {count} widgets",{count:3}),i.catalogs[locale]["Color de {count} widgets"].replace("{count}","3"));assert.equal(i.t("Temps total · {elapsed}",{elapsed:"00:42"}),i.catalogs[locale]["Temps total · {elapsed}"].replace("{elapsed}","00:42"));assert.ok(i.t("No s\'ha pogut actualitzar el progrés: {error}",{error:"$& {count}"}).includes("$& {count}"));}i.setLocale("ca");

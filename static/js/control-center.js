@@ -6562,7 +6562,7 @@ async function cancelDiscoverInstall(){
 
     if(detail){
       detail.textContent=
-        `No s'ha pogut sol·licitar la cancel·lació: ${error.message}`;
+        window.PCCI18n.t("No s'ha pogut sol·licitar la cancel·lació: {error}",{error:error.message});
     }
   }
 }
@@ -6608,9 +6608,7 @@ function updateDiscoverInstallProgress(session){
 
   if(timer){
     timer.textContent=
-      `Temps total · ${discoverInstallFormatElapsed(
-        discoverInstallTotalElapsed(session)
-      )}`;
+      window.PCCI18n.t("Temps total · {elapsed}",{elapsed:discoverInstallFormatElapsed(discoverInstallTotalElapsed(session))});
   }
 
   const terminal=[
@@ -6737,7 +6735,7 @@ async function pollDiscoverInstallProgress(sessionId){
 
     if(detail){
       detail.textContent=
-        `No s'ha pogut actualitzar el progrés: ${error.message}`;
+        window.PCCI18n.t("No s'ha pogut actualitzar el progrés: {error}",{error:error.message});
     }
 
     window.setTimeout(
@@ -8845,7 +8843,7 @@ function wireOverviewInteractions(){
     dialog.innerHTML='<h2 data-i18n="Color del widget">Color del widget</h2><form><p><label>Color <input name="accent" type="color"></label> <label><input name="neutral" type="checkbox"> Sense accent</label></p><button class="action-btn primary" type="submit" data-i18n="Aplicar">Aplicar</button> <button class="action-btn" type="button" data-i18n="Cancel·lar">Cancel·lar</button></form>';
     const form=dialog.querySelector("form");
     const ids=new Set(overviewColorSelection.has(zone.id)?overviewColorSelection:[zone.id]);
-    if(ids.size>1)dialog.querySelector("h2").textContent=`Color de ${ids.size} widgets`;
+    if(ids.size>1)dialog.querySelector("h2").textContent=window.PCCI18n.t("Color de {count} widgets",{count:ids.size});
     form.elements.accent.value=zone.config?.accent||"#60a5fa";
     form.elements.neutral.checked=!zone.config?.accent;
     form.elements.accent.oninput=()=>{form.elements.neutral.checked=false;};
@@ -11299,7 +11297,7 @@ function pollManagedHostPreparation(sessionId,rerender){
         overviewCache=null;
       }
     }catch(error){
-      managedHostSetup.error=`No s'ha pogut actualitzar el progrés: ${error.message||"error desconegut"}`;
+      managedHostSetup.error=window.PCCI18n.t("No s'ha pogut actualitzar el progrés: {error}",{error:error.message||window.PCCI18n.t("error desconegut")});
       rerender();
     }
   };

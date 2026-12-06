@@ -3,6 +3,11 @@
 "use strict";
 const catalogs={
   "ca": {
+    "error desconegut": "error desconegut",
+    "Temps total · {elapsed}": "Temps total · {elapsed}",
+    "No s'ha pogut sol·licitar la cancel·lació: {error}": "No s'ha pogut sol·licitar la cancel·lació: {error}",
+    "No s'ha pogut actualitzar el progrés: {error}": "No s'ha pogut actualitzar el progrés: {error}",
+    "Color de {count} widgets": "Color de {count} widgets",
     "Logs": "Registres",
     "Auto": "Auto",
     "Overview": "Overview",
@@ -1062,6 +1067,11 @@ const catalogs={
     "{size} assignats": "{size} assignats"
   },
   "en": {
+    "error desconegut": "unknown error",
+    "Temps total · {elapsed}": "Total time · {elapsed}",
+    "No s'ha pogut sol·licitar la cancel·lació: {error}": "Could not request cancellation: {error}",
+    "No s'ha pogut actualitzar el progrés: {error}": "Could not update progress: {error}",
+    "Color de {count} widgets": "Color of {count} widgets",
     "Logs": "Logs",
     "Auto": "Auto",
     "Overview": "Overview",
@@ -2121,6 +2131,11 @@ const catalogs={
     "{size} assignats": "{size} allocated"
   },
   "es": {
+    "error desconegut": "error desconocido",
+    "Temps total · {elapsed}": "Tiempo total · {elapsed}",
+    "No s'ha pogut sol·licitar la cancel·lació: {error}": "No se ha podido solicitar la cancelación: {error}",
+    "No s'ha pogut actualitzar el progrés: {error}": "No se ha podido actualizar el progreso: {error}",
+    "Color de {count} widgets": "Color de {count} widgets",
     "Logs": "Registros",
     "Auto": "Auto",
     "Overview": "Vista general",
@@ -3180,6 +3195,11 @@ const catalogs={
     "{size} assignats": "{size} asignados"
   },
   "gl": {
+    "error desconegut": "erro descoñecido",
+    "Temps total · {elapsed}": "Tempo total · {elapsed}",
+    "No s'ha pogut sol·licitar la cancel·lació: {error}": "Non se puido solicitar a cancelación: {error}",
+    "No s'ha pogut actualitzar el progrés: {error}": "Non se puido actualizar o progreso: {error}",
+    "Color de {count} widgets": "Cor de {count} widgets",
     "Logs": "Rexistros",
     "Auto": "Auto",
     "Overview": "Vista xeral",
@@ -4239,6 +4259,11 @@ const catalogs={
     "{size} assignats": "{size} asignados"
   },
   "eu": {
+    "error desconegut": "errore ezezaguna",
+    "Temps total · {elapsed}": "Denbora guztira · {elapsed}",
+    "No s'ha pogut sol·licitar la cancel·lació: {error}": "Ezin izan da bertan behera uztea eskatu: {error}",
+    "No s'ha pogut actualitzar el progrés: {error}": "Ezin izan da aurrerapena eguneratu: {error}",
+    "Color de {count} widgets": "{count} widgeten kolorea",
     "Logs": "Erregistroak",
     "Auto": "Auto",
     "Overview": "Ikuspegi orokorra",
@@ -5301,7 +5326,7 @@ const catalogs={
 const languages={ca:"Català",en:"English",es:"Español",gl:"Galego",eu:"Euskara"};
 let locale="ca";
 try{const saved=localStorage.getItem("pcc.locale");if(Object.hasOwn(languages,saved))locale=saved;}catch(_){}
-function t(key){return catalogs[locale][key]??catalogs.ca[key]??key;}
+function t(key,params){const value=catalogs[locale][key]??catalogs.ca[key]??key;return params?value.replace(/\{(\w+)\}/g,(match,name)=>Object.hasOwn(params,name)?String(params[name]):match):value;}
 
 // Overview labels may originate in the backend. Translate exact known UI labels
 // only, leaving identifiers, measurements and arbitrary diagnostic text intact.

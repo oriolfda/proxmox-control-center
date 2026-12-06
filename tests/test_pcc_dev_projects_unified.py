@@ -22,7 +22,7 @@ class ProjectFirstTests(unittest.TestCase):
         self.assertIn('"/api/projects/operations/"+encodeURIComponent(id)',JS)
         self.assertIn('sessionStorage.getItem(pendingKey)',JS)
         self.assertIn('writePending(next)',JS)
-        self.assertIn('state.textContent=window.PCCI18n.t("Operació {status} · {id}",{status:operation.status,id:p.id})',JS)
+        self.assertIn('state.textContent=window.PCCI18n.t("Operació {status} · {id}",{status:window.PCCI18n.t(operation.status),id:p.id})',JS)
         self.assertIn('state.setAttribute("role","status")',JS)
     def test_no_browser_alerts_and_dialog_is_used(self):
         self.assertNotIn("window.alert(",JS)

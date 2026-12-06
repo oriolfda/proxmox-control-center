@@ -3843,7 +3843,7 @@ const catalogs={
     "unknown": "Desconocido",
     "Tots els hosts online": "Todos los hosts en línea",
     "CT{ct} no respon. Es mostren les últimes dades conegudes.": "CT{ct} no responde. Se muestran los últimos datos conocidos.",
-    "Policy {policy} · {reason}": "Política {policy} · {reason}",
+    "Policy {policy} · {reason}": "Política aplicada: {policy} · {reason}",
     "{running} / {total} running": "{running} / {total} en ejecución",
     "{healthy} / {total} healthy": "{healthy} / {total} en buen estado",
     "Next safe: {version}": "Siguiente versión segura: {version}",

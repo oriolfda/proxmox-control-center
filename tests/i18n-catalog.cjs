@@ -94,3 +94,7 @@ assert.ok(!deployerSource.includes('"Validar "+targetLabel(b)'));
 assert.ok(!deployerSource.includes('"HTTP "+r.status+" · resposta no JSON"'));
 
 assert.ok(!deployerSource.includes('window.PCCI18n.t("Validar ")+targetLabel(b)'));
+
+// Detect duplicate catalog keys before JavaScript object evaluation can hide them.
+const rawCatalog=fs.readFileSync(path.join(__dirname,"../static/js/i18n.js"),"utf8");
+for(const locale of Object.keys(i.catalogs)){const section=rawCatalog.split(`  "${locale}": {\n`)[1].split("\n  }")[0];const keys=[...section.matchAll(/^\s*("(?:\\.|[^"\\])*")\s*:/gm)].map(m=>JSON.parse(m[1]));assert.equal(keys.length,new Set(keys).size,`Duplicate keys in ${locale}`);assert.equal(keys.length,Object.keys(i.catalogs[locale]).length,`Catalog source coverage ${locale}`);}

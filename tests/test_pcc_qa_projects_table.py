@@ -11,8 +11,8 @@ class ProjectsTableTests(unittest.TestCase):
         self.assertIn("Promise.all((inventory.bindings||[]).map",JS)
         self.assertIn("catch(error){return {binding:b,error:error.message}",JS)
     def test_actions_and_disposable_limit(self):
-        self.assertIn('approve.textContent="Validar "+targetLabel(b)',JS)
-        self.assertIn('confirmLabel:"Validar "+targetLabel(b)',JS)
+        self.assertIn('approve.textContent=window.PCCI18n.t("Validar {target}",{target:targetLabel(b)})',JS)
+        self.assertIn('confirmLabel:window.PCCI18n.t("Validar {target}",{target:targetLabel(b)})',JS)
         self.assertIn('const targetLabel=b=>b.target_id.replace(/^(test|prod)-/,"").toUpperCase();',JS)
         self.assertNotIn('approve.textContent="Validar QA"',JS)
         self.assertIn("Desplegar prova",JS)

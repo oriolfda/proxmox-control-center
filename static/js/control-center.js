@@ -335,7 +335,17 @@ function appVersion(app){
 
 function pccDisplayMessage(value){
   const message=String(value??"");
-  return window.PCCI18n?.t(message)??message;
+  const t=window.PCCI18n?.t;
+  if(!t)return message;
+  const patterns=[
+    [/^Cal reiniciar (.+)$/,"Cal reiniciar {name}","name"],
+    [/^Missing widget (id|provider|title)$/,"Missing widget {field}","field"],
+    [/^Invalid widget source: (html|css|js)$/,"Invalid widget source: {field}","field"],
+    [/^Interval de refresc: enter entre (\d+) i 3600 segons$/,"Interval de refresc: enter entre {minimum} i 3600 segons","minimum"],
+    [/^Error HTTP (\d+)$/,"Error HTTP {status}","status"]
+  ];
+  for(const [pattern,key,param] of patterns){const match=message.match(pattern);if(match)return t(key,{[param]:match[1]});}
+  return t(message);
 }
 
 function setHead(title,subtitle,badges=[]){
@@ -9788,7 +9798,7 @@ async function loadAttentionAlerts(){
 }
 function settingsAttentionHtml(attention){
   const alerts=attention?.alerts||[]; if(!alerts.length)return "";
-  return `<section class="settings-attention"><div class="settings-attention-head"><div><div class="detail-label">${esc(window.PCCI18n.t("ATENCIÓ"))}</div><h3>${alerts.length} ${esc(window.PCCI18n.t(alerts.length===1?"incidència requereix atenció":"incidències requereixen atenció"))}</h3></div></div><div class="settings-attention-list">${alerts.map(alert=>`<div class="settings-attention-row"><span><strong>${esc(alert.host||"Host")}</strong><small>${esc(alert.title||"")}</small><small>${esc(alert.detail||"")}</small></span><button type="button" class="mini-btn attention" data-attention-resource="${esc(alert.resource_id||"")}" data-attention-container-id="${esc(alert.container_id||"")}">${esc(window.PCCI18n.t("Veure Container"))}</button></div>`).join("")}</div></section>`;
+  return `<section class="settings-attention"><div class="settings-attention-head"><div><div class="detail-label">${esc(window.PCCI18n.t("ATENCIÓ"))}</div><h3>${alerts.length} ${esc(window.PCCI18n.t(alerts.length===1?"incidència requereix atenció":"incidències requereixen atenció"))}</h3></div></div><div class="settings-attention-list">${alerts.map(alert=>`<div class="settings-attention-row"><span><strong>${esc(alert.host||"Host")}</strong><small>${esc(pccDisplayMessage(alert.title))}</small><small>${esc(pccDisplayMessage(alert.detail))}</small></span><button type="button" class="mini-btn attention" data-attention-resource="${esc(alert.resource_id||"")}" data-attention-container-id="${esc(alert.container_id||"")}">${esc(window.PCCI18n.t("Veure Container"))}</button></div>`).join("")}</div></section>`;
 }
 
 async function renderSettings(){
@@ -14154,12 +14164,12 @@ async function renderSshSettings(storage=false){
  if(el("sshOpen"))el("sshOpen").onclick=()=>{target="proxmox";el("sshTitle").textContent=window.PCCI18n.t("Accés a Proxmox");el("sshHost").value=data.proxmox_host||"";el("sshUser").value="root";update();el("sshWizard").hidden=false;};
  if(el("sshTrueNAS"))el("sshTrueNAS").onclick=()=>{target="truenas";el("sshTitle").textContent=window.PCCI18n.t("Emmagatzematge extern · TrueNAS");const existing=data.connections.find(x=>x.module==="TrueNAS / Discos");el("sshHost").value=existing?.host||"";el("sshUser").value=existing?.user||"";el("sshIdentity").value=existing?.ref||"";update();el("sshWizard").hidden=false;};
  el("sshClose").onclick=()=>{el("sshWizard").hidden=true;};
- el("sshNext").onclick=async()=>{if(!el("sshIdentity").value){el("sshResult").textContent=window.PCCI18n.t("Selecciona o genera una identitat.");return;}try{const selected=payload();const reuse=await api("/reuse",selected);if(!reuse.ok)throw Error(reuse.error);if(reuse.reused){el("sshResult").textContent=window.PCCI18n.t("Connexió existent verificada i reutilitzada.");return;}const x=await api("/prepare",selected);if(!x.ok)throw Error(x.error);if(JSON.stringify(selected)!==JSON.stringify(payload()))return;prepared=x;el("sshPublic").value=x.command;el("sshConsoleTarget").textContent=window.PCCI18n.t("Executa la comanda a")+" "+selected.host+" "+window.PCCI18n.t("amb l’usuari")+" "+selected.user+" "+window.PCCI18n.t("(no a la consola d’un altre servidor).");el("sshFingerprint").textContent=x.fingerprint;el("sshStep2").hidden=false;el("sshResult").textContent="";}catch(e){el("sshResult").textContent=pccDisplayMessage(e.message);}};
+ el("sshNext").onclick=async()=>{if(!el("sshIdentity").value){el("sshResult").textContent=window.PCCI18n.t("Selecciona o genera una identitat.");return;}try{const selected=payload();const reuse=await api("/reuse",selected);if(!reuse.ok)throw Error(reuse.error);if(reuse.reused){el("sshResult").textContent=window.PCCI18n.t("Connexió existent verificada i reutilitzada.");return;}const x=await api("/prepare",selected);if(!x.ok)throw Error(x.error);if(JSON.stringify(selected)!==JSON.stringify(payload()))return;prepared=x;el("sshPublic").value=x.command;el("sshConsoleTarget").textContent=window.PCCI18n.t("Executa la comanda a {host} amb l’usuari {user} (no a la consola d’un altre servidor).",{host:selected.host,user:selected.user});el("sshFingerprint").textContent=x.fingerprint;el("sshStep2").hidden=false;el("sshResult").textContent="";}catch(e){el("sshResult").textContent=pccDisplayMessage(e.message);}};
  el("sshGenerate").onclick=async()=>{try{const x=await api("/identity",{label:el("sshLabel").value});data.identities.push(x);el("sshIdentity").add(new Option(x.label,x.ref));el("sshIdentity").value=x.ref;update();}catch(e){el("sshResult").textContent=pccDisplayMessage(e.message);}};
  el("sshImport").onclick=()=>{if(location.protocol!=="https:"){el("sshResult").textContent=window.PCCI18n.t("La importació de claus privades requereix HTTPS.");return;}el("sshFile").click();};
  el("sshFile").onchange=async()=>{try{const file=el("sshFile").files[0];if(!file)return;if(file.size>65536)throw Error(window.PCCI18n.t("Fitxer massa gran"));const x=await api("/import",{label:el("sshLabel").value,private_key:await file.text()});if(!x.ok)throw Error(x.error);if(!Array.from(el("sshIdentity").options).some(o=>o.value===x.ref))el("sshIdentity").add(new Option(x.label,x.ref));el("sshIdentity").value=x.ref;update();el("sshResult").textContent=x.reused?window.PCCI18n.t("Identitat existent reutilitzada."):window.PCCI18n.t("Identitat importada.");}catch(e){el("sshResult").textContent=pccDisplayMessage(e.message);}finally{el("sshFile").value="";}};
  el("sshCopy").onclick=async()=>{if(!prepared)return;if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(prepared.command);}else{el("sshPublic").select();document.execCommand("copy");}};
- el("sshVerify").onclick=async()=>{try{if(!prepared)throw Error(window.PCCI18n.t("Primer detecta el servidor."));const fingerprint=el("sshHostKey").value.match(/SHA256:[A-Za-z0-9+/]+/)?.[0];if(fingerprint!==prepared.fingerprint)throw Error(window.PCCI18n.t("El fingerprint no coincideix."));const x=await api("/network",{...payload(),host_key_records:prepared.record,confirmed_fingerprint:fingerprint});el("sshResult").textContent=x.ok?window.PCCI18n.t("Connexió verificada i desada."):x.error;}catch(e){el("sshResult").textContent=pccDisplayMessage(e.message);}};
+ el("sshVerify").onclick=async()=>{try{if(!prepared)throw Error(window.PCCI18n.t("Primer detecta el servidor."));const fingerprint=el("sshHostKey").value.match(/SHA256:[A-Za-z0-9+/]+/)?.[0];if(fingerprint!==prepared.fingerprint)throw Error(window.PCCI18n.t("El fingerprint no coincideix."));const x=await api("/network",{...payload(),host_key_records:prepared.record,confirmed_fingerprint:fingerprint});el("sshResult").textContent=x.ok?window.PCCI18n.t("Connexió verificada i desada."):pccDisplayMessage(x.error);}catch(e){el("sshResult").textContent=pccDisplayMessage(e.message);}};
  }catch(e){root.textContent=pccDisplayMessage(e.message);}
 }
 

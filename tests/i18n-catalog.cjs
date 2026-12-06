@@ -114,3 +114,6 @@ for(const match of deployerSource.matchAll(/\bdialog\("[^"]+",\s*"([^"]+)"/g))fo
 assert.ok(!deployerSource.includes('window.PCCI18n.t("Operació no confirmada: ")+error.message'));
 
 assert.ok(!deployerSource.includes('window.PCCI18n.t("Desplegant a ")+'));
+
+assert.ok(!/window\.PCCI18n\.t\("[^"\n]* "\)\+/.test(deployerSource),"Unparameterized Default Deployer label");
+assert.ok(deployerSource.includes('prod?.row.dataset.routeState==="Desplegat a producció"'));

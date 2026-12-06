@@ -389,7 +389,7 @@ async function render(snapshotOnly=false){
    const label=document.createElement("label");label.textContent=window.PCCI18n.t("Orquestrador per defecte");const select=document.createElement("select");for(const name of engines){const o=document.createElement("option");o.value=name;o.textContent=name;select.appendChild(o);}select.value=engine;select.className="pj-engine-select";select.style.cssText="display:block;width:100%;margin-top:6px";label.appendChild(select);detail.appendChild(label);
    select.onchange=async()=>{try{await saveProjectView({action:"select",id,engine:select.value});render();}catch(e){notice(mount,e.message,true);}};
    const actual=routes.filter(x=>x.engine==="Default");
-   const git=document.createElement("div");git.textContent=window.PCCI18n.t("⑂ Repositori Git · ")+(actual.map(x=>x.row.cells[2].textContent).join(" / ")||routes[0].row.cells[2].textContent);git.style.cssText="padding:12px;border:1px solid var(--border,#334155);border-radius:8px";detail.appendChild(git);
+   const git=document.createElement("div");git.textContent=window.PCCI18n.t("⑂ Repositori Git · {repo}",{repo:actual.map(x=>x.row.cells[2].textContent).join(" / ")||routes[0].row.cells[2].textContent});git.style.cssText="padding:12px;border:1px solid var(--border,#334155);border-radius:8px";detail.appendChild(git);
    for(const prod of [false,true]){
     const arrow=document.createElement("div");arrow.textContent=window.PCCI18n.t(prod?"↓ Promoció":"↓ Desplegament");arrow.style.textAlign="center";detail.appendChild(arrow);
     const route=routes.find(x=>x.engine===engine&&(prod?x.b?.target_id.startsWith("prod-"):!x.b||x.b.target_id.startsWith("test-")));
@@ -406,7 +406,7 @@ async function render(snapshotOnly=false){
    const row=document.createElement("tr");row.dataset.key=id;row.style.cursor="pointer";rows.set(id,row);
    const engine=effectiveEngine(id,routes);
    const shared=sharedQA(routes),qa=shared.observed,prod=routes.find(x=>x.b?.target_id.startsWith("prod-"));
-   cell(row,id);cell(row,window.PCCI18n.t(qa?shared.status:"No verificat"));cell(row,prod?prod.row.dataset.routeState:productionPlans[id]?"Pendent d’instal·lació":"No verificat");
+   cell(row,id);cell(row,window.PCCI18n.t(qa?shared.status:"No verificat"));cell(row,window.PCCI18n.t(prod?prod.row.dataset.routeState:productionPlans[id]?"Pendent d’instal·lació":"No verificat"));
    const actions=cell(row,"");const buttons=routes.filter(x=>x.engine===engine).flatMap(x=>Array.from(x.row.cells[5].querySelectorAll("button")));
    const qaValidated=shared.status==="Validat";
    const qaFull=qa?.b?.adoption?.commit||qa?.row.dataset.fullCommit;
@@ -447,7 +447,7 @@ async function render(snapshotOnly=false){
    const candidate=document.createElement("p");candidate.className="pj-muted";candidate.style.margin="0";candidate.setAttribute("role","status");let candidateStatus="unavailable",physicalStatus="not_checked",contract={};
    try{const preview=await get("/api/deployer/lab-candidate");candidateStatus=preview.status;physicalStatus=preview.physical_isolation;contract=preview;}catch(_){}
    const labels={not_configured:window.PCCI18n.t("Default Deployer pendent de configuració"),compatible:window.PCCI18n.t("Configuració compatible (validació de rutes lèxica)"),conflict:window.PCCI18n.t("Conflicte amb la configuració existent"),registered:window.PCCI18n.t("Binding registrat però absent de l’inventari"),unavailable:window.PCCI18n.t("Validació no disponible")};
-   candidate.textContent=window.PCCI18n.t("Laboratori candidat: qa-suite-default-lab · ")+(candidateStatus==="registered"?window.PCCI18n.t("Inventari inconsistent · Sense accions de desplegament"):window.PCCI18n.t("No registrat · Sense accions de desplegament"))+" · "+(labels[candidateStatus]||labels.unavailable);const physicalLabels={verified:window.PCCI18n.t("Directoris verificats (comprovació puntual)"),not_verified:window.PCCI18n.t("Aïllament físic no verificat"),not_checked:window.PCCI18n.t("Aïllament físic no comprovat")};
+   candidate.textContent=window.PCCI18n.t("Laboratori candidat: qa-suite-default-lab · {state} · {status}",{state:candidateStatus==="registered"?window.PCCI18n.t("Inventari inconsistent · Sense accions de desplegament"):window.PCCI18n.t("No registrat · Sense accions de desplegament"),status:labels[candidateStatus]||labels.unavailable});const physicalLabels={verified:window.PCCI18n.t("Directoris verificats (comprovació puntual)"),not_verified:window.PCCI18n.t("Aïllament físic no verificat"),not_checked:window.PCCI18n.t("Aïllament físic no comprovat")};
    candidate.textContent+=" · "+(physicalLabels[physicalStatus]||physicalLabels.not_checked)+" · Registre desactivat";labPanel.appendChild(candidate);
    const controls=document.createElement("div");controls.className="pj-muted";controls.style.cssText="display:flex;flex-wrap:wrap;gap:8px;align-items:center";
    const explanation=document.createElement("p");explanation.textContent=window.PCCI18n.t("Autorització explícita necessària · Registre i recuperació encara no habilitats");explanation.style.cssText="flex-basis:100%;margin:0";controls.appendChild(explanation);
@@ -521,7 +521,7 @@ await send("git-identities/confirm",{id:s.id,identity:v.identity,repository:v.re
  }
 
  section(window.PCCI18n.t("Entorns de desplegament"),environments.map(x=>x.id+" · "+x.address+" · "+x.user));
- for(const s of services){const ids=Object.keys(s.identities||{});if(ids.length)action(window.PCCI18n.t("Identitat de promoció · ")+s.id+" · "+(s.promoter||window.PCCI18n.t("No assignada")),async()=>{const v=await dialog(window.PCCI18n.t("Identitat de promoció Git"),window.PCCI18n.t("Identitat amb permís d’escriptura, independent dels deployers."),{fields:[{name:"identity",label:window.PCCI18n.t("Identitat"),options:ids.map(id=>({id,name:id}))}]});if(v)await post("git-promoters",{id:s.id,...v});});}
+ for(const s of services){const ids=Object.keys(s.identities||{});if(ids.length)action(window.PCCI18n.t("Identitat de promoció · {id} · {identity}",{id:s.id,identity:s.promoter||window.PCCI18n.t("No assignada")}),async()=>{const v=await dialog(window.PCCI18n.t("Identitat de promoció Git"),window.PCCI18n.t("Identitat amb permís d’escriptura, independent dels deployers."),{fields:[{name:"identity",label:window.PCCI18n.t("Identitat"),options:ids.map(id=>({id,name:id}))}]});if(v)await post("git-promoters",{id:s.id,...v});});}
  for(const s of services){const ids=Object.keys(s.identities||{});if(ids.length&&environments.length)action(window.PCCI18n.t("Assignar identitat a entorn · {id}",{id:s.id}),async()=>{const v=await dialog(window.PCCI18n.t("Assignar identitat Git"),window.PCCI18n.t("Selecciona una identitat existent."),{fields:[{name:"environment",label:"Entorn",options:environments.map(x=>({id:x.id,name:x.id}))},{name:"identity",label:window.PCCI18n.t("Identitat"),options:ids.map(id=>({id,name:id}))}]});if(v)await post("git-bindings",{id:s.id,...v});});}
  const installationInventory=await get("/api/deployer/inventory");
  section("Instal·lacions de projectes",[]);

@@ -3,6 +3,9 @@
 "use strict";
 const catalogs={
   "ca": {
+    "Identitat de promoció · {id} · {identity}": "Identitat de promoció · {id} · {identity}",
+    "Laboratori candidat: qa-suite-default-lab · {state} · {status}": "Laboratori candidat: qa-suite-default-lab · {state} · {status}",
+    "⑂ Repositori Git · {repo}": "⑂ Repositori Git · {repo}",
     "Assignar identitat a entorn · {id}": "Assignar identitat a entorn · {id}",
     "Afegir identitat · {id}": "Afegir identitat · {id}",
     "Instal·lar a {target}": "Instal·lar a {target}",
@@ -1186,6 +1189,9 @@ const catalogs={
     "{size} assignats": "{size} assignats"
   },
   "en": {
+    "Identitat de promoció · {id} · {identity}": "Promotion identity · {id} · {identity}",
+    "Laboratori candidat: qa-suite-default-lab · {state} · {status}": "Candidate lab: qa-suite-default-lab · {state} · {status}",
+    "⑂ Repositori Git · {repo}": "⑂ Git repository · {repo}",
     "Assignar identitat a entorn · {id}": "Assign identity to environment · {id}",
     "Afegir identitat · {id}": "Add identity · {id}",
     "Instal·lar a {target}": "Install on {target}",
@@ -2369,6 +2375,9 @@ const catalogs={
     "{size} assignats": "{size} allocated"
   },
   "es": {
+    "Identitat de promoció · {id} · {identity}": "Identidad de promoción · {id} · {identity}",
+    "Laboratori candidat: qa-suite-default-lab · {state} · {status}": "Laboratorio candidato: qa-suite-default-lab · {state} · {status}",
+    "⑂ Repositori Git · {repo}": "⑂ Repositorio Git · {repo}",
     "Assignar identitat a entorn · {id}": "Asignar identidad a entorno · {id}",
     "Afegir identitat · {id}": "Añadir identidad · {id}",
     "Instal·lar a {target}": "Instalar en {target}",
@@ -3552,6 +3561,9 @@ const catalogs={
     "{size} assignats": "{size} asignados"
   },
   "gl": {
+    "Identitat de promoció · {id} · {identity}": "Identidade de promoción · {id} · {identity}",
+    "Laboratori candidat: qa-suite-default-lab · {state} · {status}": "Laboratorio candidato: qa-suite-default-lab · {state} · {status}",
+    "⑂ Repositori Git · {repo}": "⑂ Repositorio Git · {repo}",
     "Assignar identitat a entorn · {id}": "Asignar identidade a contorno · {id}",
     "Afegir identitat · {id}": "Engadir identidade · {id}",
     "Instal·lar a {target}": "Instalar en {target}",
@@ -4735,6 +4747,9 @@ const catalogs={
     "{size} assignats": "{size} asignados"
   },
   "eu": {
+    "Identitat de promoció · {id} · {identity}": "Sustapen-identitatea · {id} · {identity}",
+    "Laboratori candidat: qa-suite-default-lab · {state} · {status}": "Laborategi hautagaia: qa-suite-default-lab · {state} · {status}",
+    "⑂ Repositori Git · {repo}": "⑂ Git biltegia · {repo}",
     "Assignar identitat a entorn · {id}": "Esleitu identitatea inguruneari · {id}",
     "Afegir identitat · {id}": "Gehitu identitatea · {id}",
     "Instal·lar a {target}": "Instalatu {target} helburuan",

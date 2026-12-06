@@ -3,6 +3,10 @@
 "use strict";
 const catalogs={
   "ca": {
+    "Bloqueig de desplegament · {target}": "Bloqueig de desplegament · {target}",
+    "Validar {project} amb Default Deployer?": "Validar {project} amb Default Deployer?",
+    "Validar {target}": "Validar {target}",
+    "HTTP {status} · resposta no JSON": "HTTP {status} · resposta no JSON",
     "Default Deployer no configurat: els laboratoris només apareixeran a la taula de projectes actius després de registrar un binding en un sandbox aprovat. No es creen projectes de prova automàticament.": "Default Deployer no configurat: els laboratoris només apareixeran a la taula de projectes actius després de registrar un binding en un sandbox aprovat. No es creen projectes de prova automàticament.",
     "Laboratori candidat: qa-suite-default-lab · ": "Laboratori candidat: qa-suite-default-lab · ",
     "Default Deployer · Laboratori QA": "Default Deployer · Laboratori QA",
@@ -1117,6 +1121,10 @@ const catalogs={
     "{size} assignats": "{size} assignats"
   },
   "en": {
+    "Bloqueig de desplegament · {target}": "Deployment lock · {target}",
+    "Validar {project} amb Default Deployer?": "Validate {project} with Default Deployer?",
+    "Validar {target}": "Validate {target}",
+    "HTTP {status} · resposta no JSON": "HTTP {status} · non-JSON response",
     "Default Deployer no configurat: els laboratoris només apareixeran a la taula de projectes actius després de registrar un binding en un sandbox aprovat. No es creen projectes de prova automàticament.": "Default Deployer is not configured: labs appear in the active projects table only after registering a binding in an approved sandbox. Test projects are not created automatically.",
     "Laboratori candidat: qa-suite-default-lab · ": "Candidate lab: qa-suite-default-lab · ",
     "Default Deployer · Laboratori QA": "Default Deployer · QA lab",
@@ -2231,6 +2239,10 @@ const catalogs={
     "{size} assignats": "{size} allocated"
   },
   "es": {
+    "Bloqueig de desplegament · {target}": "Bloqueo de despliegue · {target}",
+    "Validar {project} amb Default Deployer?": "¿Validar {project} con Default Deployer?",
+    "Validar {target}": "Validar {target}",
+    "HTTP {status} · resposta no JSON": "HTTP {status} · respuesta no JSON",
     "Default Deployer no configurat: els laboratoris només apareixeran a la taula de projectes actius després de registrar un binding en un sandbox aprovat. No es creen projectes de prova automàticament.": "Default Deployer no configurado: los laboratorios solo aparecerán en la tabla de proyectos activos tras registrar un binding en un sandbox aprobado. No se crean proyectos de prueba automáticamente.",
     "Laboratori candidat: qa-suite-default-lab · ": "Laboratorio candidato: qa-suite-default-lab · ",
     "Default Deployer · Laboratori QA": "Default Deployer · Laboratorio QA",
@@ -3345,6 +3357,10 @@ const catalogs={
     "{size} assignats": "{size} asignados"
   },
   "gl": {
+    "Bloqueig de desplegament · {target}": "Bloqueo de despregamento · {target}",
+    "Validar {project} amb Default Deployer?": "Validar {project} con Default Deployer?",
+    "Validar {target}": "Validar {target}",
+    "HTTP {status} · resposta no JSON": "HTTP {status} · resposta non JSON",
     "Default Deployer no configurat: els laboratoris només apareixeran a la taula de projectes actius després de registrar un binding en un sandbox aprovat. No es creen projectes de prova automàticament.": "Default Deployer non configurado: os laboratorios só aparecerán na táboa de proxectos activos tras rexistrar un binding nun sandbox aprobado. Non se crean proxectos de proba automaticamente.",
     "Laboratori candidat: qa-suite-default-lab · ": "Laboratorio candidato: qa-suite-default-lab · ",
     "Default Deployer · Laboratori QA": "Default Deployer · Laboratorio QA",
@@ -4459,6 +4475,10 @@ const catalogs={
     "{size} assignats": "{size} asignados"
   },
   "eu": {
+    "Bloqueig de desplegament · {target}": "Hedapen-blokeoa · {target}",
+    "Validar {project} amb Default Deployer?": "Baliozkotu {project} Default Deployer erabiliz?",
+    "Validar {target}": "Baliozkotu {target}",
+    "HTTP {status} · resposta no JSON": "HTTP {status} · JSON ez den erantzuna",
     "Default Deployer no configurat: els laboratoris només apareixeran a la taula de projectes actius després de registrar un binding en un sandbox aprovat. No es creen projectes de prova automàticament.": "Default Deployer ez dago konfiguratuta: laborategiak proiektu aktiboen taulan agertuko dira onartutako sandbox batean lotura erregistratu ondoren. Proba-proiektuak ez dira automatikoki sortzen.",
     "Laboratori candidat: qa-suite-default-lab · ": "Laborategi hautagaia: qa-suite-default-lab · ",
     "Default Deployer · Laboratori QA": "Default Deployer · QA laborategia",

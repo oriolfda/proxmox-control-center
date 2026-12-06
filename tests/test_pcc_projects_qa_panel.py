@@ -23,7 +23,8 @@ class ProjectsPanelTests(unittest.TestCase):
     def test_production_recovery_does_not_hide_qa_actions(self):
         js=(ROOT/"static/js/default-qa.js").read_text()
         self.assertIn("const qaRecovery=",js)
-        self.assertIn('!qaRecovery&&(/^(Desplegar|Validar)/',js)
+        self.assertIn('!qaRecovery&&(["deploy","approve","promote"].includes(x.dataset.actionKind))',js)
+        self.assertNotIn('/^(Desplegar|Validar)/',js)
         self.assertIn('if(result&&!busy&&!actions.querySelector("button"))',js)
     def test_empty_state_explains_configuration(self):
         js=(ROOT/"static/js/default-qa.js").read_text()

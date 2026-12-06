@@ -89,3 +89,6 @@ for(const locale of Object.keys(i.catalogs)){i.setLocale(locale);for(const key o
 // Default Deployer direct text assignments must use i18n.
 const deployerSource=fs.readFileSync(path.join(__dirname,"../static/js/default-qa.js"),"utf8");
 for(const match of deployerSource.matchAll(/\.textContent\s*=\s*"([^"\n]+)"/g))assert.ok(!/[a-zÀ-ž]{3}/.test(match[1]),"Unlocalized Default Deployer text: "+match[1]);
+
+assert.ok(!deployerSource.includes('"Validar "+targetLabel(b)'));
+assert.ok(!deployerSource.includes('"HTTP "+r.status+" · resposta no JSON"'));

@@ -313,3 +313,10 @@ assert.ok(deployerSource.includes('row.dataset.routeState=row.cells[4].textConte
 assert.ok(deployerSource.includes('const qa=row.dataset.qaState,prod=row.dataset.prodState;'));
 assert.ok(deployerSource.includes('window.PCCI18n.t("Projecte"),"QA","PROD"'));
 for(const locale of Object.keys(i.catalogs)){i.setLocale(locale);for(const key of ["Validat","No verificat","Fa {count} min","Fa {count} h","Fa {count} d","Veure detall · {count}","Reassociar {engine}","Desvincular de PCC {engine}"]){assert.ok(Object.hasOwn(i.catalogs[locale],key),locale+": "+key);assert.ok(!/\\{(?:count|engine)\\}/.test(i.t(key,{count:3,engine:"Default"})));}}i.setLocale("ca");
+
+// Installed app actions use stable selection keys and keep the authorization gates.
+assert.ok(source.includes('if(selectedApp!==key || appDetailMode!=="normal" || currentPage!=="apps")return;'));
+assert.ok(source.includes('function reviewAppUpdate(){\n  if(selectedApp)openAppUpdate(selectedApp);'));
+for(const action of ["start","stop","restart","logs","update","uninstall"]){assert.ok(source.includes('appOperationDecision(app,"'+action+'")'));assert.ok(source.includes(action+'Decision.allowed'));}
+assert.ok(source.includes('try{await ensureDiscoverCatalog();}catch(error){console.warn("Discovery catalog unavailable",error);}'));
+for(const locale of Object.keys(i.catalogs)){i.setLocale(locale);assert.ok(!i.t("CT{ct} no respon. Es mostren les últimes dades conegudes.",{ct:201}).includes("{ct}"));assert.ok(i.t("Policy {policy} · {reason}",{policy:"readonly",reason:"example"}).includes("readonly"));}i.setLocale("ca");

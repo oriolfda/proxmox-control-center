@@ -3,6 +3,12 @@
 "use strict";
 const catalogs={
   "ca": {
+    "Confirmació pendent · {project}": "Confirmació pendent · {project}",
+    "No s'ha iniciat el desplegament · {project}": "No s'ha iniciat el desplegament · {project}",
+    "Sol·licitant {action} · {project}": "Sol·licitant {action} · {project}",
+    "APROVAR el commit {sha} de": "APROVAR el commit {sha} de",
+    "O01 està executant l'operació {id}": "O01 està executant l'operació {id}",
+    "Operació {status} · {project}": "Operació {status} · {project}",
     "Identitat de promoció · {id} · {identity}": "Identitat de promoció · {id} · {identity}",
     "Laboratori candidat: qa-suite-default-lab · {state} · {status}": "Laboratori candidat: qa-suite-default-lab · {state} · {status}",
     "⑂ Repositori Git · {repo}": "⑂ Repositori Git · {repo}",
@@ -1189,6 +1195,12 @@ const catalogs={
     "{size} assignats": "{size} assignats"
   },
   "en": {
+    "Confirmació pendent · {project}": "Confirmation pending · {project}",
+    "No s'ha iniciat el desplegament · {project}": "Deployment not started · {project}",
+    "Sol·licitant {action} · {project}": "Requesting {action} · {project}",
+    "APROVAR el commit {sha} de": "APPROVE commit {sha} of",
+    "O01 està executant l'operació {id}": "O01 is running operation {id}",
+    "Operació {status} · {project}": "Operation {status} · {project}",
     "Identitat de promoció · {id} · {identity}": "Promotion identity · {id} · {identity}",
     "Laboratori candidat: qa-suite-default-lab · {state} · {status}": "Candidate lab: qa-suite-default-lab · {state} · {status}",
     "⑂ Repositori Git · {repo}": "⑂ Git repository · {repo}",
@@ -2375,6 +2387,12 @@ const catalogs={
     "{size} assignats": "{size} allocated"
   },
   "es": {
+    "Confirmació pendent · {project}": "Confirmación pendiente · {project}",
+    "No s'ha iniciat el desplegament · {project}": "No se ha iniciado el despliegue · {project}",
+    "Sol·licitant {action} · {project}": "Solicitando {action} · {project}",
+    "APROVAR el commit {sha} de": "APROBAR el commit {sha} de",
+    "O01 està executant l'operació {id}": "O01 está ejecutando la operación {id}",
+    "Operació {status} · {project}": "Operación {status} · {project}",
     "Identitat de promoció · {id} · {identity}": "Identidad de promoción · {id} · {identity}",
     "Laboratori candidat: qa-suite-default-lab · {state} · {status}": "Laboratorio candidato: qa-suite-default-lab · {state} · {status}",
     "⑂ Repositori Git · {repo}": "⑂ Repositorio Git · {repo}",
@@ -3561,6 +3579,12 @@ const catalogs={
     "{size} assignats": "{size} asignados"
   },
   "gl": {
+    "Confirmació pendent · {project}": "Confirmación pendente · {project}",
+    "No s'ha iniciat el desplegament · {project}": "Non se iniciou o despregamento · {project}",
+    "Sol·licitant {action} · {project}": "Solicitando {action} · {project}",
+    "APROVAR el commit {sha} de": "APROBAR o commit {sha} de",
+    "O01 està executant l'operació {id}": "O01 está executando a operación {id}",
+    "Operació {status} · {project}": "Operación {status} · {project}",
     "Identitat de promoció · {id} · {identity}": "Identidade de promoción · {id} · {identity}",
     "Laboratori candidat: qa-suite-default-lab · {state} · {status}": "Laboratorio candidato: qa-suite-default-lab · {state} · {status}",
     "⑂ Repositori Git · {repo}": "⑂ Repositorio Git · {repo}",
@@ -4747,6 +4771,12 @@ const catalogs={
     "{size} assignats": "{size} asignados"
   },
   "eu": {
+    "Confirmació pendent · {project}": "Baieztapena zain · {project}",
+    "No s'ha iniciat el desplegament · {project}": "Hedapena ez da hasi · {project}",
+    "Sol·licitant {action} · {project}": "{action} eskatzen · {project}",
+    "APROVAR el commit {sha} de": "ONARTU {sha} commita:",
+    "O01 està executant l'operació {id}": "O01 {id} eragiketa exekutatzen ari da",
+    "Operació {status} · {project}": "{status} eragiketa · {project}",
     "Identitat de promoció · {id} · {identity}": "Sustapen-identitatea · {id} · {identity}",
     "Laboratori candidat: qa-suite-default-lab · {state} · {status}": "Laborategi hautagaia: qa-suite-default-lab · {state} · {status}",
     "⑂ Repositori Git · {repo}": "⑂ Git biltegia · {repo}",

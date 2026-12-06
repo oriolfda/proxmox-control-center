@@ -1,7 +1,7 @@
 /* Projects delivery cockpit: restricted T01 actions via PCC backend. */
 (function () {
   "use strict";
-  const t=key=>window.PCCI18n.t(key);
+  const t=(key,params)=>window.PCCI18n.t(key,params);
   const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const sha = v => v ? '<code title="'+esc(v)+'">'+esc(v.slice(0,10))+'</code>' : '<span class="pj-muted">'+esc(t("Sense dades"))+'</span>';
   const css = `
@@ -232,7 +232,7 @@
       if(!operation.ok || operation.id!==pending.operation_id || operation.project!==pending.project) return;
       if(operation.status==="queued" || operation.status==="running") {
         busy=true;
-        result={title:t("Operació ")+operation.status+" · "+pending.project,output:t("O01 està executant l'operació ")+pending.operation_id};
+        result={title:t("Operació {status} · {project}",{status:t(operation.status),project:pending.project}),output:t("O01 està executant l'operació {id}",{id:pending.operation_id})};
       } else {
         sessionStorage.removeItem(pendingKey);
         busy=false;
@@ -250,8 +250,8 @@
     if(busy || !["deploy","approve"].includes(action) || !item || !Array.isArray(item.available_actions) || !permittedActions(item).includes(action)) return;
     const expectedSha=action==="approve"?item.deployed_commit:null;
     if(action==="approve" && !/^[0-9a-f]{40}$/.test(expectedSha||"")) return;
-    if(!(await confirmProjectAction(action==="approve"?t("APROVAR el commit ")+expectedSha.slice(0,10)+" de":t("DESPLEGAR"),project))) return;
-    busy=true;result={title:t("Sol·licitant ")+(action==="approve"?t("aprovació"):t("desplegament"))+" · "+project,output:t("Esperant confirmació d'O01")};paint(last);
+    if(!(await confirmProjectAction(action==="approve"?t("APROVAR el commit {sha} de",{sha:expectedSha.slice(0,10)}):t("DESPLEGAR"),project))) return;
+    busy=true;result={title:t("Sol·licitant {action} · {project}",{action:action==="approve"?t("aprovació"):t("desplegament"),project}),output:t("Esperant confirmació d'O01")};paint(last);
     try {
       const response=await fetch("/api/projects/"+encodeURIComponent(project)+"/"+action,{
         method:"POST",headers:{"Accept":"application/json","Content-Type":"application/json"},body:JSON.stringify(action==="approve"?{expected_sha:expectedSha}:{}),cache:"no-store"
@@ -261,12 +261,12 @@
         sessionStorage.setItem(pendingKey,JSON.stringify({action,project,operation_id:data.operation_id}));
         await checkPendingOperation();
       } else {
-        result={title:t("No s'ha iniciat el desplegament · ")+project,
+        result={title:t("No s'ha iniciat el desplegament · {project}",{project}),
           output:[data.error,data.detail,data.stderr].filter(Boolean).join("\\n") || "HTTP "+response.status};
         busy=false;
       }
     } catch (_) {
-      result={title:t("Confirmació pendent · ")+project,output:t("La connexió s'ha interromput abans de rebre l'identificador. No repeteixis l'acció fins a comprovar O01.")};
+      result={title:t("Confirmació pendent · {project}",{project}),output:t("La connexió s'ha interromput abans de rebre l'identificador. No repeteixis l'acció fins a comprovar O01.")};
       busy=false;
     } finally {
       if(currentPage==="projects") {paint(last);await refreshProjects();}

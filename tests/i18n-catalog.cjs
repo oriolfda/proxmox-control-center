@@ -117,3 +117,6 @@ assert.ok(!deployerSource.includes('window.PCCI18n.t("Desplegant a ")+'));
 
 assert.ok(!/window\.PCCI18n\.t\("[^"\n]* "\)\+/.test(deployerSource),"Unparameterized Default Deployer label");
 assert.ok(deployerSource.includes('prod?.row.dataset.routeState==="Desplegat a producció"'));
+
+for(const match of projectsSource.matchAll(/\bt\("([^"\n]+)",/g))for(const catalog of Object.values(i.catalogs))assert.ok(Object.hasOwn(catalog,match[1]),"Missing project template: "+match[1]);
+assert.ok(!/\bt\("[^"\n]* "\)\+/.test(projectsSource),"Unparameterized project label");

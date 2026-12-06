@@ -57,9 +57,9 @@ for(const match of source.matchAll(/<([a-z][\w-]*)([^<>]*?)>([^<>{}$\n`"']{2,100
  assert.ok(literalLeafBaseline.has(raw.trim()),"New untranslated literal leaf: "+raw.trim());
 }
 
-// Guard new direct presentation literals; existing exceptions remain reviewable.
-const presentationBaseline=new Set(["Disponible en una fase posterior","control-center","controlcenter@pve","https://proxmox.example:8006","root"]);
-for(const match of source.matchAll(/(?:\b(?:title|placeholder|aria-label|alt)="([^"<>${}\n]+)"|\.(?:textContent|innerText|title|placeholder)\s*=\s*"([^"\\\n]+)")/g)){
+// Only technical examples are exempt; data-i18n-title is a catalog key, not a literal title.
+const presentationBaseline=new Set(["control-center","controlcenter@pve","https://proxmox.example:8006","root"]);
+for(const match of source.matchAll(/(?:(?<![\w-])(?:title|placeholder|aria-label|alt)="([^"<>${}\n]+)"|\.(?:textContent|innerText|title|placeholder)\s*=\s*"([^"\\\n]+)")/g)){
  const value=match[1]||match[2];
  if(/[a-zÀ-ž]{3}/.test(value))assert.ok(presentationBaseline.has(value),"New presentation literal: "+value);
 }

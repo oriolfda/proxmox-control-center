@@ -10353,15 +10353,15 @@ pveum user token add controlcenter@pve pcc-token --privsep 1
 pveum aclmod / -user controlcenter@pve -role PCCOperator
 pveum aclmod / -token 'controlcenter@pve!pcc-token' -role PCCOperator</pre>
         <p class="setup-identity-help">
-          <code>controlcenter@pve!pcc-token</code> es divideix en
-          <strong data-i18n="User / realm:">User / realm:</strong> <code>controlcenter@pve</code> i
+          <code>controlcenter@pve!pcc-token</code> ${esc(window.PCCI18n.t("es divideix en"))}
+          <strong data-i18n="User / realm:">User / realm:</strong> <code>controlcenter@pve</code> ${esc(window.PCCI18n.t("i"))}
           <strong data-i18n="Token ID:">Token ID:</strong> <code>pcc-token</code>.
         </p>
         <div class="setup-form">
-          <label>Proxmox URL<input id="setupProxmoxUrl" type="url" autocomplete="url" value="https://proxmox.example:8006" data-default-select="proxmox.example"></label>
-          <label>User / realm<input id="setupProxmoxUser" autocomplete="username" value="controlcenter@pve"></label>
-          <label>Token ID<input id="setupTokenId" autocomplete="off" value="pcc-token"></label>
-          <label>Token secret<input id="setupTokenSecret" type="password" autocomplete="new-password" placeholder="${esc(window.PCCI18n.t("Només es mostra una vegada"))}"></label>
+          <label><span data-i18n="Proxmox URL">Proxmox URL</span><input id="setupProxmoxUrl" type="url" autocomplete="url" value="https://proxmox.example:8006" data-default-select="proxmox.example"></label>
+          <label><span data-i18n="User / realm">User / realm</span><input id="setupProxmoxUser" autocomplete="username" value="controlcenter@pve"></label>
+          <label><span data-i18n="Token ID">Token ID</span><input id="setupTokenId" autocomplete="off" value="pcc-token"></label>
+          <label><span data-i18n="Token secret">Token secret</span><input id="setupTokenSecret" type="password" autocomplete="new-password" placeholder="${esc(window.PCCI18n.t("Només es mostra una vegada"))}"></label>
           <label class="setup-check"><input id="setupVerifyTls" type="checkbox" checked><span>Verificar certificat TLS<small>Recomanat. Desactiva-ho només si aquest Proxmox usa un certificat self-signed que reconeixes i en el qual confies.</small></span></label>
         </div>
         <div class="setup-actions">
@@ -10376,7 +10376,7 @@ pveum aclmod / -token 'controlcenter@pve!pcc-token' -role PCCOperator</pre>
           La contrasenya no s'escriu a disc, configuració, credencials ni logs i es descarta tot seguit.
         </p>
         <div class="setup-form">
-          <label>Proxmox URL<input id="setupAutomaticUrl" type="url" autocomplete="url" value="https://proxmox.example:8006" data-default-select="proxmox.example"></label>
+          <label><span data-i18n="Proxmox URL">Proxmox URL</span><input id="setupAutomaticUrl" type="url" autocomplete="url" value="https://proxmox.example:8006" data-default-select="proxmox.example"></label>
           <label>Administrador / realm<input id="setupAdminUser" autocomplete="username" value="root@pam"></label>
           <label class="setup-wide">Contrasenya temporal d'administració<input id="setupAdminPassword" type="password" autocomplete="current-password"></label>
           <label class="setup-check"><input id="setupAutomaticVerifyTls" type="checkbox" checked><span>Verificar certificat TLS<small data-i18n="Recomanat. Desactiva-ho només per un certificat self-signed que reconeixes i en el qual confies.">Recomanat. Desactiva-ho només per un certificat self-signed que reconeixes i en el qual confies.</small></span></label>
@@ -10851,11 +10851,11 @@ function managedHostPreflightHtml(setup,selected){
 function managedHostExistingAccessHtml(){
   return `<div class="managed-host-access embedded">
     <h3 data-i18n="Accés administratiu existent">Accés administratiu existent</h3>
-    <p>PCC l'usarà només per completar la inspecció i el descartarà immediatament.</p>
+    <p data-i18n="PCC l'usarà només per completar la inspecció i el descartarà immediatament.">PCC l'usarà només per completar la inspecció i el descartarà immediatament.</p>
     <div class="setup-form">
-      <label>Usuari administrador<input id="managedHostAdminUser" autocomplete="username" placeholder="root"></label>
-      <label>Password temporal<input id="managedHostAdminPassword" type="password" autocomplete="current-password"></label>
-      <label class="setup-wide">Fingerprint confirmada<input id="managedHostFingerprint" autocomplete="off" placeholder="SHA256:…"></label>
+      <label><span data-i18n="Usuari administrador">Usuari administrador</span><input id="managedHostAdminUser" autocomplete="username" placeholder="root"></label>
+      <label><span data-i18n="Password temporal">Password temporal</span><input id="managedHostAdminPassword" type="password" autocomplete="current-password"></label>
+      <label class="setup-wide"><span data-i18n="Fingerprint confirmada">Fingerprint confirmada</span><input id="managedHostFingerprint" autocomplete="off" placeholder="SHA256:…"></label>
     </div>
     <div class="managed-host-current-actions"><button class="action-btn" data-managed-host-access-back data-i18n="Enrere">Enrere</button><button class="action-btn primary" data-managed-host-inspect data-i18n="Inspeccionar i continuar">Inspeccionar i continuar</button></div>
   </div>`;
@@ -10990,10 +10990,10 @@ function managedHostPlanHtml(plan){
     ${plan.executable?`
       <div class="setup-form">
         ${managedHostSetup.bootstrap?`<div class="setup-feedback success setup-wide" data-i18n="Accés efímer preparat. PCC no necessita cap password.">Accés efímer preparat. PCC no necessita cap password.</div>`:`
-          <label>Usuari administrador temporal<input id="managedHostPrepareUser" autocomplete="username" placeholder="root"></label>
-          <label>Password temporal<input id="managedHostPreparePassword" type="password" autocomplete="current-password"></label>
-          <label class="setup-wide">Fingerprint SSH confirmada<input id="managedHostPrepareFingerprint" autocomplete="off" placeholder="SHA256:…"></label>`}
-        <label class="setup-check"><input id="managedHostConfirm" type="checkbox"><span>He revisat el pla i autoritzo explícitament els canvis automàtics indicats.<small data-i18n="Inclou canvis PVE/LXC i un reinici només quan apareixen al pla.">Inclou canvis PVE/LXC i un reinici només quan apareixen al pla.</small></span></label>
+          <label><span data-i18n="Usuari administrador temporal">Usuari administrador temporal</span><input id="managedHostPrepareUser" autocomplete="username" placeholder="root"></label>
+          <label><span data-i18n="Password temporal">Password temporal</span><input id="managedHostPreparePassword" type="password" autocomplete="current-password"></label>
+          <label class="setup-wide"><span data-i18n="Fingerprint SSH confirmada">Fingerprint SSH confirmada</span><input id="managedHostPrepareFingerprint" autocomplete="off" placeholder="SHA256:…"></label>`}
+        <label class="setup-check"><input id="managedHostConfirm" type="checkbox"><span><span data-i18n="He revisat el pla i autoritzo explícitament els canvis automàtics indicats.">He revisat el pla i autoritzo explícitament els canvis automàtics indicats.</span><small data-i18n="Inclou canvis PVE/LXC i un reinici només quan apareixen al pla.">Inclou canvis PVE/LXC i un reinici només quan apareixen al pla.</small></span></label>
       </div>
     `:""}
   </div>`;

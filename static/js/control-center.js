@@ -10488,7 +10488,7 @@ function managedHostWorkspaceFooterHtml(setup=managedHostSetup){
   }
   if(setup.batchActive&&setup.batchPlans&&!setup.batchRun){
     const executable=Object.values(setup.batchPlans).filter(x=>x.plan?.executable).length;
-    return `<span class="managed-host-footer-status">${executable} host${executable===1?"":"s"} preparable${executable===1?"":"s"}. Una sola confirmació iniciarà el batch.</span><button class="action-btn managed-host-primary-action" data-managed-host-batch-prepare data-i18n="Confirmar i preparar tots">Confirmar i preparar tots</button>`;
+    return `<span class="managed-host-footer-status">${esc(window.PCCI18n.t(executable===1?"{count} host preparable. Una sola confirmació iniciarà el batch.":"{count} hosts preparables. Una sola confirmació iniciarà el batch.",{count:executable}))}</span><button class="action-btn managed-host-primary-action" data-managed-host-batch-prepare data-i18n="Confirmar i preparar tots">Confirmar i preparar tots</button>`;
   }
   if(setup.batchActive&&setup.batchRun){
     const run=setup.batchRun;
@@ -10501,7 +10501,7 @@ function managedHostWorkspaceFooterHtml(setup=managedHostSetup){
   if(!selected){
     const count=(setup.selectedIds||[]).length;
     return count
-      ? `<span class="managed-host-footer-status">${count} host${count===1?"":"s"} seleccionat${count===1?"":"s"}.</span><button class="action-btn managed-host-primary-action" data-managed-host-batch-start>Inspeccionar ${count} host${count===1?"":"s"} →</button>`
+      ? `<span class="managed-host-footer-status">${esc(window.PCCI18n.t(count===1?"{count} host seleccionat.":"{count} hosts seleccionats.",{count:count}))}</span><button class="action-btn managed-host-primary-action" data-managed-host-batch-start>${esc(window.PCCI18n.t(count===1?"Inspeccionar {count} host →":"Inspeccionar {count} hosts →",{count:count}))}</button>`
       : `<span class="managed-host-footer-status" data-i18n="Selecciona un o més hosts preparables.">Selecciona un o més hosts preparables.</span><button class="action-btn managed-host-primary-action" disabled data-i18n="Continua">Continua</button>`;
   }
   if(!setup.preflight)
@@ -10970,7 +10970,7 @@ function managedHostRestartActionHtml(setup,preflight){
       <pre class="managed-host-command">${esc(restart.command||"")}</pre>
       <div class="managed-host-bootstrap-actions"><button class="action-btn primary" data-managed-host-copy-restart data-i18n="Copiar ordre">Copiar ordre</button>${managedHostCopyFeedbackHtml(setup,"restart")}</div>
       <div class="managed-host-manual-return"><strong>3.</strong><span data-i18n="Torna aquí quan el contenidor estigui running.">Torna aquí quan el contenidor estigui running.</span></div>`}
-    ${verification?.status==="checking"?`<div class="setup-feedback info managed-host-live-status" role="status"><span></span><strong>${esc(verification.message||`Reiniciant ${restart.name||"el contenidor"}…`)}</strong><small data-i18n="PCC comprova Proxmox i continuarà automàticament quan el guest estigui preparat.">PCC comprova Proxmox i continuarà automàticament quan el guest estigui preparat.</small></div>`:""}
+    ${verification?.status==="checking"?`<div class="setup-feedback info managed-host-live-status" role="status"><span></span><strong>${esc(verification.message||window.PCCI18n.t("Reiniciant {name}…",{name:restart.name||window.PCCI18n.t("el contenidor")}))}</strong><small data-i18n="PCC comprova Proxmox i continuarà automàticament quan el guest estigui preparat.">PCC comprova Proxmox i continuarà automàticament quan el guest estigui preparat.</small></div>`:""}
     ${verification?.status==="failed"?`<div class="setup-feedback error" role="alert"><strong>${esc(pccDisplayMessage(verification.message))}</strong>${verification.detail?`<small>${esc(verification.detail)}</small>`:""}</div>`:""}
     ${managedHostInlineActionButtonsHtml(setup,nextAction)}
   </div>`;
@@ -11091,7 +11091,7 @@ async function runManagedHostPreflight(rerender,{withCredentials=false}={}){
         const selected=(managedHostSetup.candidates||[]).find(item=>item.id===managedHostSetup.selected);
         managedHostSetup.bootstrapVerification={
           status:"failed",
-          message:`Encara no podem connectar amb ${selected?.name||"el contenidor"}. Executa l'ordre indicada al Shell de Proxmox i torna-ho a provar.`,
+          message:window.PCCI18n.t("Encara no podem connectar amb {name}. Executa l'ordre indicada al Shell de Proxmox i torna-ho a provar.",{name:selected?.name||window.PCCI18n.t("el contenidor")}),
           detail:data.preflight.guest_inspection_error||"El canal temporal encara no respon."
         };
       }else managedHostSetup.bootstrapVerification={status:"completed"};
@@ -11101,7 +11101,7 @@ async function runManagedHostPreflight(rerender,{withCredentials=false}={}){
       const selected=(managedHostSetup.candidates||[]).find(item=>item.id===managedHostSetup.selected);
       managedHostSetup.bootstrapVerification={
         status:"failed",
-        message:`No hem pogut comprovar l'accés a ${selected?.name||"el contenidor"}. Torna-ho a provar.`,
+        message:window.PCCI18n.t("No hem pogut comprovar l'accés a {name}. Torna-ho a provar.",{name:selected?.name||window.PCCI18n.t("el contenidor")}),
         detail:error.message
       };
     }else managedHostSetup.error=error.message||"Preflight fallit";
@@ -11395,7 +11395,7 @@ async function verifyManagedHostAssistedAction(rerender){
     if(!data.verified){
       managedHostSetup.assistedVerification={
         status:"failed",
-        message:`Proxmox encara no confirma el canvi a ${(managedHostSetup.candidates||[]).find(item=>item.id===managedHostSetup.selected)?.name||"el contenidor"}.`,
+        message:window.PCCI18n.t("Proxmox encara no confirma el canvi a {name}.",{name:(managedHostSetup.candidates||[]).find(item=>item.id===managedHostSetup.selected)?.name||window.PCCI18n.t("el contenidor")}),
         detail:data.error||"Executa o revisa l'ordre i torna-ho a provar."
       };
     }else{
@@ -11457,7 +11457,7 @@ async function pollManagedHostRestart(rerender,{maxAttempts=30}={}){
         attempt,
         message:data.phase==="guest_readiness"
           ? `${selected?.name||"El contenidor"} ja està running; esperant SSH i readiness…`
-          : `Reiniciant ${selected?.name||"el contenidor"}…`
+          : window.PCCI18n.t("Reiniciant {name}…",{name:selected?.name||window.PCCI18n.t("el contenidor")})
       };
     }catch(error){
       lastError=error.message||"Error temporal de verificació";
@@ -11465,14 +11465,14 @@ async function pollManagedHostRestart(rerender,{maxAttempts=30}={}){
         status:"checking",
         phase:"retrying",
         attempt,
-        message:`Reiniciant ${selected?.name||"el contenidor"}…`
+        message:window.PCCI18n.t("Reiniciant {name}…",{name:selected?.name||window.PCCI18n.t("el contenidor")})
       };
     }
     rerender();
     if(attempt>=maxAttempts){
       managedHostSetup.restartVerification={
         status:"failed",
-        message:`No hem pogut confirmar que ${selected?.name||"el contenidor"} estigui disponible.`,
+        message:window.PCCI18n.t("No hem pogut confirmar que {name} estigui disponible.",{name:selected?.name||window.PCCI18n.t("el contenidor")}),
         detail:lastError||"Comprova l'estat a Proxmox i torna-ho a provar."
       };
       managedHostSetup.restartPollTimer=null;
@@ -11490,7 +11490,7 @@ async function restartManagedHostAssistedAction(rerender){
   managedHostSetup.restartVerification={
     status:"checking",
     phase:"starting",
-    message:`Reiniciant ${restart.name||(managedHostSetup.candidates||[]).find(item=>item.id===managedHostSetup.selected)?.name||"el contenidor"}…`
+    message:window.PCCI18n.t("Reiniciant {name}…",{name:restart.name||(managedHostSetup.candidates||[]).find(item=>item.id===managedHostSetup.selected)?.name||window.PCCI18n.t("el contenidor")})
   };
   managedHostSetup.error=null;
   rerender();

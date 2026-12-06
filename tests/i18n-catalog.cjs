@@ -101,3 +101,7 @@ for(const locale of Object.keys(i.catalogs)){const section=rawCatalog.split(`  "
 
 for(const locale of ["es","gl"]){assert.equal(i.catalogs[locale].Language,"Idioma");assert.equal(i.catalogs[locale]["● Problem"],"● Problema");}
 assert.ok(!deployerSource.includes('(action==="deploy"?"Desplegar":"Validar")+" "+p.id'));
+
+// Catalog keys may be English; Catalan presentation values must be localized.
+assert.equal(i.catalogs.ca["Update completed"],"Actualització completada");
+assert.equal(i.catalogs.ca["Disk read"],"Lectura de disc");

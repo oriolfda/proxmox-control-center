@@ -1275,7 +1275,7 @@ const catalogs={
     "unknown": "Desconegut",
     "Tots els hosts online": "Tots els hosts online",
     "CT{ct} no respon. Es mostren les últimes dades conegudes.": "CT{ct} no respon. Es mostren les últimes dades conegudes.",
-    "Policy {policy} · {reason}": "Policy {policy} · {reason}",
+    "Policy {policy} · {reason}": "Política {policy} · {reason}",
     "{running} / {total} running": "{running} / {total} en execució",
     "{healthy} / {total} healthy": "{healthy} / {total} saludables",
     "Next safe: {version}": "Següent versió segura: {version}",

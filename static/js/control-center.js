@@ -637,14 +637,14 @@ function renderResourceDetail(x){
                         onclick="resourceAction('${x.type}',${x.vmid},'reboot')"
                         title="Reiniciar ${isVM?"la VM":"el container"}">
                   <span class="action-icon">↻</span>
-                  Reiniciar
+                  ${esc(window.PCCI18n.t("Reiniciar"))}
                 </button>
 
                 <button class="action-btn"
                         onclick="resourceAction('${x.type}',${x.vmid},'shutdown')"
                         title="Aturar ${isVM?"la VM":"el container"}">
                   <span class="action-icon">⏻</span>
-                  Aturar
+                  ${esc(window.PCCI18n.t("Aturar"))}
                 </button>
               `
               : `
@@ -652,7 +652,7 @@ function renderResourceDetail(x){
                         onclick="resourceAction('${x.type}',${x.vmid},'start')"
                         title="Iniciar ${isVM?"la VM":"el container"}">
                   <span class="action-icon">▶</span>
-                  Iniciar
+                  ${esc(window.PCCI18n.t("Iniciar"))}
                 </button>
               `}
         </div>
@@ -1139,9 +1139,9 @@ function blockedAppAction(label,icon,decision,extraClass=""){
   return `
     <button class="action-btn disabled ${extraClass}"
             type="button"
-            title="${esc(decision?.reason||"Operació bloquejada per policy")}" disabled>
+            title="${esc(window.PCCI18n.t(decision?.reason||"Operació bloquejada per policy"))}" disabled>
       <span class="action-icon">${icon}</span>
-      ${label}
+      ${esc(window.PCCI18n.t(label))}
     </button>
   `;
 }
@@ -1514,7 +1514,7 @@ function renderAppDetail(app,hosts){
                     <button class="app-detail-sheet-link"
                             type="button"
                             onclick="openDiscoverAppForInstalled(${Number(app.ct)},'${esc(app.name)}','installed')">
-                      Veure Fitxa
+                      ${esc(window.PCCI18n.t("Veure Fitxa"))}
                     </button>
                   `
                   : ""
@@ -1543,7 +1543,7 @@ function renderAppDetail(app,hosts){
               return `
                 <button class="action-btn disabled" disabled>
                   <span class="state-dot busy"></span>
-                  Aturant...
+                  ${esc(window.PCCI18n.t("Aturant..."))}
                 </button>
               `;
             }
@@ -1552,7 +1552,7 @@ function renderAppDetail(app,hosts){
               return `
                 <button class="action-btn disabled" disabled>
                   <span class="state-dot busy"></span>
-                  Iniciant...
+                  ${esc(window.PCCI18n.t("Iniciant..."))}
                 </button>
               `;
             }
@@ -1561,7 +1561,7 @@ function renderAppDetail(app,hosts){
               return `
                 <button class="action-btn disabled" disabled>
                   <span class="state-dot busy"></span>
-                  Reiniciant...
+                  ${esc(window.PCCI18n.t("Reiniciant..."))}
                 </button>
               `;
             }
@@ -1572,7 +1572,7 @@ function renderAppDetail(app,hosts){
                   ? `<button class="action-btn primary"
                              onclick="startApp(${app.ct},'${esc(app.name)}')">
                        <span class="action-icon">▶</span>
-                       Iniciar
+                       ${esc(window.PCCI18n.t("Iniciar"))}
                      </button>`
                   : blockedAppAction("Iniciar","▶",startDecision,"primary")}
 
@@ -1580,7 +1580,7 @@ function renderAppDetail(app,hosts){
                   ? `<button class="action-btn"
                              onclick="openLogs(${app.ct},'${esc(app.name)}')">
                        <span class="action-icon">≡</span>
-                       Logs
+                       ${esc(window.PCCI18n.t("Logs"))}
                      </button>`
                   : blockedAppAction("Logs","≡",logsDecision)}
 
@@ -1588,7 +1588,7 @@ function renderAppDetail(app,hosts){
                   ? `<button class="action-btn danger"
                              onclick="openAppUninstall(${app.ct},'${esc(app.name)}')">
                        <span class="action-icon">×</span>
-                       Desinstal·lar
+                       ${esc(window.PCCI18n.t("Desinstal·lar"))}
                      </button>`
                   : blockedAppAction("Desinstal·lar","×",uninstallDecision,"danger")}
               `;
@@ -1599,13 +1599,13 @@ function renderAppDetail(app,hosts){
                 ? `<button class="action-btn"
                            onclick="openApp(${app.ct},'${esc(app.name)}')">
                      <span class="action-icon">↗</span>
-                     Obrir
+                     ${esc(window.PCCI18n.t("Obrir"))}
                    </button>`
                 : `<button class="action-btn disabled"
                            title="${esc(window.PCCI18n.t("Aquesta aplicació no té una interfície web configurada"))}"
                            disabled>
                      <span class="action-icon">↗</span>
-                     Obrir
+                     ${esc(window.PCCI18n.t("Obrir"))}
                    </button>`
               }
 
@@ -1613,7 +1613,7 @@ function renderAppDetail(app,hosts){
                 ? `<button class="action-btn primary"
                            onclick="restartApp(${app.ct},'${esc(app.name)}')">
                      <span class="action-icon">↻</span>
-                     Reiniciar
+                     ${esc(window.PCCI18n.t("Reiniciar"))}
                    </button>`
                 : blockedAppAction("Reiniciar","↻",restartDecision,"primary")}
 
@@ -1621,7 +1621,7 @@ function renderAppDetail(app,hosts){
                 ? `<button class="action-btn danger"
                            onclick="stopApp(${app.ct},'${esc(app.name)}')">
                      <span class="action-icon">■</span>
-                     Aturar
+                     ${esc(window.PCCI18n.t("Aturar"))}
                    </button>`
                 : blockedAppAction("Aturar","■",stopDecision,"danger")}
 
@@ -1629,7 +1629,7 @@ function renderAppDetail(app,hosts){
                 ? `<button class="action-btn"
                            onclick="openLogs(${app.ct},'${esc(app.name)}')">
                      <span class="action-icon">≡</span>
-                     Logs
+                     ${esc(window.PCCI18n.t("Logs"))}
                    </button>`
                 : blockedAppAction("Logs","≡",logsDecision)}
 
@@ -1639,7 +1639,7 @@ function renderAppDetail(app,hosts){
                     ? `<button class="action-btn update-action-btn"
                                onclick="openAppUpdate('${appKey}')">
                          <span class="action-icon">↑</span>
-                         Actualitzar
+                         ${esc(window.PCCI18n.t("Actualitzar"))}
                        </button>`
                     : blockedAppAction("Actualitzar","↑",updateDecision,"update-action-btn")
                   : ""
@@ -1649,7 +1649,7 @@ function renderAppDetail(app,hosts){
                 ? `<button class="action-btn danger"
                            onclick="openAppUninstall(${app.ct},'${esc(app.name)}')">
                      <span class="action-icon">×</span>
-                     Desinstal·lar
+                     ${esc(window.PCCI18n.t("Desinstal·lar"))}
                    </button>`
                 : blockedAppAction("Desinstal·lar","×",uninstallDecision,"danger")}
             `;

@@ -1,0 +1,153 @@
+/* Runtime DOM regression for persisted official widgets and Settings.
+ * The fixture scripts are extracted from the shipped backend, not reimplemented.
+ * jsdom is a CI-only dependency; nothing is added to the deployed application.
+ */
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const path=require("node:path");
+const {JSDOM,VirtualConsole}=require("jsdom");
+const read=file=>fs.readFileSync(path.join(__dirname,"..",file),"utf8");
+const source=read("static/js/control-center.js");
+const i18n=read("static/js/i18n.js");
+const backend=read("app/overview_widgets.py");
+function section(start,end){
+  const a=source.indexOf(start),b=source.indexOf(end,a+start.length);
+  assert.ok(a>=0&&b>a,start);
+  return source.slice(a,b);
+}
+const appLine=backend.split("\n").find(line=>line.startsWith("OFFICIAL_WIDGETS = json.loads("));
+const original=JSON.parse(JSON.parse(appLine.slice("OFFICIAL_WIDGETS = json.loads(".length,-1)));
+const scriptFromLine=line=>JSON.parse(line.slice(line.indexOf('"js":')+5,-1));
+const legacyRates=scriptFromLine(backend.split("\n").find(line=>line.includes("const points=new Map();")));
+const legacySSL=scriptFromLine(backend.split("\n").find(line=>line.includes("n.textContent=r.label;v.textContent=r.value;")));
+const currentRates=scriptFromLine(backend.split("\n").find(line=>line.includes("const io=pcc.provider==='overview.io'")));
+const errors=[];
+const virtualConsole=new VirtualConsole();
+virtualConsole.on("jsdomError",error=>errors.push(error));
+const dom=html=>new JSDOM(html,{url:"https://pcc.example.invalid/",runScripts:"dangerously",virtualConsole});
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+const locales=["ca","en","es","gl","eu"];
+const host=dom("<main id='content'></main>");
+const w=host.window;
+w.eval(i18n);
+w.eval(section("function esc(value){","function bytes(v){"));
+w.eval(section("function overviewWidgetTitle(widget){","function overviewBackupAge("));
+w.eval(section("function overviewWidgetValueText(","function overviewWidgetInstanceId("));
+w.eval(section("function proxmoxSetupPanelHtml(){","function bindSetupDefaultEditing("));
+w.eval(section("function setupLocalizedText(","function managedHostCurrentStep("));
+w.onboardingMode="automatic";
+const i=w.PCCI18n;
+
+function fixture(provider,script,rows,extra={}){
+  const id=extra.id||provider;
+  const widget={id,provider,title:"Custom title",html:"<main></main>",css:"",js:script,selection:extra.selection||[],...extra};
+  // Keep the legacy script distinct from the current catalog: exercise the
+  // compatibility path rather than silently replacing it with a new template.
+  const official={...widget,id:provider,title:"Default title",js:provider==="overview.io"||provider==="overview.traffic"?currentRates:""};
+  w.overviewCache={widget_catalog:[official]};
+  const model={zones:[{id:"persisted-instance",config:{widget},widgets:rows}]};
+  w.overviewActiveModel=()=>model;
+  w.document.getElementById("content").innerHTML='<iframe data-programmable-widget="persisted-instance"></iframe>';
+  const before=JSON.stringify(widget),rawRows=JSON.stringify(rows);
+  w.mountProgrammableWidgets();
+  const frame=w.document.querySelector("iframe");
+  assert.ok(frame.srcdoc.includes(script),"persisted widget source was rewritten");
+  assert.equal(w.overviewWidgetTitle(widget),"Custom title");
+  assert.equal(JSON.stringify(widget),before,"saved widget modified");
+  assert.equal(JSON.stringify(rows),rawRows,"raw provider data modified");
+  return {inner:dom(frame.srcdoc),rawRows,rows,widget,frame,model};
+}
+async function run(){
+  await tick();
+  for(const locale of locales){
+    i.setLocale(locale);
+    // App status: execute the legacy template including its original health
+    // comparison and click action. An app name equal to a translation key must
+    // remain untouched.
+    const appRows=[{id:"201/demo",label:"En execució",value:"En execució",status:"En execució"}];
+    const app=fixture("apps.status",original["apps.status"].js.replace("const root=document","const root = document"),appRows,{selection:["201/demo"]});
+    await tick();
+    const appDoc=app.inner.window.document;
+    assert.equal(appDoc.querySelector("button strong").textContent,"En execució",locale+" app name");
+    assert.equal(appDoc.querySelector("button small").textContent,"● "+i.t("En execució"),locale+" running");
+    assert.equal(appDoc.querySelector("button small").className,"good");
+    const messages=[];
+    app.inner.window.addEventListener("message",e=>messages.push(e.data));
+    appDoc.querySelector("button").click();
+    await new Promise(resolve=>setTimeout(resolve,10));
+    assert.ok(messages.some(x=>x.type==="pcc-widget-navigate"&&x.id==="201/demo"),"navigation");
+    const next=[{...appRows[0],value:"Aturada",status:"Aturada"}];
+    app.inner.window.dispatchEvent(new app.inner.window.MessageEvent("message",{source:app.inner.window,data:{type:"pcc-widget-data",rows:next}}));
+    await tick();
+    assert.equal(appDoc.querySelector("button small").textContent,"● "+i.t("Aturada"));
+    assert.equal(appDoc.querySelector("button small").className,"bad");
+    assert.equal(JSON.stringify(appRows),app.rawRows);
+    app.inner.window.close();
+
+    for(const provider of ["overview.io","overview.traffic"]){
+      // A whitespace variation is representative of older persisted scripts
+      // not recognized by the historical exact-source upgrade heuristics.
+      const legacy=legacyRates.replace("const points=new Map()","const points = new Map()");
+      const f=fixture(provider,legacy,[{id:"nic0",label:"Lectura",status:"OK",value:"0.25 MiB/s · 0.50 MiB/s",rates:[262144,524288],history:[]}]);
+      await tick();
+      const doc=f.inner.window.document;
+      const labels=Array.from(doc.querySelectorAll(".pair .muted"),x=>x.textContent);
+      const keys=provider==="overview.io"?["Lectura","Escriptura"]:["↓ Recepció","↑ Enviament"];
+      for(const key of keys)assert.ok(labels.includes(i.t(key)),locale+" "+provider+" "+key);
+      assert.ok(Array.from(doc.querySelectorAll("main > span"),x=>x.textContent).includes(i.t("Suma dels elements seleccionats")));
+      assert.equal(doc.querySelector(".detail span").textContent,"Lectura","interface name is data");
+      assert.ok(doc.querySelector(".pair b").textContent.length);
+      f.inner.window.close();
+    }
+
+    const sslRows=[{id:"example.test",label:"example.test",value:"21 dies",status:"Avís"},{id:"expired.test",label:"expired.test",value:"Caducat",status:"Crític"},{id:"missing.test",label:"missing.test",value:"Sense certificat",status:"Avís"},{id:"one.test",label:"one.test",value:"1 dies",status:"Avís"}];
+    const ssl=fixture("overview.ssl",legacySSL.replace("const root=document","const root = document"),sslRows);
+    await tick();
+    const sslDoc=ssl.inner.window.document;
+    assert.deepEqual(Array.from(sslDoc.querySelectorAll("header span"),x=>x.textContent),[i.t("{count} dies",{count:21}),i.t("Caducat"),i.t("Sense certificat"),i.t("{count} dia",{count:1})],locale+" SSL");
+    assert.equal(sslDoc.querySelector("header strong").textContent,"example.test");
+    assert.equal(sslDoc.querySelector("header span").className,"warn");
+    assert.equal(JSON.stringify(sslRows),ssl.rawRows);
+    ssl.inner.window.close();
+
+    // Verify the visible Settings content, not the Catalan keys in attributes.
+    const journey={setup:{setup_required:false},prominent:false,items:[
+      {id:"proxmox",label:"Proxmox",summary:"Connectat",state:"ready"},
+      {id:"containers",label:"Containers",summary:"Ready · 13 recursos",state:"ready"},
+      {id:"apps",label:"Apps",summary:"Ready · 6 Managed App Host",summary_key:"Ready · {count} Managed App Host",summary_params:{count:6},state:"ready",optional:true,action:"managed_app_host"},
+      {id:"network",label:"Xarxa",summary:"Disponible",state:"ready",optional:true},
+      {id:"proxy",label:"Proxy / Dominis",summary:"Disponible",state:"ready",optional:true},
+      {id:"disks",label:"Discos",summary:"Disponible",state:"ready"}
+    ]};
+    const content=w.document.getElementById("content");
+    content.innerHTML=w.systemSetupHtml(journey);
+    i.apply();
+    assert.equal(content.querySelector("h2").textContent,i.t("Estat i capacitats del sistema"));
+    assert.equal(content.querySelector(".overview-progress-state").textContent,i.t("Nucli preparat"));
+    const summaries=Array.from(content.querySelectorAll(".overview-journey-item > div:first-of-type > span"),x=>x.textContent);
+    assert.ok(summaries.includes(i.t("Ready · {count} recursos",{count:13})),locale+" containers");
+    assert.ok(summaries.includes(i.t("Ready · {count} Managed App Host",{count:6})),locale+" apps");
+    assert.ok(Array.from(content.querySelectorAll(".overview-journey-item strong"),x=>x.textContent).includes(i.t("Xarxa")));
+    assert.equal(content.querySelector("[data-open-managed-host-workspace]").textContent,i.t("Gestionar hosts"));
+    assert.ok(Array.from(content.querySelectorAll(".overview-journey-item em"),x=>x.textContent).includes(i.t("Necessari")));
+
+    // A locale change on the existing DOM must preserve input contents.
+    content.innerHTML=w.systemSetupHtml({setup:{setup_required:true},prominent:true,items:[]});
+    const input=content.querySelector("#setupAdminPassword");
+    input.value="fixture-not-a-real-secret";
+    const nextLocale=locales[(locales.indexOf(locale)+1)%locales.length];
+    i.setLocale(nextLocale);
+    assert.equal(content.querySelector("#setupAdminPassword"),input);
+    assert.equal(input.value,"fixture-not-a-real-secret");
+    assert.equal(content.querySelector("h2").textContent,i.t("Connecta Proxmox"));
+  }
+  i.setLocale("en");
+  const custom=fixture("apps.status",original["apps.status"].js,[{id:"201/demo",label:"En execució",value:"En execució"}],{id:"custom.apps",selection:["201/demo"]});
+  await tick();
+  assert.equal(custom.inner.window.document.querySelector("button small").textContent,"● En execució","custom source must not be automatically rewritten");
+  custom.inner.window.close();
+  assert.equal(errors.length,0,errors.map(e=>e.message).join("\n"));
+  host.window.close();
+  console.log("i18n runtime DOM checks passed in all five locales");
+}
+run().catch(error=>{console.error(error);host.window.close();process.exitCode=1;});

@@ -8785,8 +8785,12 @@ function mountProgrammableWidgets(){
     frame.onload=()=>{const current=overviewActiveModel()?.zones?.find(z=>z.id===frame.dataset.programmableWidget);if(current)frame.contentWindow.postMessage({type:"pcc-widget-data",rows:current.widgets||[]},"*");};
     const bootstrap="const data="+encode(payload)+";const listeners=new Set();window.pcc=Object.freeze({data:()=>Promise.resolve(data.rows),subscribe:fn=>{listeners.add(fn);return ()=>listeners.delete(fn)},settings:()=>data.settings,locale:data.locale,t:(key,params)=>{const value=Object.hasOwn(data.messages,key)?data.messages[key]:key;return params?value.replace(/\\{(\\w+)\\}/g,(m,k)=>Object.hasOwn(params,k)?String(params[k]):m):value},display:value=>("+overviewWidgetValueText.toString()+")(data.provider,value,window.pcc.t),provider:data.provider,navigate:id=>parent.postMessage({type:'pcc-widget-navigate',id},'*')});window.addEventListener('message',e=>{if(e.source!==parent||e.data?.type!=='pcc-widget-data'||!Array.isArray(e.data.rows)||JSON.stringify(data.rows)===JSON.stringify(e.data.rows))return;data.rows=e.data.rows;for(const fn of listeners)try{fn(data.rows)}catch(err){console.error(err)}});";
     const presentation=officialPresentation?"\n("+function(localize,valueText){
-      const update=()=>localize(document,pcc.provider,pcc.t,valueText);
-      new MutationObserver(update).observe(document.body,{subtree:true,childList:true,characterData:true});
+      const root=document;
+      const sdk=pcc;
+      const update=()=>{if(root.body?.isConnected)localize(root,sdk.provider,sdk.t,valueText);};
+      const observer=new MutationObserver(update);
+      observer.observe(root.body,{subtree:true,childList:true,characterData:true});
+      window.addEventListener("pagehide",()=>observer.disconnect(),{once:true});
       update();
     }.toString()+")("+localizeOfficialWidgetDom.toString()+","+overviewWidgetValueText.toString()+");":"";
     const script=bootstrap+presentation+"\n"+(widget.js||"");

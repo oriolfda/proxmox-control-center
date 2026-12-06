@@ -320,3 +320,14 @@ assert.ok(source.includes('function reviewAppUpdate(){\n  if(selectedApp)openApp
 for(const action of ["start","stop","restart","logs","update","uninstall"]){assert.ok(source.includes('appOperationDecision(app,"'+action+'")'));assert.ok(source.includes(action+'Decision.allowed'));}
 assert.ok(source.includes('try{await ensureDiscoverCatalog();}catch(error){console.warn("Discovery catalog unavailable",error);}'));
 for(const locale of Object.keys(i.catalogs)){i.setLocale(locale);assert.ok(!i.t("CT{ct} no respon. Es mostren les últimes dades conegudes.",{ct:201}).includes("{ct}"));assert.ok(i.t("Policy {policy} · {reason}",{policy:"readonly",reason:"example"}).includes("readonly"));}i.setLocale("ca");
+
+// Check backend-supplied official widget titles, validation errors and script keys.
+const widgetBackend=fs.readFileSync(path.join(__dirname,"../app/overview_widgets.py"),"utf8");
+const requireCatalogKey=key=>{for(const [locale,catalog] of Object.entries(i.catalogs))assert.ok(Object.hasOwn(catalog,key),locale+": "+key);};
+for(const match of widgetBackend.slice(0,widgetBackend.indexOf("FIELDS")).matchAll(/(?:\(|\[)\s*"(?:overview|apps|containers|disks|backups|projects|network|proxy)",\s*"([^"]+)"/g))requireCatalogKey(match[1]);
+for(const match of widgetBackend.matchAll(/raise ValueError\("([^"]+)"\)/g))requireCatalogKey(match[1]);
+for(const match of widgetBackend.matchAll(/pcc\.t\('([^']+)'/g))requireCatalogKey(match[1]);
+for(const match of source.matchAll(/setAttribute\("(?:aria-label|title|placeholder)",\s*"([^"]+)"\)/g))assert.ok(!/[a-zÀ-ž]{3}/.test(match[1]),"Unlocalized accessibility label: "+match[1]);
+assert.ok(source.includes('data-i18n-preserve'));
+assert.ok(source.includes('widget.title===official.title?window.PCCI18n.t(official.title):widget?.title'));
+assert.ok(source.includes('payload.settings,payload.locale'));

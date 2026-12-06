@@ -48,3 +48,11 @@ const placeholders=value=>Array.from(value.matchAll(/\{\w+\}/g),m=>m[0]).sort();
 for(const [key,value] of Object.entries(i.catalogs.ca))for(const [locale,catalog] of Object.entries(i.catalogs))assert.deepEqual(placeholders(catalog[key]),placeholders(value),locale+": "+key);
 for(const locale of Object.keys(i.catalogs)){assert.ok(i.setLocale(locale));assert.equal(i.t("Xarxa"),i.catalogs[locale].Xarxa);}
 i.setLocale("ca");
+
+// Existing literal leaf exceptions; new literals require explicit review.
+const literalLeafBaseline=new Set(["Accés efímer preparat. PCC no necessita cap password.","Aplicacions a seguir (màxim 3)","Aquesta vista serà la següent fase del Control Center.","Català","Comprovant si PCC ja pot connectar i executant la inspecció dependent…","Default Orchestrator","English","Español","Euskara","Forgejo / qa","Galego","He revisat el resum i autoritzo els canvis indicats per a tots els hosts preparables.","Inclou canvis PVE/LXC i un reinici només quan apareixen al pla.","Lliure","Magnetic","Managed App Host","Mbps","No es repetirà el canvi de features; després PCC esperarà que el contenidor torni a estar running.","PCC comprova Proxmox i continuarà automàticament quan el guest estigui preparat.","PCC els explicarà al pla abans de demanar cap confirmació.","Physical","Pots seleccionar-ne un o diversos. PCC comprovarà què necessita cadascun abans de fer cap canvi.","Recomanat. Desactiva-ho només per un certificat self-signed que reconeixes i en el qual confies.","Rollback","Sense enllaços","Sticky","Technical","Token ID:","Torna aquí quan el contenidor estigui running.","User / realm:","controlcenter@pve","controlcenter@pve!pcc-token","degraded","healthy","pcc-token","problem","restarting","running","stale","starting","stopped","stopping","unhealthy","● Degraded","● Healthy","● Problem","● Running","● Starting","● Stopped","● Unhealthy","✓ Preflight read-only completat"]);
+for(const match of source.matchAll(/<([a-z][\w-]*)([^<>]*?)>([^<>{}$\n`"']{2,100})<\/\1>/gi)){
+ const [,tag,attrs,raw]=match;
+ if(/data-i18n/.test(attrs)||!/[a-zÀ-ž]{3}/.test(raw))continue;
+ assert.ok(literalLeafBaseline.has(raw.trim()),"New untranslated literal leaf: "+raw.trim());
+}

@@ -739,7 +739,7 @@ function renderResourceDetail(x){
             </div>
           </div>
           <button type="button" class="mini-btn app-policy-configure"
-                  onclick="openContainerAppPolicyDialog('${esc(x.id)}')">Configurar</button>
+                  onclick="openContainerAppPolicyDialog('${esc(x.id)}')" data-i18n="Configurar">Configurar</button>
         </div>
       `:""}
 
@@ -5326,7 +5326,7 @@ function showDiscoverInstallDialog(app,state={}){
               ${compatibleTargets.map(item=>`
                 <button type="button" class="discover-install-target-option ${Number(item.vmid)===Number(effectiveTarget.vmid)?"selected":""}"
                         onclick="selectDiscoverInstallTarget(${Number(item.vmid)})">
-                  <span><strong>CT${item.vmid} · ${esc(item.name||"")}</strong>${Number(item.vmid)===Number(target?.vmid)?'<em>Recomanat</em>':''}</span>
+                  <span><strong>CT${item.vmid} · ${esc(item.name||"")}</strong>${Number(item.vmid)===Number(target?.vmid)?'<em data-i18n="Recomanat">Recomanat</em>':''}</span>
                   <small>${esc((item.reasons||[]).join(" · ")||"Host compatible")}</small>
                 </button>
               `).join("")}
@@ -5954,7 +5954,7 @@ function showDiscoverInstallConfiguration(){
 
         ${advanced.length ? `
           <details class="discover-install-advanced">
-            <summary>Opcions avançades</summary>
+            <summary data-i18n="Opcions avançades">Opcions avançades</summary>
             <div class="discover-install-advanced-body">
               ${discoverInstallGroupSections(advanced)}
             </div>
@@ -8282,12 +8282,12 @@ function overviewZoneHtml(zone,journey){
       }
 
       <div class="overview-zone-actions">
-        ${zone.type==="widget" ? `<button class="mini-btn" data-widget-edit="${esc(zone.id)}">Configurar / exportar</button>` : ""}
+        ${zone.type==="widget" ? `<button class="mini-btn" data-widget-edit="${esc(zone.id)}" data-i18n="Configurar / exportar">Configurar / exportar</button>` : ""}
         <button class="mini-btn" data-zone-layout="${esc(zone.id)}">${Number(layout.w.toFixed(2))}×${Number(layout.h.toFixed(2))}</button>
-        <button class="mini-btn" data-zone-color="${esc(zone.id)}">Color</button>
-        <button class="mini-btn" data-zone-connect-selected="${esc(zone.id)}" hidden style="display:none">Connectar</button>
-        <button class="mini-btn" data-zone-disconnect="${esc(zone.id)}">Desconnectar</button>
-        <button class="mini-btn" data-zone-remove="${esc(zone.id)}">Treure</button>
+        <button class="mini-btn" data-zone-color="${esc(zone.id)}" data-i18n="Color">Color</button>
+        <button class="mini-btn" data-zone-connect-selected="${esc(zone.id)}" hidden style="display:none" data-i18n="Connectar">Connectar</button>
+        <button class="mini-btn" data-zone-disconnect="${esc(zone.id)}" data-i18n="Desconnectar">Desconnectar</button>
+        <button class="mini-btn" data-zone-remove="${esc(zone.id)}" data-i18n="Treure">Treure</button>
       </div>
       <i class="overview-resize-handle n" data-resize-zone="${esc(zone.id)}" data-resize-edge="n"></i>
       <i class="overview-resize-handle e" data-resize-zone="${esc(zone.id)}" data-resize-edge="e"></i>
@@ -8594,7 +8594,7 @@ function renderOverview(){
   document.getElementById("summary").insertAdjacentHTML("beforeend",`<div class="overview-controls" style="display:flex;align-items:center;gap:6px;margin:0;flex-wrap:wrap">
         
         ${overviewCustomize ? `
-          <button class="action-btn" id="overviewLibraryToggle" aria-expanded="${overviewLibraryOpen}">Biblioteca</button>
+          <button class="action-btn" id="overviewLibraryToggle" aria-expanded="${overviewLibraryOpen}" data-i18n="Biblioteca">Biblioteca</button>
           <label>
             Estil
             <select id="overviewRenderer">
@@ -8733,7 +8733,7 @@ function wireOverviewWidgetEditor(){
 
     const sslPicker=document.createElement("fieldset");
     sslPicker.style.cssText="margin:8px 0;display:grid;gap:5px";
-    sslPicker.innerHTML='<legend>Filtre de certificats SSL</legend><label>Caducitat propera: menys de <input type="number" min="1" max="3650" step="1" style="width:70px" data-ssl-days> dies</label>';
+    sslPicker.innerHTML='<legend data-i18n="Filtre de certificats SSL">Filtre de certificats SSL</legend><label>Caducitat propera: menys de <input type="number" min="1" max="3650" step="1" style="width:70px" data-ssl-days> dies</label>';
     const sslOptions=[["expired","Caducats"],["expiring","A punt de caducar"],["missing","Sense certificat"],["unknown","Caducitat no verificada"],["valid","Vigents"]];
     for(const [key,label] of sslOptions){const line=document.createElement("label"),cb=document.createElement("input");cb.type="checkbox";cb.dataset.sslFilter=key;line.append(cb,document.createTextNode(" "+label));sslPicker.append(line);}
     function syncSSL(){try{const w=JSON.parse(input.value);sslPicker.hidden=w.provider!=="overview.ssl";sslPicker.style.display=sslPicker.hidden?"none":"grid";sslPicker.querySelector("[data-ssl-days]").value=w.ssl_days??30;for(const cb of sslPicker.querySelectorAll("[data-ssl-filter]"))cb.checked=(w.ssl_filters??sslOptions.map(o=>o[0])).includes(cb.dataset.sslFilter);}catch(e){}}
@@ -9172,7 +9172,7 @@ function overviewCreateGhost(event,drag){
       ${overviewBadge("not_configured")}
     </header>
     <div class="overview-zone-body">
-      <div class="overview-muted">Configuració pendent.</div>
+      <div class="overview-muted" data-i18n="Configuració pendent.">Configuració pendent.</div>
     </div>` : source.innerHTML;
 
   document.body.appendChild(ghost);
@@ -10437,7 +10437,7 @@ function systemSetupHtml(journey,{embedded=false,focus=null}={}){
                 : ""}
               ${item.action==="managed_app_host"?managedAppHostSetupAction({inSetup:true}):""}
               ${item.action && item.action!=="managed_app_host" && item.id!=="proxmox" && item.state!=="ready"
-                ? (item.id==="network"?`<button class="action-btn" data-settings-tab="ssh">${esc(window.PCCI18n.t("Configurar accés SSH"))}</button>`:`<button class="action-btn" disabled>Configurar <small>Pendent</small></button>`)
+                ? (item.id==="network"?`<button class="action-btn" data-settings-tab="ssh">${esc(window.PCCI18n.t("Configurar accés SSH"))}</button>`:`<button class="action-btn" disabled>Configurar <small data-i18n="Pendent">Pendent</small></button>`)
                 : ""}
               ${item.optional && item.state==="setup_required" && !item.guidance_skipped
                 ? `<button class="mini-btn" data-skip-guidance="${esc(item.id)}">${esc(window.PCCI18n.t("Ara no"))}</button>`
@@ -10865,7 +10865,7 @@ function managedHostExistingAccessHtml(){
 
 function managedHostTechnicalPreflightHtml(preflight){
   return `<details class="managed-host-technical">
-    <summary>Detall tècnic del preflight</summary>
+    <summary data-i18n="Detall tècnic del preflight">Detall tècnic del preflight</summary>
     ${preflight.host_key?.fingerprints?.length?`<div class="feature-state-detail">Fingerprint SSH: <code>${esc(preflight.host_key.fingerprints.join(", "))}</code></div>`:""}
     <div class="managed-host-checks">
       ${(preflight.checks||[]).map(item=>`<div class="managed-host-check ${esc(item.status)}">
@@ -10905,7 +10905,7 @@ function managedHostBootstrapHtml(setup,preflight){
     <p>PCC ha preparat l'ordre, però encara no s'ha modificat <strong>${esc(selected?.name||"el guest")}</strong>.</p>
     <ol class="managed-host-manual-steps">
       <li>Obre el Shell del node Proxmox <strong>${esc(setup.bootstrap.node)}</strong>.</li>
-      <li>Copia i executa aquesta ordre:</li>
+      <li data-i18n="Copia i executa aquesta ordre:">Copia i executa aquesta ordre:</li>
     </ol>
     ${setup.bootstrapCollapsed?`<div class="setup-feedback success"><strong data-i18n="✓ Ordre copiada">✓ Ordre copiada</strong><small>L'ordre queda plegada perquè puguis continuar. <button class="mini-btn" data-managed-host-show-bootstrap data-i18n="Mostrar instruccions">Mostrar instruccions</button></small></div>`:`<pre class="managed-host-command">${esc(setup.bootstrap.command)}</pre>
     <div class="managed-host-bootstrap-actions">
@@ -10918,7 +10918,7 @@ function managedHostBootstrapHtml(setup,preflight){
     ${verification?.status==="failed"?`<div class="setup-feedback error" role="alert"><strong>${esc(pccDisplayMessage(verification.message))}</strong>${verification.detail?`<small>${esc(verification.detail)}</small>`:""}</div>`:""}
     ${managedHostInlineActionButtonsHtml(setup,preflight.next_action||{})}
     <details class="managed-host-technical">
-      <summary>Detall tècnic i verificació</summary>
+      <summary data-i18n="Detall tècnic i verificació">Detall tècnic i verificació</summary>
       <p>Node <strong>${esc(setup.bootstrap.node)}</strong>. Es crea una clau efímera i un usuari temporal restringit a l'script de preparació; la clau privada no surt del backend.</p>
       <div class="setup-form">
         <label>Adreça SSH<input id="managedHostBootstrapAddress" value="${esc(setup.address||preflight.suggested_addresses?.[0]||"")}" autocomplete="off"></label>
@@ -10939,7 +10939,7 @@ function managedHostAssistedActionHtml(setup,preflight){
     <p>${esc(nextAction.detail)}</p>
     <ol class="managed-host-manual-steps">
       <li>Obre el Shell del node Proxmox <strong>${esc(action.node)}</strong>.</li>
-      <li>Copia i executa aquesta ordre:</li>
+      <li data-i18n="Copia i executa aquesta ordre:">Copia i executa aquesta ordre:</li>
     </ol>
     <pre class="managed-host-command">${esc(action.command||"")}</pre>
     <div class="managed-host-bootstrap-actions">
@@ -10947,11 +10947,11 @@ function managedHostAssistedActionHtml(setup,preflight){
       ${managedHostCopyFeedbackHtml(setup,"assisted")}
     </div>
     <div class="managed-host-manual-return"><strong>3.</strong><span>Torna aquí i prem «Ja he executat l'ordre · Verificar i continuar».</span></div>
-    ${verification?.status==="checking"?`<div class="setup-feedback info" role="status">Tornant a consultar Proxmox…</div>`:""}
+    ${verification?.status==="checking"?`<div class="setup-feedback info" role="status" data-i18n="Tornant a consultar Proxmox…">Tornant a consultar Proxmox…</div>`:""}
     ${verification?.status==="failed"?`<div class="setup-feedback error" role="alert"><strong>${esc(pccDisplayMessage(verification.message))}</strong>${verification.detail?`<small>${esc(verification.detail)}</small>`:""}</div>`:""}
     ${managedHostInlineActionButtonsHtml(setup,nextAction)}
     <details class="managed-host-technical">
-      <summary>Detall / Fer-ho manualment</summary>
+      <summary data-i18n="Detall / Fer-ho manualment">Detall / Fer-ho manualment</summary>
       <p>L'ordre llegeix les features actuals, modifica només les requerides i verifica el resultat. Les altres features es conserven.</p>
       ${(action.manual_alternative||[]).length?`<ol>${action.manual_alternative.map(item=>`<li>${esc(item)}</li>`).join("")}</ol>`:""}
     </details>
@@ -10968,7 +10968,7 @@ function managedHostRestartActionHtml(setup,preflight){
     <div class="managed-host-result-head"><h3>${esc(nextAction.title)}</h3><span class="overview-badge temporary_access" data-i18n="Reinici pendent">Reinici pendent</span></div>
     <p>${esc(nextAction.detail)}</p>
     ${automatic?`<div class="managed-host-deferred-summary"><strong data-i18n="PCC pot executar el reinici">PCC pot executar el reinici</strong><span>No es repetirà el canvi de features; després PCC esperarà que el contenidor torni a estar running.</span></div>`:`
-      <ol class="managed-host-manual-steps"><li>Obre el Shell del node Proxmox <strong>${esc(restart.node)}</strong>.</li><li>Copia i executa aquesta ordre:</li></ol>
+      <ol class="managed-host-manual-steps"><li>Obre el Shell del node Proxmox <strong>${esc(restart.node)}</strong>.</li><li data-i18n="Copia i executa aquesta ordre:">Copia i executa aquesta ordre:</li></ol>
       <pre class="managed-host-command">${esc(restart.command||"")}</pre>
       <div class="managed-host-bootstrap-actions"><button class="action-btn primary" data-managed-host-copy-restart data-i18n="Copiar ordre">Copiar ordre</button>${managedHostCopyFeedbackHtml(setup,"restart")}</div>
       <div class="managed-host-manual-return"><strong>3.</strong><span>Torna aquí quan el contenidor estigui running.</span></div>`}
@@ -11031,7 +11031,7 @@ function managedHostSessionHtml(session,selected){
       </div>`).join("")}</div>
     ${session.error?`<div class="setup-feedback error" role="alert"><strong>${esc(pccDisplayMessage("La fase no s'ha pogut completar."))}</strong><small>${esc(pccDisplayMessage(session.error))}</small></div>`:""}
     ${session.status==="completed"?`<div class="setup-feedback success"><strong data-i18n="Managed App Host validat i registrat.">Managed App Host validat i registrat.</strong><small>Apps ja reconeix ${esc(name)} com a host managed.</small></div>`:""}
-    ${managedHostSetup.plan?`<details class="managed-host-technical managed-host-operation-plan"><summary>Pla i rollback</summary>${managedHostPlanDetailsHtml(managedHostSetup.plan)}</details>`:""}
+    ${managedHostSetup.plan?`<details class="managed-host-technical managed-host-operation-plan"><summary data-i18n="Pla i rollback">Pla i rollback</summary>${managedHostPlanDetailsHtml(managedHostSetup.plan)}</details>`:""}
   </div>`;
 }
 
@@ -11735,16 +11735,16 @@ function renderSetupRecovery(status){
   document.getElementById("content").innerHTML=`
     <section class="setup-shell recovery">
       <div class="setup-panel">
-        <div class="setup-kicker">Site Configuration</div>
+        <div class="setup-kicker" data-i18n="Site Configuration">Site Configuration</div>
         <h2>${esc(window.PCCI18n.t("No s'ha iniciat l'onboarding"))}</h2>
         <p>
           ${esc(setupReasonText(status.reason))}
           Control Center no substituirà aquesta configuració per una de buida.
         </p>
         <dl class="setup-state-list">
-          <div><dt>Estat</dt><dd>${esc(status.site_config.status)}</dd></div>
-          <div><dt>Fitxer</dt><dd>${esc(status.site_config.path||"—")}</dd></div>
-          <div><dt>Error</dt><dd>${esc(pccDisplayMessage(status.site_config.error||"—"))}</dd></div>
+          <div><dt data-i18n="Estat">Estat</dt><dd>${esc(status.site_config.status)}</dd></div>
+          <div><dt data-i18n="Fitxer">Fitxer</dt><dd>${esc(status.site_config.path||"—")}</dd></div>
+          <div><dt data-i18n="Error">Error</dt><dd>${esc(pccDisplayMessage(status.site_config.error||"—"))}</dd></div>
         </dl>
       </div>
     </section>`;
@@ -11762,7 +11762,7 @@ function renderOnboarding(status){
   document.getElementById("content").innerHTML=`
     <section class="setup-shell">
       <div class="setup-panel">
-        <div class="setup-kicker">Proxmox provider</div>
+        <div class="setup-kicker" data-i18n="Proxmox provider">Proxmox provider</div>
         <h2>${esc(window.PCCI18n.t("Connecta el teu servidor o cluster Proxmox"))}</h2>
         <p>
           Control Center necessita un API token dedicat per llegir inventari
@@ -13127,7 +13127,7 @@ async function render(){
   if(renderedPage!==page){
     renderedPage=page;
     setHead(featureLabel(page==="settings"?"Configuració":page),"");
-    document.getElementById("content").innerHTML='<div class="card" role="status">Carregant dades…</div>';
+    document.getElementById("content").innerHTML='<div class="card" role="status" data-i18n="Carregant dades…">Carregant dades…</div>';
   }
   try{
     if(!featureStateCache||!setupStatusCache){if(!await refreshGlobalState())return;}

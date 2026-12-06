@@ -493,7 +493,7 @@ async function loadContainerRuntimeHealth(resource){
       target.querySelector("[data-pcc-runtime-update]")?.addEventListener("click",()=>openPccRuntimeDialog(resource,data));
       return;
     }
-    target.innerHTML=`<div class="pcc-runtime-summary warning"><span><strong data-i18n="No s’ha pogut verificar la gestió PCC">No s’ha pogut verificar la gestió PCC</strong><small>${esc(health.detail||health.error||"Revisa la connectivitat del Managed App Host.")}</small></span></div>`;
+    target.innerHTML=`<div class="pcc-runtime-summary warning"><span><strong data-i18n="No s’ha pogut verificar la gestió PCC">No s’ha pogut verificar la gestió PCC</strong><small>${esc(health.detail||health.error||window.PCCI18n.t("Revisa la connectivitat del Managed App Host."))}</small></span></div>`;
   }catch(error){
     if(token!==containerRuntimeHealthToken)return;
     target.innerHTML=`<div class="pcc-runtime-summary warning"><span><strong data-i18n="Gestió PCC no disponible">Gestió PCC no disponible</strong><small>${esc(pccDisplayMessage(error?.message||"No s’ha pogut comprovar el runtime del host."))}</small></span></div>`;
@@ -7252,7 +7252,7 @@ function renderDiscoverList(){
 
   const count=document.getElementById("discoverCount");
   if(count)
-    count.textContent=`${filtered.length} ${filtered.length===1?"app":"apps"}`;
+    count.textContent=window.PCCI18n.t(filtered.length===1?"{count} app":"{count} apps",{count:filtered.length});
 
   if(q || discoverCategory){
     const title=q
@@ -10484,7 +10484,7 @@ function managedHostStepsHtml(setup=managedHostSetup){
 
 function managedHostWorkspaceFooterHtml(setup=managedHostSetup){
   if(setup.batchActive&&setup.batchBootstrap&&!setup.selected&&!setup.batchPlans){
-    return `<span class="managed-host-footer-status">${setup.bootstrapCollapsed?"Ordre copiada. Executa-la al PVE i després verifica tots els accessos.":"Copia i executa l'ordre al PVE."}</span><button class="action-btn ${setup.bootstrapCollapsed?"managed-host-primary-action":""}" data-managed-host-batch-verify>Ja he executat l'ordre · Verificar tots</button>`;
+    return `<span class="managed-host-footer-status">${esc(window.PCCI18n.t(setup.bootstrapCollapsed?"Ordre copiada. Executa-la al PVE i després verifica tots els accessos.":"Copia i executa l'ordre al PVE."))}</span><button class="action-btn ${setup.bootstrapCollapsed?"managed-host-primary-action":""}" data-managed-host-batch-verify data-i18n="Ja he executat l'ordre · Verificar tots">Ja he executat l'ordre · Verificar tots</button>`;
   }
   if(setup.batchActive&&setup.batchPlans&&!setup.batchRun){
     const executable=Object.values(setup.batchPlans).filter(x=>x.plan?.executable).length;
@@ -11260,7 +11260,7 @@ async function startManagedHostBatchPreparation(rerender){
         temporary_access:{address:item.entry.address,port:item.entry.port,user:"",password:"",host_key_fingerprint:item.entry.host_key_fingerprint||"",bootstrap_id:item.entry.id||null}
       });
       const session=await waitManagedHostSession(data.session_id,()=>rerender());
-      if(session.status!=="completed")throw new Error(session.error||`Preparació ${session.status}`);
+      if(session.status!=="completed")throw new Error(session.error||window.PCCI18n.t("Preparació {status}",{status:session.status}));
       managedHostSetup.batchRun.ok+=1;
       if(!managedHostSetup.batchCompleted.includes(id))managedHostSetup.batchCompleted.push(id);
     }catch(error){managedHostSetup.batchRun.failed.push({id,name:candidate.name,error:error.message||"Preparació fallida"});}

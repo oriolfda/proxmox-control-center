@@ -3,6 +3,12 @@
 "use strict";
 const catalogs={
   "ca": {
+    "Preparació {status}": "Preparació {status}",
+    "Copia i executa l'ordre al PVE.": "Copia i executa l'ordre al PVE.",
+    "Ordre copiada. Executa-la al PVE i després verifica tots els accessos.": "Ordre copiada. Executa-la al PVE i després verifica tots els accessos.",
+    "{count} apps": "{count} apps",
+    "{count} app": "{count} app",
+    "Revisa la connectivitat del Managed App Host.": "Revisa la connectivitat del Managed App Host.",
     "{count} hosts preparables. Una sola confirmació iniciarà el batch.": "{count} hosts preparables. Una sola confirmació iniciarà el batch.",
     "{count} host preparable. Una sola confirmació iniciarà el batch.": "{count} host preparable. Una sola confirmació iniciarà el batch.",
     "Inspeccionar {count} hosts →": "Inspeccionar {count} hosts →",
@@ -1100,6 +1106,12 @@ const catalogs={
     "{size} assignats": "{size} assignats"
   },
   "en": {
+    "Preparació {status}": "Preparation {status}",
+    "Copia i executa l'ordre al PVE.": "Copy and run the command on PVE.",
+    "Ordre copiada. Executa-la al PVE i després verifica tots els accessos.": "Command copied. Run it on PVE and then verify all access.",
+    "{count} apps": "{count} apps",
+    "{count} app": "{count} app",
+    "Revisa la connectivitat del Managed App Host.": "Check Managed App Host connectivity.",
     "{count} hosts preparables. Una sola confirmació iniciarà el batch.": "{count} hosts ready for preparation. One confirmation starts the batch.",
     "{count} host preparable. Una sola confirmació iniciarà el batch.": "{count} host ready for preparation. One confirmation starts the batch.",
     "Inspeccionar {count} hosts →": "Inspect {count} hosts →",
@@ -2197,6 +2209,12 @@ const catalogs={
     "{size} assignats": "{size} allocated"
   },
   "es": {
+    "Preparació {status}": "Preparación {status}",
+    "Copia i executa l'ordre al PVE.": "Copia y ejecuta el comando en PVE.",
+    "Ordre copiada. Executa-la al PVE i després verifica tots els accessos.": "Comando copiado. Ejecútalo en PVE y después verifica todos los accesos.",
+    "{count} apps": "{count} aplicaciones",
+    "{count} app": "{count} aplicación",
+    "Revisa la connectivitat del Managed App Host.": "Revisa la conectividad del Managed App Host.",
     "{count} hosts preparables. Una sola confirmació iniciarà el batch.": "{count} hosts preparables. Una sola confirmación iniciará el lote.",
     "{count} host preparable. Una sola confirmació iniciarà el batch.": "{count} host preparable. Una sola confirmación iniciará el lote.",
     "Inspeccionar {count} hosts →": "Inspeccionar {count} hosts →",
@@ -3294,6 +3312,12 @@ const catalogs={
     "{size} assignats": "{size} asignados"
   },
   "gl": {
+    "Preparació {status}": "Preparación {status}",
+    "Copia i executa l'ordre al PVE.": "Copia e executa a orde no PVE.",
+    "Ordre copiada. Executa-la al PVE i després verifica tots els accessos.": "Orde copiada. Execútaa no PVE e despois verifica todos os accesos.",
+    "{count} apps": "{count} aplicacións",
+    "{count} app": "{count} aplicación",
+    "Revisa la connectivitat del Managed App Host.": "Revisa a conectividade do Managed App Host.",
     "{count} hosts preparables. Una sola confirmació iniciarà el batch.": "{count} hosts preparables. Unha soa confirmación iniciará o lote.",
     "{count} host preparable. Una sola confirmació iniciarà el batch.": "{count} host preparable. Unha soa confirmación iniciará o lote.",
     "Inspeccionar {count} hosts →": "Inspeccionar {count} hosts →",
@@ -4391,6 +4415,12 @@ const catalogs={
     "{size} assignats": "{size} asignados"
   },
   "eu": {
+    "Preparació {status}": "Prestaketa {status}",
+    "Copia i executa l'ordre al PVE.": "Kopiatu eta exekutatu komandoa PVE-n.",
+    "Ordre copiada. Executa-la al PVE i després verifica tots els accessos.": "Komandoa kopiatuta. Exekutatu PVE-n eta egiaztatu sarbide guztiak.",
+    "{count} apps": "{count} aplikazio",
+    "{count} app": "{count} aplikazio",
+    "Revisa la connectivitat del Managed App Host.": "Egiaztatu Managed App Host-aren konektibitatea.",
     "{count} hosts preparables. Una sola confirmació iniciarà el batch.": "{count} ostalari presta daitezke. Baieztapen bakarrak multzoa abiaraziko du.",
     "{count} host preparable. Una sola confirmació iniciarà el batch.": "{count} ostalari presta daiteke. Baieztapen bakarrak multzoa abiaraziko du.",
     "Inspeccionar {count} hosts →": "Ikuskatu {count} ostalari →",

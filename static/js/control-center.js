@@ -8191,10 +8191,27 @@ function overviewWidgetTitle(widget){
   const official=overviewCache?.widget_catalog?.find(w=>w.id===widget?.id&&w.provider===widget.provider);
   return official&&widget.title===official.title?window.PCCI18n.t(official.title):widget?.title;
 }
+
+// Known official script upgrades must retain the user's title, settings and layout.
+// Reverse only presentation wrappers to match the previous canonical source.
+function overviewLegacyWidgetSource(script){
+  return String(script||"").replace(/pcc\.t\(('(?:[^'\\]|\\.)*')\)/g,"$1")
+    .replace("pcc.t('Latència {value} ms',{value:Number(r.ping_ms).toFixed(1)})","'Latència '+Number(r.ping_ms).toFixed(1)+' ms'")
+    .replace("date.toLocaleString(pcc.locale)","date.toLocaleString('ca-ES')")
+    .replaceAll("pcc.t(r.value)","r.value")
+    .replaceAll("pcc.t(v||'No verificat')","v||'No verificat'")
+    .replace("pcc.t(rows[0]?.value||'Sense dades')","rows[0]?.value||'Sense dades'")
+    .replace("r.label+' '+pcc.t('historial real')","r.label+' historial real'")
+    .replace("r.label+' '+'historial real'","r.label+' historial real'")
+    .replace("pcc.t('{count} discos',{count:r.member_count})+' · '+r.health","r.member_count+' discos · '+r.health")
+    .replace("pcc.t('{percent}% ocupat',{percent:r.usage_percent})","r.usage_percent+'% ocupat'")
+    .replace("'Ús compartit'+' · '+r.pool","'Ús compartit · '+r.pool");
+}
 function overviewWidgetDefinition(zone){
   const widget=zone?.config?.widget;
   if(!widget)return widget;
   const official=overviewCache?.widget_catalog?.find(w=>w.id===widget.id);
+  if(official?.js&&widget.id===widget.provider&&widget.js===overviewLegacyWidgetSource(official.js))return {...widget,js:official.js};
   if(official?.html&&widget.id===widget.provider&&((widget.provider==="overview.resources"&&(widget.js?.includes("const sorted=[...valid]")||widget.js?.includes("const history=new Map();function render(rows)")||widget.js?.includes("const a=document.createElement(\'article\'),h=document.createElement(\'header\')")))||(widget.provider==="overview.deployments"&&widget.js?.includes("td.className=/^(Validat|Al dia)"))||(widget.provider==="overview.infrastructure"&&widget.js?.includes("Serveis disponibles"))))return {...widget,html:official.html,css:official.css,js:official.js};
   if(official?.html&&widget.id===widget.provider&&["overview.io","overview.traffic"].includes(widget.provider)&&widget.js?.includes("const points=new Map()")&&widget.js?.includes("Suma dels elements seleccionats"))return {...widget,html:official.html,css:official.css,js:official.js};
   if(widget.id==="disks.temperature"&&official?.html&&widget.js?.includes("Ús compartit")&&!widget.js.includes("member_count")&&widget.js.includes("const disk=document.createElement('div')"))return {...widget,html:official.html,css:official.css,js:official.js};
@@ -8667,6 +8684,7 @@ function renderOverview(){
 }
 
 
+document.addEventListener("change",event=>{if(event.target.matches("[data-pcc-locale]")&&currentPage==="overview")queueMicrotask(()=>renderOverview());});
 window.addEventListener("message",event=>{
   if(overviewCustomize||event.data?.type!=="pcc-widget-navigate")return;
   const frame=Array.from(document.querySelectorAll("[data-programmable-widget]")).find(f=>f.contentWindow===event.source);

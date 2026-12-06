@@ -105,3 +105,6 @@ assert.ok(!deployerSource.includes('(action==="deploy"?"Desplegar":"Validar")+" 
 // Catalog keys may be English; Catalan presentation values must be localized.
 assert.equal(i.catalogs.ca["Update completed"],"Actualització completada");
 assert.equal(i.catalogs.ca["Disk read"],"Lectura de disc");
+
+// Dialog helpers translate their static arguments and field captions centrally.
+for(const pattern of [/\bdialog\("([^"]+)"/g,/\bnotice\(mount,"([^"]+)"/g,/\b(?:confirmLabel|label|hint|placeholder):"([^"]+)"/g])for(const match of deployerSource.matchAll(pattern)){if(match[1]==="<your-value-here>")continue;for(const catalog of Object.values(i.catalogs))assert.ok(Object.hasOwn(catalog,match[1]),"Missing dialog caption: "+match[1]);}

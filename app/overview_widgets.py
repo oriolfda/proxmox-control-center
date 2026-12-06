@@ -113,6 +113,47 @@ for _rate_provider in ("overview.io", "overview.traffic"):
     OFFICIAL_WIDGETS[_rate_provider]["js"] = "function render(rows){const root=document.querySelector('main');root.replaceChildren();const io=pcc.provider==='overview.io',unit=io?'MiB/s':'Mb/s',scale=io?1/1048576:8/1000000,colors=['#71a6dc','#55c9a1'];const el=(tag,t,parent=root)=>{const e=document.createElement(tag);e.textContent=t;parent.append(e);return e};const valid=rows.filter(r=>Array.isArray(r.rates)&&r.rates.length===2);if(!valid.length){el('span','Sense dades');return}const totals=[0,0],history=new Map();for(const r of valid){r.rates.forEach((v,i)=>totals[i]+=v);for(const p of r.history||[]){const a=history.get(p.t)||[0,0];p.values.forEach((v,i)=>a[i]+=v);history.set(p.t,a)}}const series=[...history.entries()].sort((a,b)=>a[0]-b[0]);const max=Math.max(1,...series.flatMap(p=>p[1]),...totals);const pair=el('section','');pair.className='pair';for(let i=0;i<2;i++){const a=el('article','',pair);a.style.color=colors[i];el('small',(io?['Lectura','Escriptura']:['↓ Recepció','↑ Enviament'])[i],a);el('b',(totals[i]*scale).toFixed(2),a);el('small',unit,a)}const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 220 65');svg.setAttribute('preserveAspectRatio','none');const shape=(tag,attrs)=>{const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);svg.append(e)};for(const y of [2,32,62])shape('line',{x1:0,x2:220,y1:y,y2:y,stroke:'#40536a','stroke-opacity':'.5'});for(let i=0;i<2;i++){const coords=series.map(p=>[(p[0]-series[0][0])/(series.at(-1)[0]-series[0][0]||1)*216,62-p[1][i]/max*60]);if(coords.length>1){shape('polygon',{points:'0,65 '+coords.map(p=>p.join(',')).join(' ')+' 216,65',fill:colors[i],opacity:'.13'});shape('polyline',{points:coords.map(p=>p.join(',')).join(' '),fill:'none',stroke:colors[i],'stroke-width':2,'vector-effect':'non-scaling-stroke'})}shape('circle',{cx:216,cy:62-totals[i]/max*60,r:2.5,fill:colors[i]})}root.append(svg);for(const r of valid){const d=el('div','');d.className='detail';el('span',r.label,d);el('span',r.rates.map(v=>(v*scale).toFixed(2)).join(' / '),d)}}pcc.data().then(render);pcc.subscribe(render);"
     OFFICIAL_WIDGETS[_rate_provider]["css"] += "main{gap:5px}.pair b{font-size:20px;display:block}.pair small{display:block;font-size:10px}main>svg{width:100%;height:clamp(24px,22vh,90px);background:#0e1928;border-radius:4px}.detail{font-size:10px}"
 
+
+# Localize at presentation boundaries only. Raw provider values remain unchanged
+# for filtering, health classification, navigation and persisted selections.
+_WIDGET_VISIBLE_LITERALS = (
+    "Selecciona fins a 3 aplicacions a Configurar.", "Temperatura màxima dels membres",
+    "Ocupació no disponible", "Sense dades", "Pools ONLINE",
+    "Fonts de monitorització disponibles", "Serveis disponibles",
+    "Lectura", "Escriptura", "↓ Recepció", "↑ Enviament",
+    "Suma dels elements seleccionats", "Historial disponible · fins a 30 min",
+    "↓ Descàrrega", "↑ Pujada", "Projecte",
+)
+
+def localize_widget_script(script):
+    """Adapt official scripts (including legacy persisted versions) for the SDK."""
+    for label in _WIDGET_VISIBLE_LITERALS:
+        script = script.replace(repr(label), "pcc.t(" + repr(label) + ")")
+    replacements = (
+        ("'Latència '+Number(r.ping_ms).toFixed(1)+' ms'",
+         "pcc.t('Latència {value} ms',{value:Number(r.ping_ms).toFixed(1)})"),
+        ("date.toLocaleString('ca-ES')", "date.toLocaleString(pcc.locale)"),
+        ("status.textContent='● '+r.value", "status.textContent='● '+pcc.t(r.value)"),
+        ("td.title=v||'No verificat'", "td.title=pcc.t(v||'No verificat')"),
+        ("add('td',v||'No verificat',tr)", "add('td',pcc.t(v||'No verificat'),tr)"),
+        ("v.textContent=r.value", "v.textContent=pcc.t(r.value)"),
+        ("el('span',r.value,", "el('span',pcc.t(r.value),"),
+        ("el('div',r.value,", "el('div',pcc.t(r.value),"),
+        ("el('b',r.value,", "el('b',pcc.t(r.value),"),
+        ("rows[0]?.value||pcc.t('Sense dades')", "pcc.t(rows[0]?.value||'Sense dades')"),
+        ("r.label+' historial real'", "r.label+' '+pcc.t('historial real')"),
+        ("r.member_count+' discos · '+r.health", "pcc.t('{count} discos',{count:r.member_count})+' · '+r.health"),
+        ("'Ús compartit · '+r.pool", "pcc.t('Ús compartit')+' · '+r.pool"),
+        ("r.usage_percent+'% ocupat'", "pcc.t('{percent}% ocupat',{percent:r.usage_percent})"),
+    )
+    for original, localized in replacements:
+        script = script.replace(original, localized)
+    return script
+
+for _definition in OFFICIAL_WIDGETS.values():
+    _definition["js"] = localize_widget_script(_definition["js"])
+
+
 def widget_catalog():
     return [validate_widget(dict(schema_version=SCHEMA_VERSION, id=key,
                                  provider=key, title=label, **OFFICIAL_WIDGETS.get(key, {})))

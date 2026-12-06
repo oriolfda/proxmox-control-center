@@ -1492,19 +1492,19 @@ function renderAppDetail(app,hosts){
             let statusHtml;
 
             if(h.status==="stopped")
-              statusHtml='<div class="status stopped-text">● Stopped</div>';
+              statusHtml='<div class="status stopped-text" data-i18n="● Stopped">● Stopped</div>';
             else if(h.status==="healthy")
-              statusHtml='<div class="status ok">● Healthy</div>';
+              statusHtml='<div class="status ok" data-i18n="● Healthy">● Healthy</div>';
             else if(h.status==="running")
-              statusHtml='<div class="status ok">● Running</div>';
+              statusHtml='<div class="status ok" data-i18n="● Running">● Running</div>';
             else if(h.status==="starting")
-              statusHtml='<div class="status warn">● Starting</div>';
+              statusHtml='<div class="status warn" data-i18n="● Starting">● Starting</div>';
             else if(h.status==="degraded")
-              statusHtml='<div class="status warn">● Degraded</div>';
+              statusHtml='<div class="status warn" data-i18n="● Degraded">● Degraded</div>';
             else if(h.status==="unhealthy")
-              statusHtml='<div class="status ko">● Unhealthy</div>';
+              statusHtml='<div class="status ko" data-i18n="● Unhealthy">● Unhealthy</div>';
             else
-              statusHtml='<div class="status ko">● Problem</div>';
+              statusHtml='<div class="status ko" data-i18n="● Problem">● Problem</div>';
 
             return `
               ${statusHtml}
@@ -4199,41 +4199,41 @@ function renderAppsTable(){
             const action=(window.appActions||{})[key];
 
             if(action==="restarting")
-              return '<span class="state-dot busy"></span><span class="busy-text">restarting</span>';
+              return '<span class="state-dot busy"></span><span class="busy-text" data-i18n="restarting">restarting</span>';
 
             if(action==="starting")
-              return '<span class="state-dot busy"></span><span class="busy-text">starting</span>';
+              return '<span class="state-dot busy"></span><span class="busy-text" data-i18n="starting">starting</span>';
 
             if(action==="stopping")
-              return '<span class="state-dot busy"></span><span class="busy-text">stopping</span>';
+              return '<span class="state-dot busy"></span><span class="busy-text" data-i18n="stopping">stopping</span>';
 
             if(action==="failed")
-              return '<span class="state-dot"></span><span class="ko">problem</span>';
+              return '<span class="state-dot"></span><span class="ko" data-i18n="problem">problem</span>';
 
             const h=getAppHealth(a);
 
             if(offline)
-              return '<span class="state-dot warn"></span><span class="warn">stale</span>';
+              return '<span class="state-dot warn"></span><span class="warn" data-i18n="stale">stale</span>';
 
             if(h.status==="stopped")
-              return '<span class="state-dot stopped"></span><span class="stopped-text">stopped</span>';
+              return '<span class="state-dot stopped"></span><span class="stopped-text" data-i18n="stopped">stopped</span>';
 
             if(h.status==="healthy")
-              return '<span class="state-dot ok"></span><span class="ok">healthy</span>';
+              return '<span class="state-dot ok"></span><span class="ok" data-i18n="healthy">healthy</span>';
 
             if(h.status==="running")
-              return '<span class="state-dot ok"></span><span class="ok">running</span>';
+              return '<span class="state-dot ok"></span><span class="ok" data-i18n="running">running</span>';
 
             if(h.status==="starting")
-              return '<span class="state-dot warn"></span><span class="warn">starting</span>';
+              return '<span class="state-dot warn"></span><span class="warn" data-i18n="starting">starting</span>';
 
             if(h.status==="degraded")
-              return '<span class="state-dot warn"></span><span class="warn">degraded</span>';
+              return '<span class="state-dot warn"></span><span class="warn" data-i18n="degraded">degraded</span>';
 
             if(h.status==="unhealthy")
-              return '<span class="state-dot"></span><span class="ko">unhealthy</span>';
+              return '<span class="state-dot"></span><span class="ko" data-i18n="unhealthy">unhealthy</span>';
 
-            return '<span class="state-dot"></span><span class="ko">problem</span>';
+            return '<span class="state-dot"></span><span class="ko" data-i18n="problem">problem</span>';
           })()}
         </td>
         <td class="version" title="${esc(appVersion(a))}">${esc(appVersion(a))}</td>
@@ -7941,7 +7941,7 @@ async function loadProxy(){
 function placeholder(title,text){
   setHead(title,text);
   document.getElementById("content").innerHTML=
-    `<div class="card empty">Aquesta vista serà la següent fase del Control Center.</div>`;
+    `<div class="card empty" data-i18n="Aquesta vista serà la següent fase del Control Center.">Aquesta vista serà la següent fase del Control Center.</div>`;
 }
 
 async function loadFeatureState(){
@@ -8598,17 +8598,17 @@ function renderOverview(){
           <label>
             Estil
             <select id="overviewRenderer">
-              <option value="none" ${renderer==="none"?"selected":""}>Sense enllaços</option>
-              <option value="physical" ${renderer==="physical"?"selected":""}>Physical</option>
-              <option value="magnetic" ${renderer==="magnetic"?"selected":""}>Magnetic</option>
-              <option value="technical" ${renderer==="technical"?"selected":""}>Technical</option>
+              <option value="none" ${renderer==="none"?"selected":""} data-i18n="Sense enllaços">Sense enllaços</option>
+              <option value="physical" ${renderer==="physical"?"selected":""} data-i18n="Physical">Physical</option>
+              <option value="magnetic" ${renderer==="magnetic"?"selected":""} data-i18n="Magnetic">Magnetic</option>
+              <option value="technical" ${renderer==="technical"?"selected":""} data-i18n="Technical">Technical</option>
             </select>
           </label>
           <label>
             Posicionament
             <select id="overviewPositioning">
-              <option value="free" ${positioning==="free"?"selected":""}>Lliure</option>
-              <option value="sticky" ${positioning==="sticky"?"selected":""}>Sticky</option>
+              <option value="free" ${positioning==="free"?"selected":""} data-i18n="Lliure">Lliure</option>
+              <option value="sticky" ${positioning==="sticky"?"selected":""} data-i18n="Sticky">Sticky</option>
             </select>
           </label>
           <label>
@@ -8740,7 +8740,7 @@ function wireOverviewWidgetEditor(){
     sslPicker.onchange=()=>{try{const w=JSON.parse(input.value);w.ssl_days=Number(sslPicker.querySelector("[data-ssl-days]").value);w.ssl_filters=Array.from(sslPicker.querySelectorAll("[data-ssl-filter]:checked"),cb=>cb.dataset.sslFilter);input.value=JSON.stringify(w,null,2);error.textContent="";}catch(e){error.textContent=pccDisplayMessage(e.message);}};
     input.before(sslPicker);input.addEventListener("input",syncSSL);file.addEventListener("change",()=>{const f=file.files[0];if(f)f.text().then(()=>setTimeout(syncSSL,0));});syncSSL();
     if(initial?.id==="apps.status"){
-      const picker=document.createElement("fieldset");picker.innerHTML="<legend>Aplicacions a seguir (màxim 3)</legend>";
+      const picker=document.createElement("fieldset");picker.innerHTML="<legend data-i18n=\"Aplicacions a seguir (màxim 3)\">Aplicacions a seguir (màxim 3)</legend>";
       picker.style.cssText="max-height:180px;overflow:auto;margin:8px 0";
       const chosen=new Set(initial.selection||[]);
       for(const option of overviewCache?.widget_app_options||[]){
@@ -9889,7 +9889,7 @@ function settingsOrchestratorsHtml(data){
     <div class="settings-list">
       ${items.map(item=>item.integrated?`
         <div class="settings-row">
-          <div><strong>Default Orchestrator</strong><span>${esc(window.PCCI18n.t("Natiu · Integrat a PCC"))}</span>
+          <div><strong data-i18n="Default Orchestrator">Default Orchestrator</strong><span>${esc(window.PCCI18n.t("Natiu · Integrat a PCC"))}</span>
           <small>${esc(window.PCCI18n.t("Actualització i versió: amb PCC · Commit"))}: ${esc(String(item.commit||"unknown").slice(0,12))}</small>
           <small>${esc(window.PCCI18n.t("Desplegament QA · Validació · Promoció · Desplegament PROD"))}</small></div>
           <div class="settings-integration-actions"><span class="badge">${esc(item.status==="reachable"?window.PCCI18n.t("Disponible")+" · "+item.project_count+" "+window.PCCI18n.t("projectes"):window.PCCI18n.t("No disponible"))}</span></div>
@@ -10356,8 +10356,8 @@ pveum aclmod / -user controlcenter@pve -role PCCOperator
 pveum aclmod / -token 'controlcenter@pve!pcc-token' -role PCCOperator</pre>
         <p class="setup-identity-help">
           <code>controlcenter@pve!pcc-token</code> es divideix en
-          <strong>User / realm:</strong> <code>controlcenter@pve</code> i
-          <strong>Token ID:</strong> <code>pcc-token</code>.
+          <strong data-i18n="User / realm:">User / realm:</strong> <code>controlcenter@pve</code> i
+          <strong data-i18n="Token ID:">Token ID:</strong> <code>pcc-token</code>.
         </p>
         <div class="setup-form">
           <label>Proxmox URL<input id="setupProxmoxUrl" type="url" autocomplete="url" value="https://proxmox.example:8006" data-default-select="proxmox.example"></label>
@@ -10381,7 +10381,7 @@ pveum aclmod / -token 'controlcenter@pve!pcc-token' -role PCCOperator</pre>
           <label>Proxmox URL<input id="setupAutomaticUrl" type="url" autocomplete="url" value="https://proxmox.example:8006" data-default-select="proxmox.example"></label>
           <label>Administrador / realm<input id="setupAdminUser" autocomplete="username" value="root@pam"></label>
           <label class="setup-wide">Contrasenya temporal d'administració<input id="setupAdminPassword" type="password" autocomplete="current-password"></label>
-          <label class="setup-check"><input id="setupAutomaticVerifyTls" type="checkbox" checked><span>Verificar certificat TLS<small>Recomanat. Desactiva-ho només per un certificat self-signed que reconeixes i en el qual confies.</small></span></label>
+          <label class="setup-check"><input id="setupAutomaticVerifyTls" type="checkbox" checked><span>Verificar certificat TLS<small data-i18n="Recomanat. Desactiva-ho només per un certificat self-signed que reconeixes i en el qual confies.">Recomanat. Desactiva-ho només per un certificat self-signed que reconeixes i en el qual confies.</small></span></label>
         </div>
         <div class="setup-actions">
           <button id="setupAutomaticSubmit" class="action-btn primary">${esc(window.PCCI18n.t("Crear identitat PCC i connectar"))}</button>
@@ -10585,7 +10585,7 @@ function managedAppHostSetupHtml(){
   return `<section class="managed-host-wizard">
     ${selecting&&!setup.batchActive?`<div class="managed-host-intro">
         <h2 data-i18n="Selecciona els hosts que vols gestionar">Selecciona els hosts que vols gestionar</h2>
-        <p>Pots seleccionar-ne un o diversos. PCC comprovarà què necessita cadascun abans de fer cap canvi.</p>
+        <p data-i18n="Pots seleccionar-ne un o diversos. PCC comprovarà què necessita cadascun abans de fer cap canvi.">Pots seleccionar-ne un o diversos. PCC comprovarà què necessita cadascun abans de fer cap canvi.</p>
       </div>`:""}
     ${setup.error?`<div class="setup-feedback error">${esc(pccDisplayMessage(setup.error))}</div>`:""}
     ${setup.batchActive&&setup.batchPlans?managedHostBatchReviewHtml(setup):""}
@@ -10665,7 +10665,7 @@ function managedHostBatchReviewHtml(setup=managedHostSetup){
     <div class="setup-kicker">${run?"Preparació batch":"Resum global"}</div><h3>${title}</h3>
     <p>${subtitle}</p>
     ${rows}
-    ${!run?`<label class="managed-host-batch-confirm"><input id="managedHostBatchConfirm" type="checkbox"> <span>He revisat el resum i autoritzo els canvis indicats per a tots els hosts preparables.</span></label>`:""}
+    ${!run?`<label class="managed-host-batch-confirm"><input id="managedHostBatchConfirm" type="checkbox"> <span data-i18n="He revisat el resum i autoritzo els canvis indicats per a tots els hosts preparables.">He revisat el resum i autoritzo els canvis indicats per a tots els hosts preparables.</span></label>`:""}
     ${run?.failed?.length?`<div class="setup-feedback error">${run.failed.map(x=>`${esc(x.name||x.id)} · ${esc(pccDisplayMessage(x.error))}`).join("<br>")}</div>`:""}
   </div>`;
 }
@@ -10730,7 +10730,7 @@ function renderManagedHostWorkspace(){
   overlay.innerHTML=`
     <div class="managed-host-workspace" role="dialog" aria-modal="true" aria-labelledby="managedHostWorkspaceTitle" tabindex="-1">
       <header class="managed-host-workspace-header">
-        <div><div class="setup-kicker">Configuració d'Apps</div><h2 id="managedHostWorkspaceTitle">Managed App Host</h2></div>
+        <div><div class="setup-kicker">Configuració d'Apps</div><h2 id="managedHostWorkspaceTitle" data-i18n="Managed App Host">Managed App Host</h2></div>
         <button class="discover-dialog-close" type="button" data-close-managed-host-workspace aria-label="Tancar" title="Tancar">×</button>
       </header>
       <div class="managed-host-workspace-steps">${managedHostStepsHtml()}</div>
@@ -10841,7 +10841,7 @@ function managedHostPreflightHtml(setup,selected){
         ${manualAccess&&!setup.bootstrap&&setup.accessMode==="existing"?managedHostExistingAccessHtml():""}
       </div>
       ${deferred.length?`<div class="managed-host-deferred-summary"><strong>${deferred.length} comprovacions es faran automàticament després</strong><span>Arquitectura, sistema, Docker, Compose, lifecycle, storage, permisos i espai depenen d'aquest únic accés.</span></div>`:""}
-      ${nextAction.id==="review_plan"?`<div class="managed-host-deferred-summary ready"><strong>${automatic.length} ${automatic.length===1?"canvi preparable detectat":"canvis preparables detectats"}</strong><span>PCC els explicarà al pla abans de demanar cap confirmació.</span></div>`:""}
+      ${nextAction.id==="review_plan"?`<div class="managed-host-deferred-summary ready"><strong>${automatic.length} ${automatic.length===1?"canvi preparable detectat":"canvis preparables detectats"}</strong><span data-i18n="PCC els explicarà al pla abans de demanar cap confirmació.">PCC els explicarà al pla abans de demanar cap confirmació.</span></div>`:""}
       ${passed.length?`<div class="managed-host-passed-summary">✓ ${passed.length} ${passed.length===1?"comprovació superada":"comprovacions superades"}</div>`:""}
       ${blockers.length?`<div class="managed-host-real-blockers"><strong>${blockers.length} incompatibilitat(s) real(s)</strong>${blockers.map(item=>`<span>${esc(item.label)} · ${esc(item.detail)}</span>`).join("")}</div>`:""}
       ${manualAccess&&selected.resource.type==="lxc"?managedHostBootstrapHtml(setup,preflight):""}
@@ -10913,8 +10913,8 @@ function managedHostBootstrapHtml(setup,preflight){
       ${managedHostCopyFeedbackHtml(setup,"bootstrap")}
     </div>`}
     <div class="managed-host-manual-return"><strong>3.</strong><span>Quan l'ordre hagi acabat, torna aquí i prem «Ja he executat l'ordre · Verificar i continuar».</span></div>
-    <div class="managed-host-passed-summary">✓ Preflight read-only completat</div>
-    ${verification?.status==="checking"?`<div class="setup-feedback info" role="status">Comprovant si PCC ja pot connectar i executant la inspecció dependent…</div>`:""}
+    <div class="managed-host-passed-summary" data-i18n="✓ Preflight read-only completat">✓ Preflight read-only completat</div>
+    ${verification?.status==="checking"?`<div class="setup-feedback info" role="status" data-i18n="Comprovant si PCC ja pot connectar i executant la inspecció dependent…">Comprovant si PCC ja pot connectar i executant la inspecció dependent…</div>`:""}
     ${verification?.status==="failed"?`<div class="setup-feedback error" role="alert"><strong>${esc(pccDisplayMessage(verification.message))}</strong>${verification.detail?`<small>${esc(verification.detail)}</small>`:""}</div>`:""}
     ${managedHostInlineActionButtonsHtml(setup,preflight.next_action||{})}
     <details class="managed-host-technical">
@@ -10967,12 +10967,12 @@ function managedHostRestartActionHtml(setup,preflight){
     <div class="setup-kicker" data-i18n="Què he de fer ara?">Què he de fer ara?</div>
     <div class="managed-host-result-head"><h3>${esc(nextAction.title)}</h3><span class="overview-badge temporary_access" data-i18n="Reinici pendent">Reinici pendent</span></div>
     <p>${esc(nextAction.detail)}</p>
-    ${automatic?`<div class="managed-host-deferred-summary"><strong data-i18n="PCC pot executar el reinici">PCC pot executar el reinici</strong><span>No es repetirà el canvi de features; després PCC esperarà que el contenidor torni a estar running.</span></div>`:`
+    ${automatic?`<div class="managed-host-deferred-summary"><strong data-i18n="PCC pot executar el reinici">PCC pot executar el reinici</strong><span data-i18n="No es repetirà el canvi de features; després PCC esperarà que el contenidor torni a estar running.">No es repetirà el canvi de features; després PCC esperarà que el contenidor torni a estar running.</span></div>`:`
       <ol class="managed-host-manual-steps"><li>Obre el Shell del node Proxmox <strong>${esc(restart.node)}</strong>.</li><li data-i18n="Copia i executa aquesta ordre:">Copia i executa aquesta ordre:</li></ol>
       <pre class="managed-host-command">${esc(restart.command||"")}</pre>
       <div class="managed-host-bootstrap-actions"><button class="action-btn primary" data-managed-host-copy-restart data-i18n="Copiar ordre">Copiar ordre</button>${managedHostCopyFeedbackHtml(setup,"restart")}</div>
-      <div class="managed-host-manual-return"><strong>3.</strong><span>Torna aquí quan el contenidor estigui running.</span></div>`}
-    ${verification?.status==="checking"?`<div class="setup-feedback info managed-host-live-status" role="status"><span></span><strong>${esc(verification.message||`Reiniciant ${restart.name||"el contenidor"}…`)}</strong><small>PCC comprova Proxmox i continuarà automàticament quan el guest estigui preparat.</small></div>`:""}
+      <div class="managed-host-manual-return"><strong>3.</strong><span data-i18n="Torna aquí quan el contenidor estigui running.">Torna aquí quan el contenidor estigui running.</span></div>`}
+    ${verification?.status==="checking"?`<div class="setup-feedback info managed-host-live-status" role="status"><span></span><strong>${esc(verification.message||`Reiniciant ${restart.name||"el contenidor"}…`)}</strong><small data-i18n="PCC comprova Proxmox i continuarà automàticament quan el guest estigui preparat.">PCC comprova Proxmox i continuarà automàticament quan el guest estigui preparat.</small></div>`:""}
     ${verification?.status==="failed"?`<div class="setup-feedback error" role="alert"><strong>${esc(pccDisplayMessage(verification.message))}</strong>${verification.detail?`<small>${esc(verification.detail)}</small>`:""}</div>`:""}
     ${managedHostInlineActionButtonsHtml(setup,nextAction)}
   </div>`;
@@ -10991,11 +10991,11 @@ function managedHostPlanHtml(plan){
     ${managedHostPlanDetailsHtml(plan)}
     ${plan.executable?`
       <div class="setup-form">
-        ${managedHostSetup.bootstrap?`<div class="setup-feedback success setup-wide">Accés efímer preparat. PCC no necessita cap password.</div>`:`
+        ${managedHostSetup.bootstrap?`<div class="setup-feedback success setup-wide" data-i18n="Accés efímer preparat. PCC no necessita cap password.">Accés efímer preparat. PCC no necessita cap password.</div>`:`
           <label>Usuari administrador temporal<input id="managedHostPrepareUser" autocomplete="username" placeholder="root"></label>
           <label>Password temporal<input id="managedHostPreparePassword" type="password" autocomplete="current-password"></label>
           <label class="setup-wide">Fingerprint SSH confirmada<input id="managedHostPrepareFingerprint" autocomplete="off" placeholder="SHA256:…"></label>`}
-        <label class="setup-check"><input id="managedHostConfirm" type="checkbox"><span>He revisat el pla i autoritzo explícitament els canvis automàtics indicats.<small>Inclou canvis PVE/LXC i un reinici només quan apareixen al pla.</small></span></label>
+        <label class="setup-check"><input id="managedHostConfirm" type="checkbox"><span>He revisat el pla i autoritzo explícitament els canvis automàtics indicats.<small data-i18n="Inclou canvis PVE/LXC i un reinici només quan apareixen al pla.">Inclou canvis PVE/LXC i un reinici només quan apareixen al pla.</small></span></label>
       </div>
     `:""}
   </div>`;
@@ -11005,7 +11005,7 @@ function managedHostPlanDetailsHtml(plan){
   return `${(plan.actions||[]).map(item=>`<div class="managed-host-plan-action"><span>${item.scope==="proxmox"?"PVE/LXC":"Guest"}</span><div><strong>${esc(item.label)}</strong><small>${esc(item.detail)}</small></div></div>`).join("")}
     ${(plan.manual_steps||[]).map(item=>`<div class="setup-feedback warning"><strong>${esc(item.label)} · Pas assistit</strong><br>${esc(item.detail)}<ul>${(item.instructions||[]).map(step=>`<li>${esc(step)}</li>`).join("")}</ul></div>`).join("")}
     ${(plan.blockers||[]).length?`<div class="setup-feedback error">Hi ha ${plan.blockers.length} incompatibilitat(s). PCC no improvisarà canvis host-level.</div>`:""}
-    <div class="managed-host-rollback"><strong>Rollback</strong><ul>${(plan.rollback||[]).map(item=>`<li>${esc(item)}</li>`).join("")}</ul></div>`;
+    <div class="managed-host-rollback"><strong data-i18n="Rollback">Rollback</strong><ul>${(plan.rollback||[]).map(item=>`<li>${esc(item)}</li>`).join("")}</ul></div>`;
 }
 
 function managedHostSessionStatusLabel(status){

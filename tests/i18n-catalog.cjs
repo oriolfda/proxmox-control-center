@@ -50,9 +50,16 @@ for(const locale of Object.keys(i.catalogs)){assert.ok(i.setLocale(locale));asse
 i.setLocale("ca");
 
 // Existing literal leaf exceptions; new literals require explicit review.
-const literalLeafBaseline=new Set(["Accés efímer preparat. PCC no necessita cap password.","Aplicacions a seguir (màxim 3)","Aquesta vista serà la següent fase del Control Center.","Català","Comprovant si PCC ja pot connectar i executant la inspecció dependent…","Default Orchestrator","English","Español","Euskara","Forgejo / qa","Galego","He revisat el resum i autoritzo els canvis indicats per a tots els hosts preparables.","Inclou canvis PVE/LXC i un reinici només quan apareixen al pla.","Lliure","Magnetic","Managed App Host","Mbps","No es repetirà el canvi de features; després PCC esperarà que el contenidor torni a estar running.","PCC comprova Proxmox i continuarà automàticament quan el guest estigui preparat.","PCC els explicarà al pla abans de demanar cap confirmació.","Physical","Pots seleccionar-ne un o diversos. PCC comprovarà què necessita cadascun abans de fer cap canvi.","Recomanat. Desactiva-ho només per un certificat self-signed que reconeixes i en el qual confies.","Rollback","Sense enllaços","Sticky","Technical","Token ID:","Torna aquí quan el contenidor estigui running.","User / realm:","controlcenter@pve","controlcenter@pve!pcc-token","degraded","healthy","pcc-token","problem","restarting","running","stale","starting","stopped","stopping","unhealthy","● Degraded","● Healthy","● Problem","● Running","● Starting","● Stopped","● Unhealthy","✓ Preflight read-only completat"]);
+const literalLeafBaseline=new Set(["Català","English","Español","Euskara","Forgejo / qa","Galego","Mbps","controlcenter@pve","controlcenter@pve!pcc-token","pcc-token"]);
 for(const match of source.matchAll(/<([a-z][\w-]*)([^<>]*?)>([^<>{}$\n`"']{2,100})<\/\1>/gi)){
  const [,tag,attrs,raw]=match;
  if(/data-i18n/.test(attrs)||!/[a-zÀ-ž]{3}/.test(raw))continue;
  assert.ok(literalLeafBaseline.has(raw.trim()),"New untranslated literal leaf: "+raw.trim());
+}
+
+// Guard new direct presentation literals; existing exceptions remain reviewable.
+const presentationBaseline=new Set(["Anterior","Aquesta aplicació no té una interfície web configurada","Canviar icona","Captura anterior","Captura següent","Cerca a Installed i Discover...","Cerca categoria...","Cerca una icona...","Clica per ampliar","Connecta Proxmox per continuar","Disponible en una fase posterior","IP o hostname","JSON del widget","Monitoritzats","Mètode de connexió","Només es mostra una vegada","Obrir informació de l'actualització","Passos de preparació","Progrés del preflight","Següent","Tancar","Tancar detall","Un valor per línia","control-center","controlcenter@pve","https://proxmox.example:8006","root","Ús intern del guest no disponible"]);
+for(const match of source.matchAll(/(?:\b(?:title|placeholder|aria-label|alt)="([^"<>${}\n]+)"|\.(?:textContent|innerText|title|placeholder)\s*=\s*"([^"\\\n]+)")/g)){
+ const value=match[1]||match[2];
+ if(/[a-zÀ-ž]{3}/.test(value))assert.ok(presentationBaseline.has(value),"New presentation literal: "+value);
 }

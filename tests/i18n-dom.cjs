@@ -142,6 +142,56 @@ async function run(){
     assert.equal(input.value,"fixture-not-a-real-secret");
     assert.equal(content.querySelector("h2").textContent,i.t("Connecta Proxmox"));
   }
+  // Exercise actual table and disk renderers with fixture data, rather than
+  // separately reconstructing their HTML in the test.
+  w.eval(section("function imageVersion(image){","function pccDisplayMessage("));
+  w.eval(section("function renderAppsTable(){","async function loadAllAppUpdateAssessments("));
+  w.eval(section("function storageBytes(value){","let storageView="));
+  w.eval("let storageView='hardware';const storageRaidExpanded=new Set();");
+  const diskStart=source.indexOf("async function loadDisks(){");
+  const diskEnd=source.indexOf("\nlet ",diskStart);
+  w.eval(source.slice(diskStart,diskEnd));
+  w.appSearch="";
+  w.selectedApp=null;
+  w.appDetailMode="normal";
+  w.normalizedAppHostFilters=()=>new Set();
+  w.updateInstalledAppsSummary=()=>{};
+  w.appIcon=()=>"/static/icons/app.svg";
+  w.appCatalogIdentity=app=>({title:app.name});
+  w.getAppHealth=()=>({status:"running"});
+  w.memShort=()=> "1 GB";
+  w.setHead=()=>{};
+  w.currentPage="disks";
+  const diskData={status:"available",pools:[],storages:[],truenas_pools:[],disks:[
+    {name:"nvme1n1",type:"nvme",size:1000,health:"PASSED",role:"local-lvm · lvmthin",usage_pct:40,storage_associations:[{name:"pve",type:"LVM · assignat",used:400,total:1000}]},
+    {name:"nvme2n1",type:"nvme",size:1000,health:"PASSED",role:"boot-pool · No importat",storage_associations:[{name:"boot-pool",type:"ZFS · No importat"}]}
+  ]};
+  const originalDisks=JSON.stringify(diskData);
+  w.pageRead=async()=>({ok:true,json:async()=>diskData});
+  for(const locale of locales){
+    i.setLocale(locale);
+    const content=w.document.getElementById("content");
+    content.innerHTML='<table><tbody id="appsBody"></tbody></table>';
+    w.currentAppsData={apps:[{name:"demo",ct:201,host:"T01",components:[{image:"demo:17-alpine"}]}],hosts:{}};
+    w.appUpdateAssessments={"201:demo":{update_available:false,installed:"17-alpine",latest:"17-alpine"}};
+    w.renderAppsTable();
+    assert.equal(content.querySelector(".version").textContent,"17-alpine");
+    assert.equal(content.querySelector(".update-none").textContent,i.t("✓ up to date"));
+    w.appUpdateAssessments["201:demo"]={update_available:true,installed:"17-alpine",latest:"18-alpine"};
+    w.renderAppsTable();
+    assert.ok(content.querySelector(".table-update-link").textContent.includes("18-alpine"));
+    assert.equal(content.querySelector(".version").textContent,"17-alpine");
+    for(const pending of ["Pendent d’integració","Pendent d'integració","Pendent de integració"]){
+      assert.equal(w.overviewWidgetValueText("overview.io",pending,i.t),i.t("Pendent d’integració"));
+    }
+    await w.loadDisks();
+    const visible=content.textContent;
+    assert.ok(visible.includes("LVM · "+i.t("assignat")),locale+" LVM association");
+    assert.ok(visible.includes("boot-pool · "+i.t("No importat")),locale+" pool role");
+    assert.ok(visible.includes("boot-pool · ZFS · "+i.t("No importat")),locale+" pool association");
+    assert.ok(visible.includes(i.t("● POOL NO IMPORTAT")),locale+" inactive state");
+    assert.equal(JSON.stringify(diskData),originalDisks);
+  }
   i.setLocale("en");
   const custom=fixture("apps.status",original["apps.status"].js,[{id:"201/demo",label:"En execució",value:"En execució"}],{id:"custom.apps",selection:["201/demo"]});
   await tick();

@@ -85,3 +85,7 @@ for(const locale of Object.keys(i.catalogs)){i.setLocale(locale);for(const key o
 assert.ok(!source.includes('host${count===1?"":"s"}'));
 
 for(const locale of Object.keys(i.catalogs)){i.setLocale(locale);for(const key of ["{count} app","{count} apps"]){assert.equal(i.t(key,{count:0}),i.catalogs[locale][key].replace("{count}","0"));}}i.setLocale("ca");
+
+// Default Deployer direct text assignments must use i18n.
+const deployerSource=fs.readFileSync(path.join(__dirname,"../static/js/default-qa.js"),"utf8");
+for(const match of deployerSource.matchAll(/\.textContent\s*=\s*"([^"\n]+)"/g))assert.ok(!/[a-zÀ-ž]{3}/.test(match[1]),"Unlocalized Default Deployer text: "+match[1]);

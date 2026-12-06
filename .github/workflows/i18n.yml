@@ -9,4 +9,8 @@ jobs:
         with:
           node-version: '22'
       - run: node tests/i18n-catalog.cjs
+      - name: Install isolated runtime DOM test dependency
+        run: npm install --prefix "$RUNNER_TEMP/pcc-i18n-dom" --no-save --ignore-scripts --no-audit --no-fund jsdom@26.1.0
+      - name: Verify rendered widget and Settings text in all five locales
+        run: NODE_PATH="$RUNNER_TEMP/pcc-i18n-dom/node_modules" node tests/i18n-dom.cjs
       - run: for file in static/js/*.js; do node --check "$file" || exit 1; done

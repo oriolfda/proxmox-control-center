@@ -3,6 +3,27 @@
 This guide installs Proxmox Control Center itself. It does not install apps from
 Discover and it does not prepare Docker app hosts.
 
+## Initial installation from Proxmox VE
+
+On the target Proxmox node, as root, download and inspect the entry point:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/oriolfda/proxmox-control-center/main/install.sh -o install.sh
+bash install.sh
+```
+
+The interactive installer lists local running CTs or creates a new unprivileged
+Debian CT using an already downloaded template, active storage and bridge.
+New CTs use DHCP and install Docker from Debian packages (a template with
+docker-compose-v2 available is required). Existing CTs must already have working
+Docker, Compose v2 and Python; their packages and LXC settings are not changed.
+The installer resolves main to an immutable commit before downloading PCC.
+The target path is /opt/proxmox-control-center; an existing path is never
+overwritten. A failed provision is retained for inspection; no CT is destroyed.
+Use the URL printed after the health check to complete native PCC onboarding.
+This first version supports the local node only. QA testing uses a complete
+qa checkout on the Proxmox node and `./install.sh --ref qa`.
+
 ## Prerequisites
 
 - Linux host.
@@ -12,7 +33,7 @@ Discover and it does not prepare Docker app hosts.
 - One available TCP port for the web UI.
 - Supported CPU architecture: `amd64`/`x86_64` or `arm64`/`aarch64`.
 
-The installer does not install Docker automatically and does not ask for Proxmox,
+The local Docker-host installer does not install Docker automatically and does not ask for Proxmox,
 TrueNAS, Nginx Proxy Manager, Docker host, CT ID, storage, SSH key or API token
 values. Those belong to the web onboarding and later provider setup flows.
 

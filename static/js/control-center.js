@@ -12939,78 +12939,49 @@ function networkSpeedPanel(interfaceName){
       `:""}
     </div>`;
 }
+function refreshNetworkSpeedPanel(){
+  if(currentPage!=="network")return;
+  const panel=document.querySelector("[data-network-speed-panel]");
+  if(!panel)return;
+  const name=panel.dataset.networkSpeedPanel;
+  panel.innerHTML=networkSpeedPanel(name);
+  const button=document.querySelector("[data-network-speed-button]");
+  if(button){
+    const running=networkSpeedTest?.interface===name&&["starting","running"].includes(networkSpeedTest.status);
+    button.disabled=button.dataset.carrier!=="true"||running;
+    button.querySelector("[data-speed-label]").textContent=window.PCCI18n.t(running?"Test en curs…":"Speed test");
+  }
+}
+
 async function startNetworkSpeedTest(interfaceName){
-  if(networkSpeedTest &&
-     ["starting","running"].includes(networkSpeedTest.status))return;
-
-  networkSpeedTest={
-    interface:interfaceName,
-    status:"starting",
-    phase:"connecting",
-    progress:0,
-    ping_ms:null,
-    download_mbps:null,
-    upload_mbps:null,
-    current_mbps:null
-  };
-
-  if(currentPage==="network")
-    await loadNetwork();
-
+  if(networkSpeedTest&&["starting","running"].includes(networkSpeedTest.status))return;
+  networkSpeedTest={interface:interfaceName,status:"starting",phase:"connecting",progress:0};
+  refreshNetworkSpeedPanel();
   try{
-    const r=await fetch(
-      `/api/network/${encodeURIComponent(interfaceName)}/speedtest/start`,
-      {method:"POST"}
-    );
+    const r=await fetch(`/api/network/${encodeURIComponent(interfaceName)}/speedtest/start`,{method:"POST"});
     const d=await r.json();
-
     if(!r.ok||!d.ok)throw new Error(d.error||window.PCCI18n.t("No s'ha pogut iniciar"));
-
     networkSpeedTest.test_id=d.test_id;
-
-    if(networkSpeedTimer)clearInterval(networkSpeedTimer);
-
-    networkSpeedTimer=setInterval(async()=>{
+    const poll=async()=>{
       try{
-        const sr=await fetch(
-          `/api/network/speedtest/${encodeURIComponent(d.test_id)}`,
-          {cache:"no-store"}
-        );
+        const sr=await fetch(`/api/network/speedtest/${encodeURIComponent(d.test_id)}`,{cache:"no-store"});
         const sd=await sr.json();
-
         if(!sr.ok||!sd.ok)throw new Error(sd.error||window.PCCI18n.t("Speed test"));
-
         networkSpeedTest=sd;
-
-        if(currentPage==="network")await loadNetwork();
-
-        if(sd.status==="complete"||sd.status==="error"){
-          clearInterval(networkSpeedTimer);
-          networkSpeedTimer=null;
-
-          if(sd.status==="complete"){
-            networkLastSpeedTests[interfaceName]={...sd};
-          }
-        }
+        if(sd.status==="complete")networkLastSpeedTests[interfaceName]={...sd};
+        refreshNetworkSpeedPanel();
+        if(!["complete","error"].includes(sd.status))networkSpeedTimer=setTimeout(poll,350);
+        else networkSpeedTimer=null;
       }catch(e){
-        clearInterval(networkSpeedTimer);
         networkSpeedTimer=null;
-        networkSpeedTest={
-          interface:interfaceName,
-          status:"error",
-          error:e.message
-        };
-        if(currentPage==="network")await loadNetwork();
+        networkSpeedTest={interface:interfaceName,status:"error",error:e.message};
+        refreshNetworkSpeedPanel();
       }
-    },350);
-
-  }catch(e){
-    networkSpeedTest={
-      interface:interfaceName,
-      status:"error",
-      error:e.message
     };
-    await loadNetwork();
+    networkSpeedTimer=setTimeout(poll,350);
+  }catch(e){
+    networkSpeedTest={interface:interfaceName,status:"error",error:e.message};
+    refreshNetworkSpeedPanel();
   }
 }
 
@@ -13079,10 +13050,11 @@ function networkDetail(iface,data){
         <div class="control-buttons">
           <button
             class="action-btn primary"
+            data-network-speed-button data-carrier="${canSpeed}"
             onclick="startNetworkSpeedTest('${esc(iface.name)}')"
             ${!canSpeed||speedRunning?"disabled":""}>
             <span class="action-icon">↕</span>
-            ${speedRunning?window.PCCI18n.t("Test en curs…"):window.PCCI18n.t("Speed test")}
+            <span data-speed-label>${speedRunning?window.PCCI18n.t("Test en curs…"):window.PCCI18n.t("Speed test")}</span>
           </button>
 
           ${canReconnect?`
@@ -13107,7 +13079,7 @@ function networkDetail(iface,data){
         </div>
       </div>
 
-      ${speedForThis}
+      <div data-network-speed-panel="${esc(iface.name)}">${speedForThis}</div>
 
       <div class="network-detail-body">
         <div class="network-compact-section">
@@ -13188,7 +13160,9 @@ async function loadNetwork(){
     [`${data.interfaces.length} ${window.PCCI18n.t("adaptadors físics")}`]
   );
 
-  document.getElementById("content").innerHTML=`
+  const content=document.getElementById("content");
+  const previousPanel=content.querySelector("[data-network-speed-panel]");
+  content.innerHTML=`
     <div class="network-layout">
       <div class="network-cards">
         ${data.interfaces.map(x=>networkCard(x,data)).join("")}
@@ -13197,6 +13171,9 @@ async function loadNetwork(){
     </div>
   `;
 
+  const nextPanel=content.querySelector("[data-network-speed-panel]");
+  if(previousPanel&&nextPanel&&previousPanel.dataset.networkSpeedPanel===nextPanel.dataset.networkSpeedPanel)nextPanel.replaceWith(previousPanel);
+  refreshNetworkSpeedPanel();
   document.querySelectorAll("[data-network]").forEach(card=>{
     card.onclick=()=>{
       networkSelected=card.dataset.network;

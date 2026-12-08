@@ -357,7 +357,7 @@ function setHead(title,subtitle,badges=[]){
     document.getElementById("proxyHeadControls")?.remove();
   }
 
-  document.getElementById("title").textContent=title;
+  document.getElementById("title").textContent=window.PCCI18n.t(title);
   document.getElementById("subtitle").textContent=subtitle;
   document.getElementById("summary").innerHTML=
     badges.map(x=>`<div class="badge">${esc(x)}</div>`).join("");
@@ -8606,7 +8606,7 @@ function renderOverview(){
       </div>
     </section>`;
 
-  document.getElementById("summary").insertAdjacentHTML("beforeend",`<div class="overview-controls" style="display:flex;align-items:center;gap:6px;margin:0;flex-wrap:wrap">
+  if(!onboardingActive)document.getElementById("summary").insertAdjacentHTML("beforeend",`<div class="overview-controls" style="display:flex;align-items:center;gap:6px;margin:0;flex-wrap:wrap">
         
         ${overviewCustomize ? `
           <button class="action-btn" id="overviewLibraryToggle" aria-expanded="${overviewLibraryOpen}" data-i18n="Biblioteca">Biblioteca</button>
@@ -10380,7 +10380,9 @@ async function saveOnboardingProxmox(){
     onboardingActive=false;
     onboardingValidatedNonce=null;
     onboardingValidationResult=null;
-    setupStatusCache=await loadSetupStatus();
+    await refreshGlobalState();
+    overviewCache=null;
+    document.getElementById("content").replaceChildren();
     systemSetupFocus=null;
     currentPage="overview";
     await render();
@@ -10423,7 +10425,10 @@ async function bootstrapOnboardingProxmox(){
       return;
     }
     clearAutomaticAdminSecret();
-    setupStatusCache=await loadSetupStatus();
+    onboardingActive=false;
+    await refreshGlobalState();
+    overviewCache=null;
+    document.getElementById("content").replaceChildren();
     systemSetupFocus=null;
     currentPage="overview";
     await render();
@@ -13265,7 +13270,7 @@ async function render(){
     else if(page==="disks")await loadDisks();
     else if(page==="projects")window.renderDevProjectsPage?.();
     else if(page==="settings")await renderSettings();
-    if(sequence===renderSequence)document.getElementById("globalStatus").textContent=window.PCCI18n.t("Connectat");
+    if(sequence===renderSequence)document.getElementById("globalStatus").textContent=window.PCCI18n.t(onboardingActive?"Setup pendent":"Connectat");
     warmPages();
   }catch(e){
     if(sequence!==renderSequence||page!==currentPage)return;

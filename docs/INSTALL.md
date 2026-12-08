@@ -1,5 +1,7 @@
 # Proxmox Control Center installation
 
+[English](INSTALL.md) · [Català](INSTALL.ca.md) · [Español](INSTALL.es.md) · [Galego](INSTALL.gl.md) · [Euskara](INSTALL.eu.md)
+
 This guide installs Proxmox Control Center itself. It does not install apps from
 Discover and it does not prepare Docker app hosts.
 

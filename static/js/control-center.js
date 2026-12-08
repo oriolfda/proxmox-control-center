@@ -10436,6 +10436,7 @@ async function bootstrapOnboardingProxmox(){
     }
     clearAutomaticAdminSecret();
     onboardingActive=false;
+    delete proxmoxSetupPanelHtml.urlDraft;
     await refreshGlobalState();
     overviewCache=null;
     document.getElementById("content").replaceChildren();
@@ -10449,7 +10450,12 @@ async function bootstrapOnboardingProxmox(){
   }
 }
 
-function proxmoxSetupPanelHtml(){
+function proxmoxSetupPanelHtml(setup={}){
+  const existing=setup.providers?.proxmox?.url;
+  const suggestion=setup.proxmox_url_suggestion;
+  const draft=proxmoxSetupPanelHtml.urlDraft;
+  const url=String(draft??(existing||suggestion||"https://proxmox.example:8006"));
+  const urlAttribute=esc(url).replace(/"/g,"&quot;");
   const manual=onboardingMode==="manual";
   return `
     <div class="setup-paths" role="tablist" aria-label="${esc(window.PCCI18n.t("Mètode de connexió"))}">
@@ -10476,7 +10482,7 @@ pveum aclmod / -token 'controlcenter@pve!pcc-token' -role PCCOperator</pre>
           <strong data-i18n="Token ID:">Token ID:</strong> <code>pcc-token</code>.
         </p>
         <div class="setup-form">
-          <label><span data-i18n="Proxmox URL">Proxmox URL</span><input id="setupProxmoxUrl" type="url" autocomplete="url" value="https://proxmox.example:8006" data-default-select="proxmox.example"></label>
+          <label><span data-i18n="Proxmox URL">Proxmox URL</span><input id="setupProxmoxUrl" type="url" autocomplete="url" value="${urlAttribute}" data-default-select="proxmox.example"></label>
           <label><span data-i18n="User / realm">User / realm</span><input id="setupProxmoxUser" autocomplete="username" value="controlcenter@pve"></label>
           <label><span data-i18n="Token ID">Token ID</span><input id="setupTokenId" autocomplete="off" value="pcc-token"></label>
           <label><span data-i18n="Token secret">Token secret</span><input id="setupTokenSecret" type="password" autocomplete="new-password" placeholder="${esc(window.PCCI18n.t("Només es mostra una vegada"))}"></label>
@@ -10490,7 +10496,7 @@ pveum aclmod / -token 'controlcenter@pve!pcc-token' -role PCCOperator</pre>
       <div class="setup-method">
         ${setupLocalizedText("p","PCC usarà aquestes credencials d'administració només en memòria per crear un usuari, rol i token dedicats amb permisos mínims. La contrasenya no s'escriu a disc, configuració, credencials ni logs i es descarta tot seguit.")}
         <div class="setup-form">
-          <label><span data-i18n="Proxmox URL">Proxmox URL</span><input id="setupAutomaticUrl" type="url" autocomplete="url" value="https://proxmox.example:8006" data-default-select="proxmox.example"></label>
+          <label><span data-i18n="Proxmox URL">Proxmox URL</span><input id="setupAutomaticUrl" type="url" autocomplete="url" value="${urlAttribute}" data-default-select="proxmox.example"></label>
           <label>${setupLocalizedText("span","Administrador / realm")}<input id="setupAdminUser" autocomplete="username" value="root@pam"></label>
           <label class="setup-wide">${setupLocalizedText("span","Contrasenya temporal d'administració")}<input id="setupAdminPassword" type="password" autocomplete="current-password"></label>
           <label class="setup-check"><input id="setupAutomaticVerifyTls" type="checkbox" checked><span>${setupLocalizedText("span","Verificar certificat TLS")}<small data-i18n="Recomanat. Desactiva-ho només per un certificat self-signed que reconeixes i en el qual confies.">Recomanat. Desactiva-ho només per un certificat self-signed que reconeixes i en el qual confies.</small></span></label>
@@ -10503,6 +10509,13 @@ pveum aclmod / -token 'controlcenter@pve!pcc-token' -role PCCOperator</pre>
 }
 
 function bindSetupDefaultEditing(root=document){
+  root.querySelectorAll("#setupAutomaticUrl,#setupProxmoxUrl").forEach(input=>{
+    if(input.dataset.urlDraftBound)return;
+    input.dataset.urlDraftBound="1";
+    const remember=()=>{proxmoxSetupPanelHtml.urlDraft=input.value;};
+    input.addEventListener("input",remember);
+    input.addEventListener("change",remember);
+  });
   root.querySelectorAll("[data-default-select]").forEach(input=>{
     if(input.dataset.defaultEditingBound)return;
     input.dataset.defaultEditingBound="1";
@@ -10576,7 +10589,7 @@ function systemSetupHtml(journey,{embedded=false,focus=null}={}){
             </div>
           </div>`;}).join("")}
       </div>`:""}
-      ${setupRequired?`<div class="overview-proxmox-setup">${proxmoxSetupPanelHtml()}</div>`:""}
+      ${setupRequired?`<div class="overview-proxmox-setup">${proxmoxSetupPanelHtml(journey.setup)}</div>`:""}
     </section>`;
 }
 
@@ -11792,6 +11805,8 @@ function bindSystemSetupInteractions(rerender){
   });
   document.querySelectorAll("[data-setup-mode]").forEach(button=>{
     button.onclick=()=>{
+      const url=document.getElementById("setupAutomaticUrl")||document.getElementById("setupProxmoxUrl");
+      if(url)proxmoxSetupPanelHtml.urlDraft=url.value;
       onboardingMode=button.dataset.setupMode;
       rerender();
     };

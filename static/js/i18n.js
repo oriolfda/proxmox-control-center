@@ -3,6 +3,11 @@
 "use strict";
 const catalogs={
   "ca": {
+    "No s'ha pogut detectar la clau del servidor": "No s'ha pogut detectar la clau SSH del servidor. Comprova l'adreça, la connectivitat des de PCC, el servei SSH i el port 22.",
+    "No s'ha pogut obtenir la host key SSH.": "No s'ha pogut obtenir la clau SSH. Comprova l'adreça, la connectivitat des de PCC, el servei SSH i el port seleccionat.",
+    "SSH host key changed or not trusted": "La clau SSH del servidor ha canviat o no és de confiança. Verifica la fingerprint independentment abans de tornar a configurar l'accés.",
+    "SSH connection unavailable": "No es pot establir la connexió SSH. Comprova l'adreça, la xarxa, el tallafoc, el servei SSH i el port configurat.",
+    "SSH authentication rejected": "Autenticació SSH rebutjada. Comprova l'usuari i la identitat autoritzada al servidor.",
     "Aquest host no disposa d'emmagatzematge gestionat per instal·lar aplicacions.": "Aquest host no disposa d'emmagatzematge gestionat per instal·lar aplicacions.",
     "Només un host amb gestió completa pot ser el destí predeterminat.": "Només un host amb gestió completa pot ser el destí predeterminat.",
     "Cal validar el Managed App Host abans d'activar la gestió completa.": "Cal validar el Managed App Host abans d'activar la gestió completa.",
@@ -1427,6 +1432,11 @@ const catalogs={
     "Update assessment unavailable": "Anàlisi d’actualització no disponible"
   },
   "en": {
+    "No s'ha pogut detectar la clau del servidor": "Could not detect the server SSH key. Check the address, connectivity from PCC, the SSH service and port 22.",
+    "No s'ha pogut obtenir la host key SSH.": "Could not obtain the SSH host key. Check the address, connectivity from PCC, the SSH service and selected port.",
+    "SSH host key changed or not trusted": "The SSH host key has changed or is not trusted. Verify the fingerprint independently before configuring access again.",
+    "SSH connection unavailable": "Cannot establish an SSH connection. Check the address, network, firewall, SSH service and configured port.",
+    "SSH authentication rejected": "SSH authentication rejected. Check the user and authorized identity on the server.",
     "Aquest host no disposa d'emmagatzematge gestionat per instal·lar aplicacions.": "This host has no managed storage for installing applications.",
     "Només un host amb gestió completa pot ser el destí predeterminat.": "Only a fully managed host can be the default destination.",
     "Cal validar el Managed App Host abans d'activar la gestió completa.": "Validate the Managed App Host before enabling full management.",
@@ -2851,6 +2861,11 @@ const catalogs={
     "Update assessment unavailable": "Update assessment unavailable"
   },
   "es": {
+    "No s'ha pogut detectar la clau del servidor": "No se pudo detectar la clave SSH del servidor. Comprueba la dirección, la conectividad desde PCC, el servicio SSH y el puerto 22.",
+    "No s'ha pogut obtenir la host key SSH.": "No se pudo obtener la clave SSH del servidor. Comprueba la dirección, la conectividad desde PCC, el servicio SSH y el puerto seleccionado.",
+    "SSH host key changed or not trusted": "La clave SSH del servidor ha cambiado o no es de confianza. Verifica la huella de forma independiente antes de configurar de nuevo el acceso.",
+    "SSH connection unavailable": "No se puede establecer la conexión SSH. Comprueba la dirección, la red, el cortafuegos, el servicio SSH y el puerto configurado.",
+    "SSH authentication rejected": "Autenticación SSH rechazada. Comprueba el usuario y la identidad autorizada en el servidor.",
     "Aquest host no disposa d'emmagatzematge gestionat per instal·lar aplicacions.": "Este host no dispone de almacenamiento gestionado para instalar aplicaciones.",
     "Només un host amb gestió completa pot ser el destí predeterminat.": "Solo un host con gestión completa puede ser el destino predeterminado.",
     "Cal validar el Managed App Host abans d'activar la gestió completa.": "Valida el host de aplicaciones gestionado antes de activar la gestión completa.",
@@ -4275,6 +4290,11 @@ const catalogs={
     "Update assessment unavailable": "Análisis de actualización no disponible"
   },
   "gl": {
+    "No s'ha pogut detectar la clau del servidor": "Non se puido detectar a chave SSH do servidor. Comproba o enderezo, a conectividade desde PCC, o servizo SSH e o porto 22.",
+    "No s'ha pogut obtenir la host key SSH.": "Non se puido obter a chave SSH do servidor. Comproba o enderezo, a conectividade desde PCC, o servizo SSH e o porto seleccionado.",
+    "SSH host key changed or not trusted": "A chave SSH do servidor cambiou ou non é de confianza. Verifica a pegada de forma independente antes de configurar de novo o acceso.",
+    "SSH connection unavailable": "Non se pode establecer a conexión SSH. Comproba o enderezo, a rede, a devasa, o servizo SSH e o porto configurado.",
+    "SSH authentication rejected": "Autenticación SSH rexeitada. Comproba o usuario e a identidade autorizada no servidor.",
     "Aquest host no disposa d'emmagatzematge gestionat per instal·lar aplicacions.": "Este host non dispón de almacenamento xestionado para instalar aplicacións.",
     "Només un host amb gestió completa pot ser el destí predeterminat.": "Só un host con xestión completa pode ser o destino predeterminado.",
     "Cal validar el Managed App Host abans d'activar la gestió completa.": "Valida o host de aplicacións xestionado antes de activar a xestión completa.",
@@ -5699,6 +5719,11 @@ const catalogs={
     "Update assessment unavailable": "Análise de actualización non dispoñible"
   },
   "eu": {
+    "No s'ha pogut detectar la clau del servidor": "Ezin izan da zerbitzariaren SSH gakoa detektatu. Egiaztatu helbidea, PCCtik konexioa, SSH zerbitzua eta 22 ataka.",
+    "No s'ha pogut obtenir la host key SSH.": "Ezin izan da SSH ostalariaren gakoa eskuratu. Egiaztatu helbidea, PCCtik konexioa, SSH zerbitzua eta hautatutako ataka.",
+    "SSH host key changed or not trusted": "SSH ostalariaren gakoa aldatu da edo ez da fidagarria. Egiaztatu hatz-marka modu independentean sarbidea berriro konfiguratu aurretik.",
+    "SSH connection unavailable": "Ezin da SSH konexioa ezarri. Egiaztatu helbidea, sarea, suebakia, SSH zerbitzua eta konfiguratutako ataka.",
+    "SSH authentication rejected": "SSH autentifikazioa baztertu da. Egiaztatu erabiltzailea eta zerbitzarian baimendutako identitatea.",
     "Aquest host no disposa d'emmagatzematge gestionat per instal·lar aplicacions.": "Ostalari honek ez du aplikazioak instalatzeko biltegiratze kudeaturik.",
     "Només un host amb gestió completa pot ser el destí predeterminat.": "Kudeaketa osoko ostalari bat soilik izan daiteke helmuga lehenetsia.",
     "Cal validar el Managed App Host abans d'activar la gestió completa.": "Baliozkotu aplikazio-ostalari kudeatua kudeaketa osoa aktibatu aurretik.",

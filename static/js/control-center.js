@@ -2151,6 +2151,7 @@ async function runAppAction(ct,name,action,state,message){
     if(!result.ok)
       throw new Error(result.error||`${action} failed`);
 
+    invalidateAppsRead();
     await waitForAppState(ct,name,action);
 
   }catch(e){
@@ -2184,6 +2185,7 @@ async function waitForAppState(ct,name,action){
         a=>a.ct===ct && a.name===name
       );
 
+      invalidateAppsRead();
       if(index>=0)
         window.currentAppsData.apps[index]=app;
 
@@ -2271,6 +2273,7 @@ async function restartApp(ct,name){
         '<span class="state-dot busy"></span> Esperant serveis...';
     }
 
+    invalidateAppsRead();
     await waitForHealthy(ct,name);
 
   }catch(e){
@@ -2304,6 +2307,7 @@ async function waitForHealthy(ct,name){
         a=>a.ct===ct && a.name===name
       );
 
+      invalidateAppsRead();
       if(index>=0)
         window.currentAppsData.apps[index]=app;
 
@@ -7435,11 +7439,22 @@ async function loadDiscoverApps(targetAppId=null){
   }
 }
 
+let appsReadGeneration=0;
+function invalidateAppsRead(){
+  appsReadGeneration++;
+  for(const url of ["/api/apps","/api/overview","/api/containers"]){
+    pageReadCache.delete(url);
+    pageReadPending.delete(url);
+  }
+}
+
 async function fetchAppsData(){
+  const generation=appsReadGeneration;
   const r=await pageRead("/api/apps",{cache:"no-store"});
   if(!r.ok)throw new Error("Apps API");
 
   const raw=await r.json();
+  if(generation!==appsReadGeneration)return fetchAppsData();
   const data=Array.isArray(raw)
     ? {apps:raw,hosts:{},last_refresh:null}
     : raw;
@@ -13219,9 +13234,9 @@ const pageReadTTL={"/api/containers":5000,"/api/apps":10000,"/api/network":5000,
 function refreshPageRead(url){
   if(pageReadPending.has(url))return pageReadPending.get(url).then(r=>r.clone());
   const pending=fetch(url,{cache:"no-store"}).then(async r=>{
-    if(r.ok){const copy=r.clone();const body=await copy.arrayBuffer();pageReadCache.set(url,{response:new Response(body,{status:r.status,headers:r.headers}),at:Date.now()});}
+    if(r.ok){const copy=r.clone();const body=await copy.arrayBuffer();if(pageReadPending.get(url)===pending)pageReadCache.set(url,{response:new Response(body,{status:r.status,headers:r.headers}),at:Date.now()});}
     return r;
-  }).finally(()=>pageReadPending.delete(url));
+  }).finally(()=>{if(pageReadPending.get(url)===pending)pageReadPending.delete(url);});
   pageReadPending.set(url,pending);
   return pending.then(r=>r.clone());
 }
@@ -13443,7 +13458,9 @@ function getAppConfig(ct,name){
   if(candidates.length){
     const {published,target}=candidates[0];
     const scheme=[443,8443].includes(target)?"https":"http";
-    return {...configured,url:`${scheme}://${host.ip}:${published}`,auto_url:true};
+    const address=String(host.ip);
+    const authority=address.includes(":")&&!address.startsWith("[")?`[${address}]`:address;
+    return {...configured,url:`${scheme}://${authority}:${published}`,auto_url:true};
   }
 
   return configured;

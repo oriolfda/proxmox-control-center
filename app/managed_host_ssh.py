@@ -8,6 +8,30 @@ class ManagedHostSshError(RuntimeError):
     pass
 
 
+def _ssh_diagnostic(result):
+    if result.returncode != 255:
+        return None
+    detail = result.stderr.lower()
+    if "host key verification failed" in detail or "remote host identification has changed" in detail:
+        return "SSH host key changed or not trusted"
+    if "permission denied" in detail:
+        return "SSH authentication rejected"
+    if any(reason in detail for reason in (
+        "connection refused", "connection timed out", "no route to host",
+        "network is unreachable", "could not resolve hostname",
+        "connection reset", "connection closed",
+    )):
+        return "SSH connection unavailable"
+    return None
+
+
+def _run_ssh(*args, **kwargs):
+    try:
+        return subprocess.run(*args, **kwargs)
+    except subprocess.TimeoutExpired as exc:
+        raise ManagedHostSshError("SSH connection unavailable") from exc
+
+
 def _address(value):
     value = str(value or "").strip()
     if not value or any(char.isspace() for char in value):
@@ -18,7 +42,7 @@ def _address(value):
 def scan_host_key(address, port=22, timeout=8):
     address = _address(address)
     port = int(port or 22)
-    result = subprocess.run(
+    result = _run_ssh(
         ["ssh-keyscan", "-T", str(max(1, int(timeout))), "-p", str(port), address],
         capture_output=True,
         text=True,
@@ -72,7 +96,7 @@ def run_with_password(
 
     scanned = scan_host_key(address, port=port)
     if expected_fingerprint not in scanned["fingerprints"]:
-        raise ManagedHostSshError("La fingerprint SSH no coincideix amb la confirmada.")
+        raise ManagedHostSshError("SSH host key changed or not trusted")
 
     with tempfile.TemporaryDirectory(prefix="pcc-host-bootstrap-") as directory:
         known_hosts = os.path.join(directory, "known_hosts")
@@ -103,7 +127,7 @@ def run_with_password(
             f"{user}@{address}",
             command,
         ]
-        result = subprocess.run(
+        result = _run_ssh(
             cmd,
             input=input_text,
             capture_output=True,
@@ -112,6 +136,9 @@ def run_with_password(
             env=env,
         )
     if result.returncode != 0:
+        diagnostic = _ssh_diagnostic(result)
+        if diagnostic:
+            raise ManagedHostSshError(diagnostic)
         detail = (result.stderr.strip() or result.stdout.strip() or "sense detall remot")
         detail = detail[:1000]
         raise ManagedHostSshError(
@@ -197,7 +224,7 @@ def run_with_private_key(
             handle.write(str(known_hosts).rstrip() + "\n")
         os.chmod(key_path, 0o600)
         os.chmod(known_hosts_path, 0o600)
-        result = subprocess.run(
+        result = _run_ssh(
             [
                 "ssh", "-i", key_path, "-p", str(int(port or 22)),
                 "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
@@ -211,6 +238,9 @@ def run_with_private_key(
             timeout=timeout,
         )
     if result.returncode != 0:
+        diagnostic = _ssh_diagnostic(result)
+        if diagnostic:
+            raise ManagedHostSshError(diagnostic)
         detail = (result.stderr.strip() or result.stdout.strip() or "sense detall remot")
         detail = detail[:1000]
         raise ManagedHostSshError(

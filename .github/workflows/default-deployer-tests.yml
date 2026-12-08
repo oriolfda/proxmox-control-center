@@ -23,6 +23,9 @@ on:
       - 'tests/test_qa_orchestrator_api.py'
       - 'tests/test_pcc_deployer_capabilities.py'
       - 'app/deployer_capabilities.py'
+      - 'app/managed_host_ssh.py'
+      - 'app/ssh_settings.py'
+      - 'tests/test_managed_host_runtime_health.py'
       - 'requirements.txt'
       - '.github/workflows/default-deployer-tests.yml'
       - 'static/js/i18n.js'
@@ -53,6 +56,9 @@ on:
       - 'tests/test_qa_orchestrator_api.py'
       - 'tests/test_pcc_deployer_capabilities.py'
       - 'app/deployer_capabilities.py'
+      - 'app/managed_host_ssh.py'
+      - 'app/ssh_settings.py'
+      - 'tests/test_managed_host_runtime_health.py'
       - 'requirements.txt'
       - '.github/workflows/default-deployer-tests.yml'
       - 'static/js/i18n.js'
@@ -84,6 +90,7 @@ jobs:
         run: python -m compileall -q default_deployer app/deployer_capabilities.py tests/test_default_deployer*.py tests/test_pcc_deployer_capabilities.py
       - name: Deployer unit tests
         run: |
+          python -m unittest discover -s tests -p 'test_managed_host_runtime_health.py' -v
           python -m unittest discover -s tests -p 'test_default_deployer*.py' -v
           python -m unittest discover -s tests -p 'test_pcc_deployer_capabilities.py' -v
           python -m unittest discover -s tests -p 'test_qa_deployer_bridge.py' -v

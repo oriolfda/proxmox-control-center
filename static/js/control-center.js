@@ -10387,15 +10387,9 @@ async function saveOnboardingProxmox(){
     }
 
     clearOnboardingSecret();
-    onboardingActive=false;
     onboardingValidatedNonce=null;
     onboardingValidationResult=null;
-    await refreshGlobalState();
-    overviewCache=null;
-    document.getElementById("content").replaceChildren();
-    systemSetupFocus=null;
-    currentPage="overview";
-    await render();
+    await finishProxmoxOnboarding();
   }catch(error){
     onboardingValidatedNonce=null;
     onboardingValidationResult=null;
@@ -10435,14 +10429,7 @@ async function bootstrapOnboardingProxmox(){
       return;
     }
     clearAutomaticAdminSecret();
-    onboardingActive=false;
-    delete proxmoxSetupPanelHtml.urlDraft;
-    await refreshGlobalState();
-    overviewCache=null;
-    document.getElementById("content").replaceChildren();
-    systemSetupFocus=null;
-    currentPage="overview";
-    await render();
+    await finishProxmoxOnboarding();
   }catch(error){
     setOnboardingMessage("error","No s'ha pogut completar el bootstrap de Proxmox.");
   }finally{
@@ -11872,7 +11859,7 @@ function renderSetupRecovery(status){
     "La configuració persistent no es pot carregar amb seguretat.",
     ["SiteConfig "+status.site_config.status]
   );
-  document.getElementById("globalStatus").textContent=window.PCCI18n.t("Recovery");
+  setGlobalConnectionStatus("Recovery");
   document.getElementById("content").innerHTML=`
     <section class="setup-shell recovery">
       <div class="setup-panel">
@@ -11899,7 +11886,7 @@ function renderOnboarding(status){
     "Connecta Proxmox amb un API token dedicat.",
     ["Setup inicial"]
   );
-  document.getElementById("globalStatus").textContent=window.PCCI18n.t("Setup pendent");
+  setGlobalConnectionStatus("Setup pendent");
   document.getElementById("content").innerHTML=`
     <section class="setup-shell">
       <div class="setup-panel">
@@ -13261,14 +13248,42 @@ async function warmPages(){
   }finally{warming=false;}
 }
 let renderedPage=null,renderSequence=0,globalRefresh=null;
+async function finishProxmoxOnboarding(){
+  // Finish older reads before clearing their cached responses, so a response
+  // started before the credential mutation cannot repopulate stale setup state.
+  if(globalRefresh)await globalRefresh.catch(()=>{});
+  await Promise.allSettled([...pageReadPending.values()]);
+  pageReadCache.clear();
+  setupStatusCache=null;
+  featureStateCache=null;
+  overviewCache=null;
+  onboardingJourneyCache=null;
+  delete proxmoxSetupPanelHtml.urlDraft;
+  const refreshed=await refreshGlobalState();
+  if(!refreshed)return;
+  systemSetupFocus=null;
+  currentPage="overview";
+  document.querySelectorAll("nav button[data-page]").forEach(button=>button.classList.toggle("active",button.dataset.page==="overview"));
+  document.getElementById("content").replaceChildren();
+  await render();
+}
+
+function setGlobalConnectionStatus(label,ready=false){
+  const status=document.getElementById("globalStatus");
+  if(!status)return;
+  status.removeAttribute("data-i18n-initial");
+  status.dataset.i18n=label;
+  status.textContent=window.PCCI18n.t(label);
+  status.classList.toggle("provider-ready",ready);
+}
+
 function updateGlobalConnectionStatus(){
   const status=document.getElementById("globalStatus");
   if(!status)return;
   const provider=setupStatusCache?.providers?.proxmox;
   const ready=setupStatusCache?.status==="complete" && provider?.available===true;
   const label=setupStatusCache?.status==="recovery_required"?"Recovery":onboardingActive?"Setup pendent":ready?"Connectat":"No disponible";
-  status.textContent=window.PCCI18n.t(label);
-  status.classList.toggle("provider-ready",ready);
+  setGlobalConnectionStatus(label,ready);
 }
 async function refreshGlobalState(){
   if(globalRefresh)return globalRefresh;
@@ -13280,7 +13295,7 @@ async function refreshGlobalState(){
     updateOnboardingNavigationLock();
     updateGlobalConnectionStatus();
     await loadFeatureState();
-    Promise.allSettled([loadAttentionAlerts(),loadSystemSetupJourney()]);
+    await Promise.allSettled([loadAttentionAlerts(),loadSystemSetupJourney()]);
     return true;
   })().finally(()=>globalRefresh=null);
   return globalRefresh;
@@ -13310,7 +13325,7 @@ async function render(){
   }catch(e){
     if(sequence!==renderSequence||page!==currentPage)return;
     console.error(e);
-    document.getElementById("globalStatus").textContent=window.PCCI18n.t("Error de connexió");
+    setGlobalConnectionStatus("Error de connexió");
     if(page==="projects"&&document.querySelector("#pcc-default-qa table"))return;
     document.getElementById("content").innerHTML='<div class="card status ko">'+esc(pccDisplayMessage("No s’han pogut carregar les dades."))+' '+esc(pccDisplayMessage(e.message||e))+'</div>';
   }
@@ -13352,7 +13367,7 @@ setInterval(()=>{
   const interval=Math.min(...widgets.map(z=>Math.max(["overview.resources","overview.traffic","network.interfaces"].includes(z.config.widget.provider)?1:5,Number(z.config.widget.refresh_seconds)||60)));
   if(!overviewModuleBusy&&Date.now()-overviewThroughputLast>=interval*1000){overviewThroughputLast=Date.now();refreshOverviewModuleWidgets();}
 },1000);
-setInterval(()=>{if(document.visibilityState==="visible")refreshGlobalState().catch(console.warn);},60000);
+setInterval(()=>{if(document.visibilityState==="visible")refreshGlobalState().catch(error=>{setGlobalConnectionStatus("Error de connexió");console.warn(error);});},60000);
 refreshTimer=setInterval(()=>{
   if(document.visibilityState!=="visible")return;
   if(onboardingActive)return;

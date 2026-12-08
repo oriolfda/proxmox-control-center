@@ -2,6 +2,8 @@
 """Initial PCC provisioning on the local Proxmox node."""
 import argparse
 import json
+import ipaddress
+import time
 import os
 import re
 import subprocess
@@ -30,6 +32,18 @@ WORDS = {
 "done": ("Open PCC to complete onboarding:", "Obre PCC per completar la configuració:", "Abre PCC para completar la configuración:", "Abre PCC para completar a configuración:", "Ireki PCC konfigurazioa osatzeko:"),
 "cancel": ("Cancelled", "Cancel·lat", "Cancelado", "Cancelado", "Bertan behera"),
 }
+WORDS.update({
+"network": ("1 DHCP / 2 Static IPv4", "1 DHCP / 2 IPv4 fixa", "1 DHCP / 2 IPv4 fija", "1 DHCP / 2 IPv4 fixa", "1 DHCP / 2 IPv4 finkoa"),
+"address": ("IPv4/CIDR",)*5,
+"gateway": ("IPv4 gateway", "Passarel·la IPv4", "Puerta de enlace IPv4", "Pasarela IPv4", "IPv4 atebidea"),
+"download": ("Download Debian template", "Descarregar plantilla Debian", "Descargar plantilla Debian", "Descargar modelo Debian", "Deskargatu Debian txantiloia"),
+"prepare": ("Install Docker Engine and Compose v2 in selected CT", "Instal·lar Docker Engine i Compose v2 al CT seleccionat", "Instalar Docker Engine y Compose v2 en el CT seleccionado", "Instalar Docker Engine e Compose v2 no CT seleccionado", "Instalatu Docker Engine eta Compose v2 hautatutako CTan"),
+"unchanged": ("No package or LXC changes", "Sense canvis de paquets ni LXC", "Sin cambios de paquetes ni LXC", "Sen cambios de paquetes nin LXC", "Pakete edo LXC aldaketarik ez"),
+"no_options": ("No compatible options", "No hi ha opcions compatibles", "No hay opciones compatibles", "Non hai opcións compatibles", "Ez dago aukera bateragarririk"),
+"invalid": ("Invalid value", "Valor invàlid", "Valor no válido", "Valor non válido", "Balio baliogabea"),
+"retained": ("No CT is automatically destroyed. Inspect the selected CT before retrying.", "No es destrueix cap CT automàticament. Revisa el CT abans de repetir.", "No se destruye ningún CT automáticamente. Revisa el CT antes de repetir.", "Non se destrúe ningún CT automaticamente. Revisa o CT antes de repetir.", "Ez da CTrik automatikoki ezabatzen. Berrikusi CTa berriro saiatu aurretik."),
+"no_ip": ("No usable IPv4 found.", "No s'ha trobat una IPv4 utilitzable.", "No se ha encontrado una IPv4 utilizable.", "Non se atopou unha IPv4 utilizable.", "Ez da IPv4 erabilgarririk aurkitu."),
+})
 lang = "en"
 
 def tr(key):
@@ -48,18 +62,18 @@ def ask(key, default=None):
 
 def choose(key, items):
     if not items:
-        raise RuntimeError(f"No compatible options: {key}")
+        raise RuntimeError(f"{tr('no_options')}: {tr(key)}")
     for i, item in enumerate(items, 1):
         print(f"{i}. {item}")
     n = int(ask(key, "1"))
     if not 1 <= n <= len(items):
-        raise ValueError("Invalid selection")
+        raise ValueError(tr("invalid"))
     return items[n-1]
 
 def integer(key, default, low, high):
     n = int(ask(key, str(default)))
     if not low <= n <= high:
-        raise ValueError(f"Invalid {key}: {n}")
+        raise ValueError(f"{tr('invalid')}: {tr(key)} = {n}")
     return n
 
 def ct(id, *args, capture=True):
@@ -75,6 +89,84 @@ def resolve_commit(ref):
     if not re.fullmatch(r"[a-f0-9]{40}", sha):
         raise RuntimeError("Invalid source commit")
     return sha
+
+def network_config(bridge):
+    mode = ask("network", "1")
+    if mode == "1":
+        return f"name=eth0,bridge={bridge},ip=dhcp"
+    if mode != "2":
+        raise ValueError(tr("invalid"))
+    addr = ipaddress.IPv4Interface(ask("address"))
+    gw = ipaddress.IPv4Address(ask("gateway"))
+    if gw not in addr.network or gw == addr.ip:
+        raise ValueError(tr("invalid"))
+    return f"name=eth0,bridge={bridge},ip={addr},gw={gw}"
+
+def debian_template(name):
+    return bool(re.search(r"(?:^|[:/])debian-(?:12|13)-standard_", name))
+
+def docker_ready(id):
+    try:
+        ct(id, "docker", "info")
+        ct(id, "docker", "compose", "version")
+        return True
+    except subprocess.CalledProcessError:
+        return False
+
+def docker_absent(id):
+    return ct(id, "sh", "-c",
+              "command -v docker || command -v dockerd || true").strip() == ""
+
+def verify_debian(id):
+    release = ct(id, "cat", "/etc/os-release")
+    values = dict(line.split("=", 1) for line in release.splitlines() if "=" in line)
+    if values.get("ID", "").strip('"') != "debian" or values.get("VERSION_ID", "").strip('"') not in ("12", "13"):
+        raise RuntimeError("Docker bootstrap requires Debian 12 or 13")
+    suite = values["VERSION_CODENAME"].strip('"')
+    if suite not in ("bookworm", "trixie"):
+        raise RuntimeError("Unsupported Debian codename")
+    return suite
+
+def prepare_docker(id):
+    suite = verify_debian(id)
+    if not docker_absent(id):
+        raise RuntimeError("Existing or partial Docker installation; refusing replacement")
+    ct(id, "test", "!", "-e", "/etc/apt/sources.list.d/pcc-docker.list")
+    ct(id, "test", "!", "-e", "/etc/apt/keyrings/pcc-docker.asc")
+    arch = ct(id, "dpkg", "--print-architecture").strip()
+    if arch not in ("amd64", "arm64"):
+        raise RuntimeError("Unsupported architecture")
+    ct(id, "apt-get", "update", capture=False)
+    ct(id, "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y",
+       "ca-certificates", "curl", "python3", capture=False)
+    ct(id, "install", "-m", "0755", "-d", "/etc/apt/keyrings")
+    ct(id, "curl", "-fsSL", "https://download.docker.com/linux/debian/gpg",
+       "-o", "/etc/apt/keyrings/pcc-docker.asc")
+    ct(id, "chmod", "a+r", "/etc/apt/keyrings/pcc-docker.asc")
+    source = f"deb [arch={arch} signed-by=/etc/apt/keyrings/pcc-docker.asc] https://download.docker.com/linux/debian {suite} stable"
+    ct(id, "sh", "-c", 'printf "%s\\n" "$1" > /etc/apt/sources.list.d/pcc-docker.list', "sh", source)
+    ct(id, "apt-get", "update", capture=False)
+    ct(id, "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y",
+       "docker-ce", "docker-ce-cli", "containerd.io", "docker-buildx-plugin",
+       "docker-compose-plugin", capture=False)
+    ct(id, "systemctl", "enable", "--now", "docker", capture=False)
+    if not docker_ready(id):
+        raise RuntimeError("Docker health check failed")
+
+def wait_network(id):
+    for _ in range(30):
+        ips = ct(id, "hostname", "-I").split()
+        if any(usable_ipv4(ip) for ip in ips):
+            return
+        time.sleep(2)
+    raise RuntimeError(tr("no_ip"))
+
+def usable_ipv4(ip):
+    try:
+        addr = ipaddress.IPv4Address(ip)
+        return not (addr.is_loopback or addr.is_link_local or addr.is_unspecified)
+    except ValueError:
+        return False
 
 def main():
     global lang
@@ -93,9 +185,11 @@ def main():
         raise ValueError("Invalid mode")
     new = mode == "1"
     plan = []
+    download = None
+    prepare = False
     if new:
         id = integer("id", api("/cluster/nextid"), 100, 999999999)
-        if any(int(r["vmid"]) == id for r in api("/cluster/resources")):
+        if any(int(r.get("vmid") or 0) == id for r in api("/cluster/resources")):
             raise RuntimeError("CT ID already in use")
         name = ask("name", "pcc")
         if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9-]{0,62}", name):
@@ -107,10 +201,20 @@ def main():
         for r in storages:
             if r.get("active") and "vztmpl" in r.get("content", "").split(","):
                 templates += [x["volid"] for x in api(f"/nodes/{node}/storage/{r['storage']}/content")
-                              if "debian-" in x.get("volid", "") and x.get("content") == "vztmpl"]
-        template = choose("template", sorted(templates))
+                              if debian_template(x.get("volid", "")) and x.get("content") == "vztmpl"]
+        if templates:
+            template = choose("template", sorted(templates))
+        else:
+            template_storage = choose("storage", [r["storage"] for r in storages
+                if r.get("active") and "vztmpl" in r.get("content", "").split(",")])
+            available = [line.split()[-1] for line in run("pveam", "available", "--section", "system").splitlines()
+                         if line.split() and debian_template(line.split()[-1])]
+            filename = choose("download", available)
+            template = f"{template_storage}:vztmpl/{filename}"
+            download = ("pveam", "download", template_storage, filename)
         bridge = choose("bridge", [r["iface"] for r in api(f"/nodes/{node}/network")
                                   if r.get("type") == "bridge" and r.get("active")])
+        network = network_config(bridge)
         disk = integer("disk", 16, 8, 1024)
         ram = integer("ram", 2048, 1024, 65536)
         cpu = integer("cpu", 2, 1, 64)
@@ -118,24 +222,33 @@ def main():
                 "--rootfs", f"{storage}:{disk}", "--memory", str(ram),
                 "--cores", str(cpu), "--unprivileged", "1",
                 "--features", "nesting=1,keyctl=1", "--onboot", "1",
-                "--net0", f"name=eth0,bridge={bridge},ip=dhcp"]
+                "--net0", network]
+        prepare = True
     else:
         running = [r for r in containers if r.get("status") == "running"]
         labels = [f"{r['vmid']} | {r.get('name', '')}" for r in running]
         id = int(choose("select", labels).split(" | ")[0])
         ct(id, "test", "!", "-e", DEST)
-        ct(id, "docker", "info")
-        ct(id, "docker", "compose", "version")
-        ct(id, "python3", "--version")
+        config = run("pct", "config", id)
+        if not docker_ready(id):
+            if not docker_absent(id):
+                raise RuntimeError("Existing Docker is not healthy or Compose v2 is missing; repair it first")
+            verify_debian(id)
+            features = next((line for line in config.splitlines() if line.startswith("features:")), "")
+            if "nesting=1" not in features or ("unprivileged: 1" in config and "keyctl=1" not in features):
+                raise RuntimeError("Existing CT needs nesting/keyctl enabled by administrator")
+            prepare = True
+        else:
+            ct(id, "python3", "--version")
         ct(id, "tar", "--version")
     port = integer("port", 0, 0, 65535)
     sha = resolve_commit(args.ref)
     print(f"CT {id} | PCC {sha} | {DEST} | port={port or 'auto'}")
     if new:
         print(" ".join(plan))
-        print("apt-get install docker.io docker-compose-v2 python3 ca-certificates")
-    else:
-        print("Existing CT: no package, LXC feature or network changes")
+        if download:
+            print(" ".join(download))
+    print(tr("prepare") if prepare else tr("unchanged"))
     if input(tr("confirm") + ": ").strip().lower() != "y":
         print(tr("cancel"))
         return
@@ -143,19 +256,20 @@ def main():
         archive = Path(temp) / "pcc.tar.gz"
         run("curl", "-fSL", "--retry", "2", f"{REPO}/archive/{sha}.tar.gz", "-o", archive, capture=False)
         if new:
+            if download:
+                run(*download, capture=False)
             run(*plan, capture=False)
             run("pct", "start", id, capture=False)
-            ct(id, "apt-get", "update", capture=False)
-            ct(id, "apt-get", "install", "-y", "docker.io", "docker-compose-v2",
-               "python3", "ca-certificates", capture=False)
-            ct(id, "systemctl", "enable", "--now", "docker", capture=False)
+        if prepare:
+            wait_network(id)
+            prepare_docker(id)
         # Exclusive mkdir prevents overwriting any pre-existing installation.
         ct(id, "mkdir", "-m", "700", DEST)
         remote = f"{DEST}/source.tar.gz"
         run("pct", "push", id, archive, remote)
         ct(id, "tar", "-xzf", remote, "--strip-components=1", "-C", DEST)
         ct(id, "rm", remote)
-        # Pass source SHA to the existing Compose build, and preserve it in .env.
+        # Pass source SHA to the existing Compose build.
         command = ["python3", "installer/pcc_installer.py", "--non-interactive"]
         if port:
             command += ["--port", str(port)]
@@ -163,11 +277,11 @@ def main():
            "sh", DEST, sha, *command, capture=False)
         env = ct(id, "cat", f"{DEST}/.env")
         actual_port = next(line.split("=", 1)[1] for line in env.splitlines() if line.startswith("PCC_PORT="))
-        ips = ct(id, "hostname", "-I").split()
-        print(tr("done"))
+        ct(id, "sh", "-c", 'printf "%s\\n" "PCC_SOURCE_COMMIT=$1" >> "$2/.env"', "sh", sha, DEST)
+        ips = [ip for ip in ct(id, "hostname", "-I").split() if usable_ipv4(ip)]
+        print(tr("done") if ips else tr("no_ip"))
         for ip in ips:
-            if re.fullmatch(r"[0-9]+(?:\.[0-9]+){3}", ip) and not ip.startswith("127."):
-                print(f"http://{ip}:{actual_port}/")
+            print(f"http://{ip}:{actual_port}/")
         print(f"CT {id}; PCC port {actual_port}")
 
 if __name__ == "__main__":
@@ -175,5 +289,5 @@ if __name__ == "__main__":
         main()
     except (Exception, KeyboardInterrupt) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
-        print("No CT is automatically destroyed. Inspect the selected CT before retrying.", file=sys.stderr)
+        print(tr("retained"), file=sys.stderr)
         sys.exit(1)

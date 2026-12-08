@@ -13,10 +13,14 @@ bash install.sh
 ```
 
 The interactive installer lists local running CTs or creates a new unprivileged
-Debian CT using an already downloaded template, active storage and bridge.
-New CTs use DHCP and install Docker from Debian packages (a template with
-docker-compose-v2 available is required). Existing CTs must already have working
-Docker, Compose v2 and Python; their packages and LXC settings are not changed.
+Debian 12/13 CT using active storage and bridge. If no compatible downloaded
+template exists, it offers an official Proxmox template download. Choose DHCP
+or static IPv4/CIDR and gateway. Docker Engine and Compose v2 are installed from
+Docker's signed Debian repository for new CTs. An existing running Debian CT
+without Docker can be prepared after explicit confirmation, provided its LXC
+features are already compatible. Existing working Docker installations are reused;
+partial or unhealthy Docker installations are rejected, and existing LXC
+configuration is never changed.
 The installer resolves main to an immutable commit before downloading PCC.
 The target path is /opt/proxmox-control-center; an existing path is never
 overwritten. A failed provision is retained for inspection; no CT is destroyed.

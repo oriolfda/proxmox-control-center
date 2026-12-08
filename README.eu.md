@@ -52,9 +52,9 @@ Proxmoxeko instalatzaile interaktiboak hiru instalazio-modalitate eskaintzen dit
 | Docker duen lehendik dagoen CTa | Hautatu exekutatzen ari den CT lokal bateragarri bat. PCCk funtzionatzen duten Docker eta Compose berrerabiltzen ditu, paketeak edo LXC konfigurazioa aldatu gabe. |
 | Dockerrik gabeko lehendik dagoen CTa | Hautatu exekutatzen ari den Debian 12/13 CT bateragarri bat, beharrezko LXC funtzionalitateak gaituta dituena. PCCk Docker eta Compose prestatzen ditu baimen esplizitua jaso ondoren; ez du lehendik dagoen LXC konfigurazioa aldatzen. |
 
-Bestela, instalatu biltegiaren kopia oso batetik, Docker Engine eta Compose v2 behar bezala dabiltzan Linux ostalari batean, `./install.sh` erabiliz. Ikusi [instalazio-gida](docs/INSTALL.md) atakak, instantzien izenak, aurretiazko egiaztapenak eta aukera ez-interaktiboak zehazteko.
+Bestela, instalatu biltegiaren kopia oso batetik, Docker Engine eta Compose v2 behar bezala dabiltzan Linux ostalari batean, `./install.sh` erabiliz. Ikusi [instalazio-gida](docs/INSTALL.eu.md) atakak, instantzien izenak, aurretiazko egiaztapenak eta aukera ez-interaktiboak zehazteko.
 
-Interfazearen ataka lehenetsia 8080 da libre badago; hautaketa automatikoak beste ataka erabilgarri bat erabiltzen du beharrezkoa bada. Proxmoxeko instalatzaileak `/opt/proxmox-control-center` direktorioan instalatzen du, iturburuaren commita finkatzen du, aplikazioaren egoera egiaztatzen du eta URLa erakusten du. Instalazio-direktorio ezezagunak eta amaitutako instalazioak baztertzen ditu; instalatzailearen beraren egoera osatugabea soilik berrekin daiteke. Ez du CTrik suntsitzen. Ikusi [INSTALL.md](docs/INSTALL.md) berreskuratzeko jarraibideetarako.
+Interfazearen ataka lehenetsia 8080 da libre badago; hautaketa automatikoak beste ataka erabilgarri bat erabiltzen du beharrezkoa bada. Proxmoxeko instalatzaileak `/opt/proxmox-control-center` direktorioan instalatzen du, iturburuaren commita finkatzen du, aplikazioaren egoera egiaztatzen du eta URLa erakusten du. Instalazio-direktorio ezezagunak eta amaitutako instalazioak baztertzen ditu; instalatzailearen beraren egoera osatugabea soilik berrekin daiteke. Ez du CTrik suntsitzen. Ikusi [INSTALL.eu.md](docs/INSTALL.eu.md) berreskuratzeko jarraibideetarako.
 
 ## Sistema- eta sare-eskakizunak
 
@@ -79,7 +79,7 @@ Ez sartu inoiz kredentzialik edo exekuzio-daturik Git biltegian. Erabili kredent
 
 ## Dokumentazioa
 
-- [Instalazioa eta berreskuratzea](docs/INSTALL.md)
+- [Instalazioa eta berreskuratzea](docs/INSTALL.eu.md)
 - [Agenteentzako produktu-gida](README_AGENTS.md)
 - [Agenteentzako garapen-jarraibideak](AGENTS.md)
 

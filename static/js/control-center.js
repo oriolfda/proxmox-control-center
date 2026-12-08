@@ -348,6 +348,15 @@ function pccDisplayMessage(value){
   return t(message);
 }
 
+function updateActivePageTitle(){
+  const heading=document.getElementById("title");
+  if(!heading)return;
+  const key=featureLabel(currentPage==="settings"?"Configuració":currentPage);
+  heading.removeAttribute("data-i18n-initial");
+  heading.dataset.i18n=key;
+  heading.textContent=window.PCCI18n.t(key);
+}
+
 function setHead(title,subtitle,badges=[]){
   if(title!=="Apps"){
     document.getElementById("globalAppSearchHead")?.remove();
@@ -357,7 +366,7 @@ function setHead(title,subtitle,badges=[]){
     document.getElementById("proxyHeadControls")?.remove();
   }
 
-  document.getElementById("title").textContent=window.PCCI18n.t(title);
+  updateActivePageTitle();
   document.getElementById("subtitle").textContent=subtitle;
   document.getElementById("summary").innerHTML=
     badges.map(x=>`<div class="badge">${esc(x)}</div>`).join("");
@@ -13280,7 +13289,7 @@ async function render(){
     else if(page==="disks")await loadDisks();
     else if(page==="projects")window.renderDevProjectsPage?.();
     else if(page==="settings")await renderSettings();
-    if(sequence===renderSequence)updateGlobalConnectionStatus();
+    if(sequence===renderSequence){updateActivePageTitle();updateGlobalConnectionStatus();}
     warmPages();
   }catch(e){
     if(sequence!==renderSequence||page!==currentPage)return;

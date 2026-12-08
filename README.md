@@ -1,6 +1,6 @@
 # PCC — Product overview and installation
 
-Proxmox Control Center (PCC) is a self-hosted web control plane for Proxmox VE and associated services. It is intended to work across independent installations, not just the original URIester homelab.
+Proxmox Control Center (PCC) is a self-hosted web control plane for Proxmox VE and associated services. It is designed for independent Proxmox installations, with configurable providers and no site-specific infrastructure assumptions.
 
 ## What PCC does
 

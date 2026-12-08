@@ -54,6 +54,10 @@ WORDS.update({
 "occupied": ("CT ID already in use", "CT ID ja ocupat", "CT ID ya ocupado", "CT ID xa ocupado", "CT ID erabilita dago"),
 "complete": ("PCC already installed; use its own update mechanism", "PCC ja instal·lat; utilitza el seu mecanisme d'actualització", "PCC ya instalado; usa su mecanismo de actualización", "PCC xa instalado; usa o seu mecanismo de actualización", "PCC instalatuta dago; erabili bere eguneratze-mekanismoa"),
 })
+WORDS.update({
+"storage_insufficient": ("Insufficient physical free storage", "Espai físic lliure insuficient", "Espacio físico libre insuficiente", "Espazo físico libre insuficiente", "Ez dago behar adina espazio fisiko libre"),
+"thin_warning": ("Thin pool: virtual allocations may exceed physical capacity. Check actual pool usage before continuing.", "Thin pool: les assignacions virtuals poden superar la capacitat física. Comprova l’ús real abans de continuar.", "Thin pool: las asignaciones virtuales pueden superar la capacidad física. Comprueba el uso real antes de continuar.", "Thin pool: as asignacións virtuais poden superar a capacidade física. Comproba o uso real antes de continuar.", "Thin pool: esleipen birtualek edukiera fisikoa gaindi dezakete. Egiaztatu benetako erabilera jarraitu aurretik."),
+})
 lang = "en"
 
 def tr(key):
@@ -61,7 +65,8 @@ def tr(key):
 
 def run(*args, capture=True):
     return subprocess.run(list(map(str, args)), check=True, text=True,
-                          stdout=subprocess.PIPE if capture else None).stdout
+                          stdout=subprocess.PIPE if capture else None,
+                          env={**os.environ, "LC_ALL": "C", "LANG": "C", "LANGUAGE": "C"}).stdout
 
 def api(path):
     return json.loads(run("pvesh", "get", path, "--output-format", "json"))
@@ -87,7 +92,7 @@ def integer(key, default, low, high):
     return n
 
 def ct(id, *args, capture=True):
-    return run("pct", "exec", id, "--", *args, capture=capture)
+    return run("pct", "exec", id, "--", "env", "LC_ALL=C", "LANG=C", "LANGUAGE=C", *args, capture=capture)
 
 def resolve_commit(ref):
     # Resolve once; deploy an immutable archive, never execute a moving checkout.
@@ -116,8 +121,10 @@ def debian_template(name):
     return bool(re.search(r"(?:^|[:/])debian-(?:12|13)-standard_", name))
 
 def docker_ready(id):
+    if docker_absent(id):
+        return False
     try:
-        ct(id, "docker", "info")
+        ct(id, "sh", "-c", "command -v docker >/dev/null && docker info")
         ct(id, "docker", "compose", "version")
         return True
     except subprocess.CalledProcessError:
@@ -208,6 +215,34 @@ def write_state(id, state):
        'set -e; f=$(mktemp "$1/.pcc-state.XXXXXX"); printf "%s\\n" "$2" > "$f"; mv -T "$f" "$1/.pcc-bootstrap.json"',
        "sh", DEST, json.dumps(state))
 
+def confirm_plan():
+    while True:
+        answer = input(tr("confirm") + ": ").strip().casefold()
+        if answer in {"y", "yes", "s", "si", "sí", "sim", "bai", "b"}:
+            return True
+        if answer in {"", "n", "no", "non", "ez"}:
+            return False
+        print(tr("invalid"))
+
+def ct_addresses(id):
+    config = run("pct", "config", id)
+    names = set(re.findall(r"^net\d+:.*?\bname=([^,\s]+)", config, re.M))
+    links = json.loads(ct(id, "ip", "-j", "-4", "addr", "show"))
+    return list(dict.fromkeys(a["local"] for link in links
+        if link.get("ifname") in names
+        for a in link.get("addr_info", [])
+        if a.get("local") and usable_ipv4(a["local"])))
+
+def check_storage(row, disk):
+    gib = 1024 ** 3
+    available = int(row["avail"])
+    total = int(row["total"])
+    print(f"{row['storage']}: {available/gib:.2f} GiB / {total/gib:.2f} GiB")
+    if available < disk * gib:
+        raise RuntimeError(tr("storage_insufficient"))
+    if row.get("type") == "lvmthin":
+        print(tr("thin_warning"))
+
 def main():
     global lang
     parser = argparse.ArgumentParser()
@@ -257,6 +292,7 @@ def main():
                                   if r.get("type") == "bridge" and r.get("active")])
         network = network_config(bridge)
         disk = integer("disk", 16, 8, 1024)
+        check_storage(next(r for r in storages if r["storage"] == storage), disk)
         ram = integer("ram", 2048, 1024, 65536)
         cpu = integer("cpu", 2, 1, 64)
         plan = ["pct", "create", str(id), template, "--hostname", name,
@@ -294,7 +330,7 @@ def main():
         if download:
             print(" ".join(download))
     print(tr("prepare") if prepare else tr("unchanged"))
-    if input(tr("confirm") + ": ").strip().lower() != "y":
+    if not confirm_plan():
         print(tr("cancel"))
         return
     with tempfile.TemporaryDirectory() as temp:
@@ -333,7 +369,7 @@ def main():
                 ct(id, "test", "-f", DEST + "/.env")
             except subprocess.CalledProcessError:
                 command += ["--port", str(port)]
-        ct(id, "sh", "-c", 'cd "$1"; export PCC_SOURCE_COMMIT="$2"; export PCC_INSTALL_LANG="$3"; shift 3; exec "$@"',
+        ct(id, "sh", "-c", 'cd "$1"; export PCC_SOURCE_COMMIT="$2"; export PCC_INSTALL_LANG="$3"; export PCC_BOOTSTRAP=1; shift 3; exec "$@"',
            "sh", DEST, sha, lang, *command, capture=False)
         env = ct(id, "cat", f"{DEST}/.env")
         actual_port = next(line.split("=", 1)[1] for line in env.splitlines() if line.startswith("PCC_PORT="))
@@ -341,7 +377,7 @@ def main():
             ct(id, "sh", "-c", 'printf "%s\\n" "PCC_SOURCE_COMMIT=$1" >> "$2/.env"', "sh", sha, DEST)
         state["phase"] = "complete"
         write_state(id, state)
-        ips = [ip for ip in ct(id, "hostname", "-I").split() if usable_ipv4(ip)]
+        ips = ct_addresses(id)
         print(tr("done") if ips else tr("no_ip"))
         for ip in ips:
             print(f"http://{ip}:{actual_port}/")

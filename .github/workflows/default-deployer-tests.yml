@@ -103,7 +103,7 @@ jobs:
       - name: Deployer unit tests
         run: |
           python -m unittest discover -s tests -p 'test_app_lifecycle.py' -v
-          python -m unittest discover -s tests -p 'test_host_policy_enforcement.py' -v
+          PCC_SITE_CONFIG_DIR="$(mktemp -d)" python -m unittest discover -s tests -p 'test_host_policy_enforcement.py' -v
           python -m unittest discover -s tests -p 'test_managed_host_runtime_health.py' -v
           python -m unittest discover -s tests -p 'test_default_deployer*.py' -v
           python -m unittest discover -s tests -p 'test_pcc_deployer_capabilities.py' -v

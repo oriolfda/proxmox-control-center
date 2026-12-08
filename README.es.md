@@ -52,9 +52,9 @@ El instalador interactivo de Proxmox ofrece tres modalidades:
 | CT existente con Docker | Selecciona un CT local compatible en ejecución. PCC reutiliza Docker y Compose operativos sin cambiar paquetes ni configuración LXC. |
 | CT existente sin Docker | Selecciona un CT compatible Debian 12/13 en ejecución con las funcionalidades LXC necesarias ya habilitadas. PCC prepara Docker y Compose tras aprobación explícita; no cambia la configuración LXC existente. |
 
-Como alternativa, instala desde una copia completa del repositorio en un host Linux con Docker Engine y Compose v2 operativos mediante `./install.sh`. Consulta la [guía de instalación](docs/INSTALL.md) para especificar puertos, nombres de instancia, comprobaciones previas y opciones no interactivas.
+Como alternativa, instala desde una copia completa del repositorio en un host Linux con Docker Engine y Compose v2 operativos mediante `./install.sh`. Consulta la [guía de instalación](docs/INSTALL.es.md) para especificar puertos, nombres de instancia, comprobaciones previas y opciones no interactivas.
 
-El puerto predeterminado de la interfaz es 8080 si está libre; la selección automática utiliza otro puerto disponible si es necesario. El instalador de Proxmox instala en `/opt/proxmox-control-center`, fija el commit de origen, comprueba el estado de la aplicación y muestra la URL. Rechaza directorios de instalación desconocidos e instalaciones completadas; solo puede reanudarse un estado incompleto propiedad del instalador. No destruye CT. Consulta [INSTALL.md](docs/INSTALL.md) para las instrucciones de recuperación.
+El puerto predeterminado de la interfaz es 8080 si está libre; la selección automática utiliza otro puerto disponible si es necesario. El instalador de Proxmox instala en `/opt/proxmox-control-center`, fija el commit de origen, comprueba el estado de la aplicación y muestra la URL. Rechaza directorios de instalación desconocidos e instalaciones completadas; solo puede reanudarse un estado incompleto propiedad del instalador. No destruye CT. Consulta [INSTALL.es.md](docs/INSTALL.es.md) para las instrucciones de recuperación.
 
 ## Requisitos del sistema y de red
 
@@ -79,7 +79,7 @@ Nunca incorpores credenciales ni datos de ejecución al repositorio Git. Utiliza
 
 ## Documentación
 
-- [Instalación y recuperación](docs/INSTALL.md)
+- [Instalación y recuperación](docs/INSTALL.es.md)
 - [Guía del producto para agentes](README_AGENTS.md)
 - [Directrices de desarrollo para agentes](AGENTS.md)
 

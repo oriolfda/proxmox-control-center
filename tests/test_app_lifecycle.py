@@ -4,6 +4,8 @@ import json
 import os
 import subprocess
 import tempfile
+import sys
+from types import ModuleType
 import unittest
 from pathlib import Path
 from unittest.mock import patch, Mock
@@ -63,7 +65,9 @@ class AppLifecycleTests(unittest.TestCase):
 
     def test_managed_actions_keep_original_deployment_name(self):
         self.host["managed_app_host"] = True
-        with patch("app.remote.run") as remote:
+        remote_module = ModuleType("app.remote")
+        remote = remote_module.run = Mock(return_value="")
+        with patch.dict(sys.modules, {"app.remote": remote_module}):
             self.b["restart_compose_app"](self.compose)
             self.assertTrue(remote.call_args.args[1].endswith("compose-restart demo"))
             self.b["docker_project_action"](self.compose, "stop")
@@ -75,7 +79,9 @@ class AppLifecycleTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.b["docker_component_logs"](self.standalone, "demo-web")
         self.host["managed_app_host"] = True
-        with patch("app.remote.run") as remote:
+        remote_module = ModuleType("app.remote")
+        remote = remote_module.run = Mock(return_value="")
+        with patch.dict(sys.modules, {"app.remote": remote_module}):
             self.b["docker_component_logs"](self.standalone, "demo", 5000)
             self.assertTrue(remote.call_args.args[1].endswith("logs app demo 1000 2>&1"))
 

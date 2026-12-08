@@ -5478,32 +5478,8 @@ app.mount(
 )
 
 
-@app.get("/api/storage")
-async def get_storage():
-    import asyncio
-    import json
-    import subprocess
-    proxmox = proxmox_status()
-    truenas = truenas_status()
-    node = site_config_store.SITE_CONFIG.provider_config("proxmox").get(
-        "default_node",
-        "proxmox",
-    )
-
-    result = {
-        "ok": True,
-        "status": feature_statuses()["storage"]["status"],
-        "node": node,
-        "storages": [],
-        "pools": [],
-        "disks": [],
-        "disk_error": None,
-        "providers": {
-            "proxmox": proxmox,
-            "truenas": truenas,
-        },
-    }
-
+async def _storage_for_node(node, proxmox, ssh_node):
+    result = {"node": node, "storages": [], "pools": [], "disks": [], "disk_error": None}
     storages = []
     if proxmox.get("available"):
         try:
@@ -5615,8 +5591,10 @@ async def get_storage():
     except Exception as e:
         result["disk_error"] = str(e)
 
-    # Map actual block-device ancestry; never attribute shared pool usage to a disk.
+    # SSH topology is only valid for the node identified by the SSH endpoint.
     try:
+        if node != ssh_node:
+            raise RuntimeError("Node-specific SSH topology unavailable")
         from app.disk_topology import enrich
         block = json.loads(await asyncio.to_thread(_pve_network_command, "lsblk -J -b -o NAME,PATH,TYPE,FSTYPE,MOUNTPOINTS,SIZE,FSUSED,PKNAME", 10))
         enrich(result, block)
@@ -5649,6 +5627,8 @@ async def get_storage():
         from app.disk_topology import associate_guest_config
         pci_paths = ""
         try:
+            if node != ssh_node:
+                raise RuntimeError("Node-specific SSH topology unavailable")
             pci_paths = await asyncio.to_thread(_pve_network_command, "for d in /sys/class/block/*; do printf '%s %s\\n' \"${d##*/}\" \"$(readlink -f \"$d\")\"; done", 10)
         except Exception:
             pass
@@ -5681,6 +5661,63 @@ async def get_storage():
             associate_api_pool(result, pool, detail)
         except Exception:
             pass
+
+
+    for field in ("storages", "pools", "disks"):
+        for item in result[field]:
+            item["node"] = node
+    return result
+
+
+async def _storage_nodes(proxmox):
+    result = {"node": None, "nodes": [], "storages": [], "pools": [], "disks": [],
+              "disk_error": None, "node_errors": {}}
+    if not proxmox.get("available"):
+        result["disk_error"] = "Proxmox no està disponible."
+        return result
+    try:
+        nodes = sorted({str(row["node"]) for row in await pve_get("/nodes") if row.get("node")})
+        if not nodes:
+            raise RuntimeError("No Proxmox nodes discovered")
+    except Exception as exc:
+        result["disk_error"] = str(exc)
+        return result
+    result["nodes"] = nodes
+    result["node"] = nodes[0] if len(nodes) == 1 else None
+    ssh_node = None
+    try:
+        # PVE node name is authoritative; never infer it from a configured IP.
+        candidate = (await asyncio.to_thread(_pve_network_command, "hostname -s", 10)).strip()
+        if candidate in nodes:
+            ssh_node = candidate
+    except Exception:
+        pass
+    for node in nodes:
+        try:
+            local = await _storage_for_node(node, proxmox, ssh_node)
+            for field in ("storages", "pools", "disks"):
+                result[field].extend(local[field])
+            errors = {key: value for key, value in local.items()
+                      if key.endswith("_error") and value}
+            if errors:
+                result["node_errors"][node] = errors
+        except Exception as exc:
+            result["node_errors"][node] = {"disk_error": str(exc)}
+    for field in ("disk_error", "pool_error", "storage_error", "topology_error"):
+        errors = [f"{node}: {values[field]}" for node, values in result["node_errors"].items() if values.get(field)]
+        if errors:
+            result[field] = "; ".join(errors)
+    result["topology_unavailable"] = any("topology_error" in errors for errors in result["node_errors"].values())
+    return result
+
+
+@app.get("/api/storage")
+async def get_storage():
+    proxmox = proxmox_status()
+    truenas = truenas_status()
+    result = await _storage_nodes(proxmox)
+    result.update(ok=True, status=feature_statuses()["storage"]["status"],
+                  providers={"proxmox": proxmox, "truenas": truenas})
 
     # TrueNAS pools and physical RAID members
     result["truenas_pools"] = []

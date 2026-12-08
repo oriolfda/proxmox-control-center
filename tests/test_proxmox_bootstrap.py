@@ -117,3 +117,19 @@ class InstallerBlockATests(unittest.TestCase):
         with patch.object(b, "run") as run:
             b.ct(100, "true")
             self.assertIn("LC_ALL=C", run.call_args.args)
+
+    def test_projected_thin_allocation(self):
+        gib = 1024**3
+        row = {"storage": "test", "type": "lvmthin", "avail": 10*gib, "total": 20*gib}
+        volumes = [{"vg_name": "vg", "lv_name": name, "pool_lv": pool, "lv_size": str(size*gib)}
+                   for name, pool, size in [("pool", "", 20), ("vm-a", "pool", 40),
+                                            ("vm-b", "pool", 30), ("other", "otherpool", 99)]]
+        with patch.object(b, "api", return_value={"vgname": "vg", "thinpool": "pool"}), patch.object(b, "run", return_value=json.dumps({"report": [{"lv": volumes}]})), patch("builtins.print") as output:
+            b.check_storage(row, 8, "node")
+            output.assert_any_call("vg/pool: 70.00 + 8 = 78.00 GiB / 20.00 GiB (390.0%)")
+
+    def test_thin_allocation_unavailable(self):
+        row = {"storage": "test", "type": "lvmthin", "avail": 10*1024**3, "total": 20*1024**3}
+        with patch.object(b, "api", return_value={}), patch("builtins.print") as output:
+            b.check_storage(row, 8, "node")
+            output.assert_any_call(b.tr("thin_unknown"))

@@ -510,7 +510,8 @@ def main(argv: list[str] | None = None) -> int:
 
     print()
     print(translate("Proxmox Control Center està en marxa."))
-    print(f"URL: http://{display_host()}:{report.port}/")
+    if os.environ.get("PCC_BOOTSTRAP") != "1":
+        print(f"URL: http://{display_host()}:{report.port}/")
     print(translate("Següent pas: obre el navegador i completa l'onboarding de Proxmox."))
     return 0
 

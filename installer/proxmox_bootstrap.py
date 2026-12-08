@@ -244,6 +244,27 @@ def ct_addresses(id):
         for a in link.get("addr_info", [])
         if a.get("local") and usable_ipv4(a["local"])))
 
+def proxmox_origin_url(id):
+    """Suggest only a unique host source address on a directly routed CT network."""
+    try:
+        addresses = ct_addresses(id)
+        sources = set()
+        for address in addresses:
+            routes = json.loads(run("ip", "-j", "-4", "route", "get", address))
+            if len(routes) != 1:
+                return ""
+            route = routes[0]
+            source = route.get("prefsrc", "")
+            if route.get("gateway") or not usable_ipv4(source) or source == address:
+                return ""
+            sources.add(source)
+        if len(sources) == 1:
+            return f"https://{sources.pop()}:8006"
+    except (OSError, ValueError, TypeError, KeyError, subprocess.CalledProcessError):
+        pass
+    return ""
+
+
 def check_storage(row, disk, node=None):
     gib = 1024 ** 3
     available = int(row["avail"])
@@ -404,8 +425,8 @@ def main():
                 ct(id, "test", "-f", DEST + "/.env")
             except subprocess.CalledProcessError:
                 command += ["--port", str(port)]
-        ct(id, "sh", "-c", 'cd "$1"; export PCC_SOURCE_COMMIT="$2"; export PCC_INSTALL_LANG="$3"; export PCC_BOOTSTRAP=1; shift 3; exec "$@"',
-           "sh", DEST, sha, lang, *command, capture=False)
+        ct(id, "sh", "-c", 'cd "$1"; export PCC_SOURCE_COMMIT="$2"; export PCC_INSTALL_LANG="$3"; export PCC_BOOTSTRAP=1; export PCC_PROXMOX_ORIGIN_URL="$4"; shift 4; exec "$@"',
+           "sh", DEST, sha, lang, proxmox_origin_url(id), *command, capture=False)
         env = ct(id, "cat", f"{DEST}/.env")
         actual_port = next(line.split("=", 1)[1] for line in env.splitlines() if line.startswith("PCC_PORT="))
         if not any(line.startswith("PCC_SOURCE_COMMIT=") for line in env.splitlines()):

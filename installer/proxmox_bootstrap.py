@@ -59,6 +59,7 @@ WORDS.update({
 "thin_warning": ("Thin pool: virtual allocations may exceed physical capacity. Check actual pool usage before continuing.", "Thin pool: les assignacions virtuals poden superar la capacitat física. Comprova l’ús real abans de continuar.", "Thin pool: las asignaciones virtuales pueden superar la capacidad física. Comprueba el uso real antes de continuar.", "Thin pool: as asignacións virtuais poden superar a capacidade física. Comproba o uso real antes de continuar.", "Thin pool: esleipen birtualek edukiera fisikoa gaindi dezakete. Egiaztatu benetako erabilera jarraitu aurretik."),
 })
 WORDS["thin_unknown"] = ("Virtual allocation unavailable; verify the thin pool manually.", "Assignació virtual no disponible; comprova el thin pool manualment.", "Asignación virtual no disponible; comprueba el thin pool manualmente.", "Asignación virtual non dispoñible; comproba o thin pool manualmente.", "Esleipen birtuala ez dago erabilgarri; egiaztatu thin pool eskuz.")
+WORDS["docker_repo_exists"] = ("Existing Docker repository file; inspect it before retrying", "Fitxer del repositori Docker existent; revisa’l abans de repetir", "Archivo del repositorio Docker existente; revísalo antes de repetir", "Ficheiro do repositorio Docker existente; revísao antes de repetir", "Docker biltegiaren fitxategia badago; berrikusi berriro saiatu aurretik")
 lang = "en"
 
 def tr(key):
@@ -145,12 +146,21 @@ def verify_debian(id):
         raise RuntimeError(tr("debian"))
     return suite
 
+def check_docker_repo(id):
+    for path in ("/etc/apt/sources.list.d/pcc-docker.list", "/etc/apt/keyrings/pcc-docker.asc"):
+        for flag in ("-e", "-L"):
+            try:
+                ct(id, "test", "!", flag, path)
+            except subprocess.CalledProcessError as exc:
+                if exc.returncode != 1:
+                    raise
+                raise RuntimeError(f"{tr('docker_repo_exists')}: {path}") from None
+
 def prepare_docker(id):
     suite = verify_debian(id)
     if not docker_absent(id):
         raise RuntimeError(tr("docker_bad"))
-    ct(id, "test", "!", "-e", "/etc/apt/sources.list.d/pcc-docker.list")
-    ct(id, "test", "!", "-e", "/etc/apt/keyrings/pcc-docker.asc")
+    check_docker_repo(id)
     arch = ct(id, "dpkg", "--print-architecture").strip()
     if arch not in ("amd64", "arm64"):
         raise RuntimeError("Unsupported architecture")
@@ -335,6 +345,7 @@ def main():
             if not docker_absent(id):
                 raise RuntimeError(tr("docker_bad"))
             verify_debian(id)
+            check_docker_repo(id)
             features = next((line for line in config.splitlines() if line.startswith("features:")), "")
             if "nesting=1" not in features or ("unprivileged: 1" in config and "keyctl=1" not in features):
                 raise RuntimeError(tr("features"))

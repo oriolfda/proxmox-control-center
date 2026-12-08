@@ -1,0 +1,13 @@
+name: PCC lab script checks
+on:
+  push:
+    branches: [qa]
+    paths: ['tools/proxmox-lab/**', '.github/workflows/lab.yml']
+permissions:
+  contents: read
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash -n tools/proxmox-lab/create-lab.sh

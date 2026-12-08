@@ -133,3 +133,31 @@ class InstallerBlockATests(unittest.TestCase):
         with patch.object(b, "api", return_value={}), patch("builtins.print") as output:
             b.check_storage(row, 8, "node")
             output.assert_any_call(b.tr("thin_unknown"))
+
+
+class OriginAndRepoTests(unittest.TestCase):
+    def test_origin_requires_unique_direct_route(self):
+        for routes, expected in (
+            ([{"prefsrc": "192.0.2.1"}], "https://192.0.2.1:8006"),
+            ([{"prefsrc": "192.0.2.1", "gateway": "192.0.2.254"}], ""),
+            ([{"prefsrc": "127.0.0.1"}], ""),
+            ([{"prefsrc": "192.0.2.10"}], ""),
+            ([], ""),
+        ):
+            with self.subTest(routes=routes), patch.object(b, "ct_addresses", return_value=["192.0.2.10"]), patch.object(b, "run", return_value=json.dumps(routes)):
+                self.assertEqual(b.proxmox_origin_url(100), expected)
+
+    def test_origin_rejects_multiple_sources(self):
+        with patch.object(b, "ct_addresses", return_value=["192.0.2.10", "198.51.100.10"]), patch.object(b, "run", side_effect=[json.dumps([{"prefsrc": "192.0.2.1"}]), json.dumps([{"prefsrc": "198.51.100.1"}])]):
+            self.assertEqual(b.proxmox_origin_url(100), "")
+
+    def test_origin_detection_failure_is_optional(self):
+        with patch.object(b, "ct_addresses", side_effect=b.subprocess.CalledProcessError(1, ["pct"])):
+            self.assertEqual(b.proxmox_origin_url(100), "")
+
+    def test_existing_apt_file_blocks_install(self):
+        with patch.object(b, "ct", side_effect=b.subprocess.CalledProcessError(1, ["test"])) as command:
+            with self.assertRaises(RuntimeError) as error:
+                b.check_docker_repo(100)
+            self.assertIn("/etc/apt/sources.list.d/pcc-docker.list", str(error.exception))
+            self.assertEqual(command.call_count, 1)

@@ -680,7 +680,7 @@ function renderResourceDetail(x){
       <div class="resource-stats-grid">
 
         <div class="resource-stat-column resource-info-column">
-          <div class="detail-label" data-i18n="Resource Info">Resource Info</div>
+          <div class="detail-label" data-i18n="Resource Info">${esc(window.PCCI18n.t("Resource Info"))}</div>
 
           <div class="info-row">
             <span data-i18n="Tipus">Tipus</span>
@@ -1049,7 +1049,7 @@ function updateResourceUI(resource){
       : `
         <span class="state-dot ${running?"ok":"stopped"}"></span>
         <span class="${running?"ok":"stopped-text"}">
-          ${running?"Running":"Stopped"}
+          ${esc(window.PCCI18n.t(running?"Running":"Stopped"))}
         </span>
       `;
 
@@ -1742,7 +1742,7 @@ function renderAppDetail(app,hosts){
            style="display:none"></div>
 
       <div class="detail-section">
-        <div class="detail-label" data-i18n="Application Info">Application Info</div>
+        <div class="detail-label" data-i18n="Application Info">${esc(window.PCCI18n.t("Application Info"))}</div>
         <div class="info-row"><span data-i18n="Versió">Versió</span><span>${esc(appVersion(app))}</span></div>
         <div class="info-row"><span data-i18n="Host">Host</span><span>CT${app.ct} · ${esc(app.host)}</span></div>
         <div class="info-row"><span data-i18n="Components">Components</span><span>${app.components?.length||0}</span></div>
@@ -4633,6 +4633,7 @@ function globalAppSearchHtml(){
         <input id="globalAppSearch"
                type="search"
                autocomplete="off"
+               data-i18n-placeholder="Cerca a Installed i Discover..."
                placeholder="${esc(window.PCCI18n.t("Cerca a Installed i Discover..."))}"
                onfocus="filterGlobalAppSearch()"
                oninput="filterGlobalAppSearch()"

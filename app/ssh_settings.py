@@ -72,7 +72,10 @@ def prepare(data):
     public = load_credential_secret(ref).get("public_key", "").strip()
     if not public or "\n" in public:
         raise ValueError("Clau pública no disponible")
-    scan = subprocess.run(["ssh-keyscan", "-T", "5", "-t", "ed25519", host], capture_output=True, text=True, timeout=10)
+    try:
+        scan = subprocess.run(["ssh-keyscan", "-T", "5", "-t", "ed25519", host], capture_output=True, text=True, timeout=10)
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        raise ValueError("No s'ha pogut detectar la clau del servidor") from exc
     records = [line.strip() for line in scan.stdout.splitlines() if line.startswith(host + " ")]
     if not records:
         raise ValueError("No s'ha pogut detectar la clau del servidor")
@@ -95,7 +98,19 @@ def configure(data):
     endpoint = {"user": user, "host_key_records": records}
     target = target_provider(data)
     probe = "midclt call pool.query >/dev/null && midclt call disk.query >/dev/null" if target == "truenas" else "test -d /sys/class/net && command -v ip && command -v pveversion"
-    run({"ip": host, "endpoints": {"ssh": endpoint}, "credential_refs": {"ssh": ref}}, probe, timeout=15)
+    try:
+        run({"ip": host, "endpoints": {"ssh": endpoint}, "credential_refs": {"ssh": ref}}, probe, timeout=15)
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError("SSH connection unavailable") from exc
+    except RuntimeError as exc:
+        detail = str(exc).lower()
+        if "host key verification failed" in detail or "remote host identification has changed" in detail:
+            raise ValueError("SSH host key changed or not trusted") from exc
+        if "permission denied" in detail:
+            raise ValueError("SSH authentication rejected") from exc
+        if any(reason in detail for reason in ("connection refused", "connection timed out", "no route to host", "network is unreachable", "could not resolve hostname", "connection reset", "connection closed")):
+            raise ValueError("SSH connection unavailable") from exc
+        raise
     if target == "truenas":
         config = site.SITE_CONFIG.provider_config("truenas")
         updated = site.SITE_CONFIG.with_provider_config("truenas", {**config, "host": host, "user": user, "ssh_user": user, "credential_ref": ref, "host_key_records": records})

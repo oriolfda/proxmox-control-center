@@ -384,6 +384,9 @@ def module_widget_rows(widget, data):
             for source, pools in (("Proxmox", data.get("pools", [])), ("TrueNAS", data.get("truenas_pools", []))):
                 for pool in pools:
                     name = pool.get("name", "?")
+                    node = pool.get("node") if source == "Proxmox" else None
+                    key = f"{source}/{node}/{name}" if node else f"{source}/{name}"
+                    label = f"{node} · {name}" if node else name
                     health = str(pool.get("health") or "UNKNOWN").upper()
                     status = "OK" if health == "ONLINE" else "Avís" if health == "DEGRADED" else "Desconegut" if health == "UNKNOWN" else "Crític"
                     p = pool.get("usage")
@@ -391,9 +394,13 @@ def module_widget_rows(widget, data):
                         if p is None:
                             continue
                         status = "Crític" if p >= widget.get("critical", 95) else "Avís" if p >= widget.get("warning", 80) else status
-                        metric(source+"/"+name, name, f"{p:g}%", p, status)
+                        metric(key, label, f"{p:g}%", p, status)
                     else:
-                        metric(source+"/"+name, name, health, status=status)
+                        metric(key, label, health, status=status)
+                    rows[-1]["selection_aliases"] = [source+"/"+name, name]
+            for node, errors in data.get("node_errors", {}).items():
+                if errors.get("pool_error"):
+                    metric(f"Proxmox/{node}/error", node, "No disponibles", status="Desconegut")
         elif provider == "overview.ssl":
             for item in data.get("hosts", []):
                 if item.get("enabled"):
@@ -438,7 +445,7 @@ def module_widget_rows(widget, data):
             metric("unknown", "Dades", "No disponibles", status="Desconegut")
     selection = set(widget.get("selection", []))
     if selection:
-        rows = [r for r in rows if r["id"] in selection or r["label"] in selection]
+        rows = [r for r in rows if r["id"] in selection or r["label"] in selection or selection.intersection(r.get("selection_aliases", []))]
     if widget.get("only_problems"):
         normal = {"OK", "Programat", "Exclòs", "Sense accions disponibles", "UP", "up", "Habilitat"}
         rows = [r for r in rows if r["status"] not in normal]

@@ -142,6 +142,51 @@ async function run(){
     assert.equal(input.value,"fixture-not-a-real-secret");
     assert.equal(content.querySelector("h2").textContent,i.t("Connecta Proxmox"));
   }
+  // Exercise the real setup panel and URL draft bindings, without persisting secrets.
+  w.eval(section("function bindSetupDefaultEditing(","// Mark the original key"));
+  const setupContent=w.document.getElementById("content");
+  const suggestion={proxmox_url_suggestion:"https://192.0.2.1:8006"};
+  for(const mode of ["automatic","manual"]){
+    delete w.proxmoxSetupPanelHtml.urlDraft;
+    w.onboardingMode=mode;
+    setupContent.innerHTML=w.proxmoxSetupPanelHtml(suggestion);
+    const field=setupContent.querySelector('input[type="url"]');
+    assert.equal(field.value,suggestion.proxmox_url_suggestion);
+    w.bindSetupDefaultEditing(setupContent);
+    field.value="https://198.51.100.1:8006";
+    field.dispatchEvent(new w.Event("input"));
+    w.onboardingMode=mode==="automatic"?"manual":"automatic";
+    setupContent.innerHTML=w.proxmoxSetupPanelHtml(suggestion);
+    assert.equal(setupContent.querySelector('input[type="url"]').value,field.value);
+    delete w.proxmoxSetupPanelHtml.urlDraft;
+    setupContent.innerHTML=w.proxmoxSetupPanelHtml({...suggestion,providers:{proxmox:{url:"https://203.0.113.1:8006"}}});
+    assert.equal(setupContent.querySelector('input[type="url"]').value,"https://203.0.113.1:8006");
+  }
+  delete w.proxmoxSetupPanelHtml.urlDraft;
+  w.onboardingMode="automatic";
+  w.eval(section("function setGlobalConnectionStatus(","async function refreshGlobalState("));
+  const connection=w.document.createElement("span");
+  connection.id="globalStatus";
+  w.document.body.prepend(connection);
+  for(const [status,available,active,label,ready] of [
+    ["setup_required",false,true,"Setup pendent",false],
+    ["complete",true,false,"Connectat",true],
+    ["complete",false,false,"No disponible",false],
+    ["recovery_required",false,true,"Recovery",false],
+  ]){
+    w.setupStatusCache={status,providers:{proxmox:{available}}};
+    w.onboardingActive=active;
+    w.updateGlobalConnectionStatus();
+    assert.equal(connection.classList.contains("provider-ready"),ready);
+    for(const locale of locales){
+      i.setLocale(locale);
+      assert.equal(connection.textContent,i.t(label));
+    }
+  }
+  w.setGlobalConnectionStatus("Connectat",true);
+  w.setGlobalConnectionStatus("Error de connexió");
+  assert.equal(connection.classList.contains("provider-ready"),false);
+  connection.remove();
   // Actual active-page header implementation, including in-place locale changes.
   w.eval(section("function featureLabel(id){","function overviewStatusLabel("));
   w.eval(section("function updateActivePageTitle(){","function setHead("));

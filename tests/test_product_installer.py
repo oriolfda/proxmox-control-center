@@ -41,6 +41,26 @@ class ProductInstallerTests(unittest.TestCase):
             **kwargs,
         )
 
+    def test_origin_suggestion_is_validated_and_never_overwrites_env(self):
+        for origin, bootstrap, expected in (
+            ("https://192.0.2.1:8006", "1", True),
+            ("https://192.0.2.1:8006", "0", False),
+            ("https://127.0.0.1:8006", "1", False),
+            ("https://999.0.0.1:8006", "1", False),
+            ("https://user:password@192.0.2.1:8006", "1", False),
+            ("https://192.0.2.1:8006\nINJECTED=yes", "1", False),
+        ):
+            with self.subTest(origin=origin, bootstrap=bootstrap), tempfile.TemporaryDirectory() as directory:
+                with mock.patch.dict(os.environ, {"PCC_BOOTSTRAP": bootstrap, "PCC_PROXMOX_ORIGIN_URL": origin}):
+                    installer = self._installer(directory)
+                    installer.write_local_env(8080, "pcc-test")
+                    original = installer.env_path.read_text()
+                    self.assertEqual("PCC_PROXMOX_ORIGIN_URL=" in original, expected)
+                    self.assertNotIn("INJECTED=", original)
+                    self.assertNotIn("password", original)
+                    installer.write_local_env(8081, "other")
+                    self.assertEqual(installer.env_path.read_text(), original)
+
     def test_docker_absent_fails_preflight(self):
         with tempfile.TemporaryDirectory() as directory:
             runner = FakeRunner({

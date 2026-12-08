@@ -59,8 +59,8 @@ source_iso=$(pvesm path "$iso")
 bridge=$(ask "LAN bridge" vmbr0)
 ip link show "$bridge" >/dev/null
 # Require explicit opt-in: shared LAN, no isolation from other LAN devices.
-if ! command -v proxmox-auto-install-assistant >/dev/null; then
-    echo "The official proxmox-auto-install-assistant package will be installed on this host after confirmation."
+if ! command -v proxmox-auto-install-assistant >/dev/null || ! command -v xorriso >/dev/null; then
+    echo "Missing ISO preparation packages (proxmox-auto-install-assistant, xorriso) will be installed on this host after confirmation."
 fi
 echo "VM $id: PROXMOX-LAB; 4 cores, 8 GiB RAM, 64 GiB virtual disk; DHCP on $bridge."
 echo "This lab shares your LAN. Do not configure production credentials or mounts."
@@ -80,10 +80,10 @@ while true; do
     break
 done
 [[ $(ask "Create this new VM (yes/no)" no) == yes ]] || exit 0
-if ! command -v proxmox-auto-install-assistant >/dev/null; then
+if ! command -v proxmox-auto-install-assistant >/dev/null || ! command -v xorriso >/dev/null; then
     echo "Installing official Proxmox auto-install assistant (no repository changes)."
     apt-get update
-    apt-get install -y --no-install-recommends proxmox-auto-install-assistant
+    apt-get install -y --no-install-recommends proxmox-auto-install-assistant xorriso
 fi
 umask 077
 tmp=$(mktemp -d)

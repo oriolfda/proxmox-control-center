@@ -7,6 +7,7 @@ services:
     restart: unless-stopped
     environment:
       PCC_NATIVE_COORDINATION: "1"
+      PCC_PROXMOX_ORIGIN_URL: "${PCC_PROXMOX_ORIGIN_URL:-}"
       PCC_DEPLOYER_CONFIG_FILE: /app/data/deployer/config.json
       PCC_DEPLOYER_STATE_ROOT: /app/data/deployer/state
       PCC_QA_TEST_SANDBOX_ROOT: /app/data/deployer/deployments

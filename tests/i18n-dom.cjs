@@ -34,7 +34,7 @@ w.eval(i18n);
 w.eval(section("function esc(value){","function bytes(v){"));
 w.eval(section("function overviewWidgetTitle(widget){","function overviewBackupAge("));
 w.eval(section("function overviewWidgetValueText(","function overviewWidgetInstanceId("));
-w.eval(section("function proxmoxSetupPanelHtml(){","function bindSetupDefaultEditing("));
+w.eval(section("function proxmoxSetupPanelHtml(","function bindSetupDefaultEditing("));
 w.eval(section("function setupLocalizedText(","function managedHostCurrentStep("));
 w.onboardingMode="automatic";
 const i=w.PCCI18n;
@@ -187,6 +187,36 @@ async function run(){
   w.setGlobalConnectionStatus("Error de connexió");
   assert.equal(connection.classList.contains("provider-ready"),false);
   connection.remove();
+  // Both successful credential paths use the same uncached completion routine.
+  assert.match(section("async function saveOnboardingProxmox(","async function bootstrapOnboardingProxmox("),/await finishProxmoxOnboarding\(\)/);
+  assert.match(section("async function bootstrapOnboardingProxmox(","function proxmoxSetupPanelHtml("),/await finishProxmoxOnboarding\(\)/);
+  w.eval(section("async function finishProxmoxOnboarding(","function setGlobalConnectionStatus("));
+  w.pageReadPending=new w.Map([["old",Promise.resolve()]]);
+  w.pageReadCache=new w.Map([["/api/setup/status",{stale:true}],["/api/overview",{stale:true}]]);
+  w.globalRefresh=Promise.resolve();
+  w.featureStateCache={stale:true};
+  w.overviewCache={stale:true};
+  w.onboardingJourneyCache={stale:true};
+  w.proxmoxSetupPanelHtml.urlDraft="https://192.0.2.1:8006";
+  const completion=[];
+  w.refreshGlobalState=async()=>{
+    assert.equal(w.pageReadCache.size,0);
+    assert.equal(w.setupStatusCache,null);
+    assert.equal(w.featureStateCache,null);
+    assert.equal(w.overviewCache,null);
+    assert.equal(w.onboardingJourneyCache,null);
+    assert.equal(w.proxmoxSetupPanelHtml.urlDraft,undefined);
+    completion.push("refresh");
+    return true;
+  };
+  w.render=async()=>{
+    assert.equal(w.currentPage,"overview");
+    assert.equal(setupContent.childNodes.length,0);
+    completion.push("render");
+  };
+  await w.finishProxmoxOnboarding();
+  assert.deepEqual(completion,["refresh","render"]);
+
   // Actual active-page header implementation, including in-place locale changes.
   w.eval(section("function featureLabel(id){","function overviewStatusLabel("));
   w.eval(section("function updateActivePageTitle(){","function setHead("));

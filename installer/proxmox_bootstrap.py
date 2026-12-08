@@ -58,6 +58,7 @@ WORDS.update({
 "storage_insufficient": ("Insufficient physical free storage", "Espai físic lliure insuficient", "Espacio físico libre insuficiente", "Espazo físico libre insuficiente", "Ez dago behar adina espazio fisiko libre"),
 "thin_warning": ("Thin pool: virtual allocations may exceed physical capacity. Check actual pool usage before continuing.", "Thin pool: les assignacions virtuals poden superar la capacitat física. Comprova l’ús real abans de continuar.", "Thin pool: las asignaciones virtuales pueden superar la capacidad física. Comprueba el uso real antes de continuar.", "Thin pool: as asignacións virtuais poden superar a capacidade física. Comproba o uso real antes de continuar.", "Thin pool: esleipen birtualek edukiera fisikoa gaindi dezakete. Egiaztatu benetako erabilera jarraitu aurretik."),
 })
+WORDS["thin_unknown"] = ("Virtual allocation unavailable; verify the thin pool manually.", "Assignació virtual no disponible; comprova el thin pool manualment.", "Asignación virtual no disponible; comprueba el thin pool manualmente.", "Asignación virtual non dispoñible; comproba o thin pool manualmente.", "Esleipen birtuala ez dago erabilgarri; egiaztatu thin pool eskuz.")
 lang = "en"
 
 def tr(key):
@@ -233,7 +234,7 @@ def ct_addresses(id):
         for a in link.get("addr_info", [])
         if a.get("local") and usable_ipv4(a["local"])))
 
-def check_storage(row, disk):
+def check_storage(row, disk, node=None):
     gib = 1024 ** 3
     available = int(row["avail"])
     total = int(row["total"])
@@ -242,6 +243,29 @@ def check_storage(row, disk):
         raise RuntimeError(tr("storage_insufficient"))
     if row.get("type") == "lvmthin":
         print(tr("thin_warning"))
+        if node is not None:
+            # Include all thin LVs, including snapshots and unregistered volumes.
+            try:
+                config = api(f"/storage/{row['storage']}")
+                vg, pool = config["vgname"], config["thinpool"]
+                report = json.loads(run("lvs", "--reportformat", "json",
+                    "--units", "b", "--nosuffix", "-o",
+                    "vg_name,lv_name,pool_lv,lv_size", vg))
+                volumes = [lv for group in report["report"] for lv in group["lv"]
+                           if lv["vg_name"].strip() == vg]
+                capacity = int(next(lv["lv_size"] for lv in volumes
+                                    if lv["lv_name"].strip() == pool))
+                allocated = sum(int(lv["lv_size"]) for lv in volumes
+                                if lv["pool_lv"].strip() == pool)
+                if capacity <= 0:
+                    raise ValueError("Invalid thin pool capacity")
+                projected = allocated + disk * gib
+                print(f"{vg}/{pool}: {allocated/gib:.2f} + {disk} = "
+                      f"{projected/gib:.2f} GiB / {capacity/gib:.2f} GiB "
+                      f"({projected/capacity:.1%})")
+            except (subprocess.CalledProcessError, ValueError, KeyError,
+                    TypeError, StopIteration, OSError):
+                print(tr("thin_unknown"))
 
 def main():
     global lang
@@ -292,7 +316,7 @@ def main():
                                   if r.get("type") == "bridge" and r.get("active")])
         network = network_config(bridge)
         disk = integer("disk", 16, 8, 1024)
-        check_storage(next(r for r in storages if r["storage"] == storage), disk)
+        check_storage(next(r for r in storages if r["storage"] == storage), disk, node)
         ram = integer("ram", 2048, 1024, 65536)
         cpu = integer("cpu", 2, 1, 64)
         plan = ["pct", "create", str(id), template, "--hostname", name,

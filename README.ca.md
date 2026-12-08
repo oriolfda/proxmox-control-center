@@ -52,9 +52,9 @@ L'instal·lador interactiu de Proxmox ofereix tres modalitats:
 | CT existent amb Docker | Selecciona un CT local compatible en execució. PCC reutilitza Docker i Compose operatius sense modificar paquets ni configuració LXC. |
 | CT existent sense Docker | Selecciona un CT compatible Debian 12/13 en execució amb les funcionalitats LXC necessàries ja habilitades. PCC prepara Docker i Compose amb aprovació explícita; no modifica la configuració LXC existent. |
 
-Alternativament, instal·la PCC des d'una còpia completa del repositori en un host Linux amb Docker Engine i Compose v2 operatius, mitjançant `./install.sh`. Consulta la [guia d'instal·lació](docs/INSTALL.md) per als ports explícits, noms d'instància, comprovacions prèvies i opcions no interactives.
+Alternativament, instal·la PCC des d'una còpia completa del repositori en un host Linux amb Docker Engine i Compose v2 operatius, mitjançant `./install.sh`. Consulta la [guia d'instal·lació](docs/INSTALL.ca.md) per als ports explícits, noms d'instància, comprovacions prèvies i opcions no interactives.
 
-El port predeterminat de la interfície és 8080 si està lliure; la selecció automàtica utilitza un altre port disponible si cal. L'instal·lador Proxmox instal·la a `/opt/proxmox-control-center`, fixa el commit d'origen, comprova la salut de l'aplicació i mostra l'URL. Rebutja directoris d'instal·lació desconeguts i instal·lacions completades; només es pot reprendre un estat incomplet propietat de l'instal·lador. No destrueix CT. Consulta [INSTALL.md](docs/INSTALL.md) per recuperar una instal·lació.
+El port predeterminat de la interfície és 8080 si està lliure; la selecció automàtica utilitza un altre port disponible si cal. L'instal·lador Proxmox instal·la a `/opt/proxmox-control-center`, fixa el commit d'origen, comprova la salut de l'aplicació i mostra l'URL. Rebutja directoris d'instal·lació desconeguts i instal·lacions completades; només es pot reprendre un estat incomplet propietat de l'instal·lador. No destrueix CT. Consulta [INSTALL.ca.md](docs/INSTALL.ca.md) per recuperar una instal·lació.
 
 ## Requisits del sistema i de xarxa
 
@@ -79,7 +79,7 @@ No incorporis mai credencials ni dades d'execució al repositori Git. Utilitza e
 
 ## Documentació
 
-- [Instal·lació i recuperació](docs/INSTALL.md)
+- [Instal·lació i recuperació](docs/INSTALL.ca.md)
 - [Guia del producte per a agents](README_AGENTS.md)
 - [Directrius de desenvolupament per a agents](AGENTS.md)
 

@@ -1132,9 +1132,9 @@ def make_projects(host, containers):
     # Preserve existing Compose identities and ordinary standalone identities.
     # A colon cannot occur in a Docker container or Compose project name.
     for (kind, name), project in projects.items():
-        if kind == "standalone" and ("compose", name) in projects:
-            project["name"] = f"standalone:{name}"
-            project["id"] = f"ct{host['ct']}:standalone:{name}"
+        if ("compose", name) in projects and ("standalone", name) in projects:
+            project["name"] = f"{kind}:{name}"
+            project["id"] = f"ct{host['ct']}:{kind}:{name}"
         project["deployment_name"] = name
         project["cpu"] = round(
             project["cpu"],
@@ -3553,13 +3553,21 @@ def docker_live_app_status(item):
 
             health = state.get("Health", {})
             component["health"] = health.get("Status", "")
+            bindings = obj.get("NetworkSettings", {}).get("Ports") or {}
+            component["ports"] = ", ".join(sorted({
+                f"{binding['HostPort']}->{target}"
+                for target, published in bindings.items()
+                for binding in (published or [])
+                if binding.get("HostPort")
+            }))
 
-            if not running:
+            if not component_health(component["state"], component["health"]):
                 all_running = False
         else:
             component["state"] = "stopped"
             component["status"] = "not found"
             component["health"] = ""
+            component["ports"] = ""
             all_running = False
 
         components.append(component)
@@ -5189,7 +5197,7 @@ def docker_component_logs(item, component, tail=200):
         return remote_run(
             host,
             "sudo -n /usr/local/sbin/controlcenter-install "
-            f"logs app {shlex.quote(component)} {tail}",
+            f"logs app {shlex.quote(component)} {tail} 2>&1",
             30,
         )
     return _legacy_docker_remote(

@@ -301,11 +301,13 @@ def docker_status():
 
 def truenas_status():
     config = site_config_store.SITE_CONFIG.provider_config("truenas")
+    health = state.get("truenas_ssh_health") or {}
+    current = health.get("config") == config and time.monotonic() - health.get("at", -1000) < 180
+    available = bool(config and current and health.get("available"))
     return provider_state(
-        configured=bool(config),
-        available=False,
-        status="unavailable" if config else "not_configured",
-        host=config.get("host"),
+        configured=bool(config), available=available,
+        status="available" if available else "unavailable" if config else "not_configured",
+        host=config.get("host"), transport="ssh" if config.get("host") else None,
     )
 
 
@@ -1681,8 +1683,9 @@ async def refresh_truenas_memory():
                 raw = proc.stdout
             from app.overview_widgets import parse_truenas_memory
             state["truenas_memory"] = parse_truenas_memory(raw)
+            state["truenas_ssh_health"] = {"config": dict(config), "at": time.monotonic(), "available": True}
         except Exception:
-            pass
+            state["truenas_ssh_health"] = {"config": dict(config), "at": time.monotonic(), "available": False}
 
 
 
@@ -5780,6 +5783,8 @@ async def get_storage():
                 raise RuntimeError(proc.stderr.strip() or "TrueNAS SSH failed")
 
             tn = json.loads(proc.stdout)
+        state["truenas_ssh_health"] = {"config": dict(truenas_config), "at": time.monotonic(), "available": True}
+        result["providers"]["truenas"] = truenas_status()
         disk_by_name = {
             d.get("name"): d
             for d in tn.get("disks", [])
@@ -7442,10 +7447,12 @@ def _network_speedtest_worker(test_id, interface):
     proxmox_config = site_config_store.SITE_CONFIG.provider_config("proxmox")
     network_ssh = proxmox_config.get("network_ssh") or {}
 
+    import shlex
     remote_cmd = (
-        "timeout -k 5s 120s script -e -q -c "
-        f"'speedtest -I {interface} --accept-license --accept-gdpr' "
-        "/dev/null"
+        "command -v speedtest >/dev/null || { echo 'Speedtest executable unavailable' >&2; exit 127; }; "
+        "command -v timeout >/dev/null || { echo 'Speedtest timeout utility unavailable' >&2; exit 127; }; "
+        "LC_ALL=C timeout -k 5s 120s speedtest "
+        f"-I {shlex.quote(interface)} --accept-license --accept-gdpr --format=json --progress=yes"
     )
 
     ssh_cmd = [
@@ -7477,114 +7484,23 @@ def _network_speedtest_worker(test_id, interface):
         with _network_speedtests_lock:
             _network_speedtests[test_id]["status"] = "running"
 
-        buffer = ""
-
-        while True:
-            chunk = process.stdout.read(1)
-
-            if not chunk:
-                break
-
-            char = chunk.decode("utf-8", errors="replace")
-
-            if char not in ("\r", "\n"):
-                buffer += char
-                continue
-
-            line = buffer.strip()
-            buffer = ""
-
-            if not line:
-                continue
-
-            if re.search(r"error|failed|unable|timed out|unreachable|no route", line, re.I):
-                last_error = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", line)[:500]
-
-            update = {}
-
-            m = re.search(
-                r"Server:\s*(.+?)\s+\(id:\s*(\d+)\)",
-                line
-            )
-            if m:
-                update["server"] = m.group(1).strip()
-                update["server_id"] = m.group(2)
-
-            m = re.search(r"ISP:\s*(.+)", line)
-            if m:
-                update["isp"] = m.group(1).strip()
-
-            m = re.search(
-                r"Idle Latency:\s*([\d.]+)\s*ms.*?"
-                r"jitter:\s*([\d.]+)ms",
-                line
-            )
-            if m:
-                update["ping_ms"] = float(m.group(1))
-                update["jitter_ms"] = float(m.group(2))
-                update["phase"] = "download"
-
-            m = re.search(
-                r"Download:\s*([\d.]+)\s*Mbps.*?\]\s*(\d+)%",
-                line
-            )
-            if m:
-                update["phase"] = "download"
-                update["current_mbps"] = float(m.group(1))
-                update["progress"] = int(m.group(2))
-
-            m = re.search(
-                r"Download:\s*([\d.]+)\s*Mbps\s*"
-                r"\(data used:\s*([\d.]+)\s*MB\)",
-                line
-            )
-            if m:
-                update["download_mbps"] = float(m.group(1))
-                update["download_data_mb"] = float(m.group(2))
-                update["current_mbps"] = float(m.group(1))
-                update["progress"] = 100
-                update["phase"] = "upload"
-
-            m = re.search(
-                r"Upload:\s*([\d.]+)\s*Mbps.*?\]\s*(\d+)%",
-                line
-            )
-            if m:
-                update["phase"] = "upload"
-                update["current_mbps"] = float(m.group(1))
-                update["progress"] = int(m.group(2))
-
-            m = re.search(
-                r"Upload:\s*([\d.]+)\s*Mbps\s*"
-                r"\(data used:\s*([\d.]+)\s*MB\)",
-                line
-            )
-            if m:
-                update["upload_mbps"] = float(m.group(1))
-                update["upload_data_mb"] = float(m.group(2))
-                update["current_mbps"] = float(m.group(1))
-                update["progress"] = 100
-                update["phase"] = "finishing"
-
-            m = re.search(r"Packet Loss:\s*([\d.]+)%", line)
-            if m:
-                update["packet_loss"] = float(m.group(1))
-
-            m = re.search(r"Result URL:\s*(https?://\S+)", line)
-            if m:
-                update["result_url"] = m.group(1)
-
+        from app.speedtest_results import parse_speedtest_line
+        for raw in iter(process.stdout.readline, b""):
+            line = raw.decode("utf-8", errors="replace").strip()
+            update = parse_speedtest_line(line)
             if update:
                 update["updated_at"] = time.time()
                 with _network_speedtests_lock:
                     _network_speedtests[test_id].update(update)
+            elif line:
+                last_error = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", line)[:500]
 
         rc = process.wait()
 
         with _network_speedtests_lock:
             test = _network_speedtests[test_id]
 
-            success = rc == 0 and test.get("download_mbps") is not None and test.get("upload_mbps") is not None
+            success = rc == 0 and all(test.get(k) is not None for k in ("download_mbps", "upload_mbps", "ping_ms"))
             if success:
                 test["status"] = "complete"
                 test["phase"] = "complete"

@@ -1724,7 +1724,17 @@ async def overview_module_widgets(samples: bool = False):
     async def infrastructure_widget_data():
         return {"features": feature_statuses()}
     async def resource_widget_data():
-        node = site_config_store.SITE_CONFIG.provider_config("proxmox").get("default_node", "proxmox")
+        nodes = await pve_get("/nodes")
+        names = {row["node"] for row in nodes if row.get("node")}
+        configured = site_config_store.SITE_CONFIG.provider_config("proxmox").get("default_node")
+        if configured in names:
+            node = configured
+        elif len(names) == 1:
+            node = next(iter(names))
+        else:
+            node = (await asyncio.to_thread(_pve_network_command, "hostname -s", 10)).strip()
+            if node not in names:
+                raise RuntimeError("Proxmox resource node unavailable")
         return await pve_get(f"/nodes/{node}/status")
     async def internet_widget_data():
         return {"tests": await asyncio.to_thread(_network_load_last_speedtests)}
@@ -4900,9 +4910,13 @@ async def immich_recover_ready():
                 "Prepared PostgreSQL dump size mismatch"
             )
 
-        items = await pve_get(
-            "/nodes/proxmox/storage/local/content"
-        )
+        resources = await pve_get("/cluster/resources?type=vm")
+        matches = [row for row in resources if row.get("type") == "lxc"
+                   and int(row.get("vmid", -1)) == 113 and row.get("node")]
+        if len(matches) != 1:
+            raise RuntimeError("Immich resource node unavailable")
+        node = matches[0]["node"]
+        items = await pve_get(f"/nodes/{node}/storage/local/content")
 
         volume = (
             "local:backup/"
@@ -4947,7 +4961,7 @@ async def immich_recover_ready():
             "protection": {
                 "ok": True,
                 "vmid": 113,
-                "node": "proxmox",
+                "node": node,
                 "method": "vzdump",
                 "storage": "local",
                 "volume": volume,
@@ -7020,6 +7034,7 @@ import json
 import os
 import re
 import subprocess
+import socket
 
 def run(cmd):
     try:
@@ -7200,6 +7215,7 @@ except Exception:
     pass
 
 print(json.dumps({
+    "node": socket.gethostname().split(".")[0],
     "interfaces": interfaces,
     "bridges": bridges,
     "default_routes": default_routes
@@ -7241,7 +7257,7 @@ async def get_network():
             "network",
             network,
             "La gestió de xarxa per SSH no està configurada.",
-            node="proxmox",
+            node=None,
             interfaces=[],
             bridges={},
             default_routes=[],
@@ -7253,7 +7269,7 @@ async def get_network():
             "ok": True,
             "status": "available",
             "available": True,
-            "node": "proxmox",
+            "node": None,
             **data
         }
     except Exception as exc:
@@ -7261,7 +7277,7 @@ async def get_network():
             "ok": False,
             "status": "unavailable",
             "available": False,
-            "node": "proxmox",
+            "node": None,
             "error": str(exc),
             "interfaces": [],
             "bridges": {},

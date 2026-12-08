@@ -24,6 +24,9 @@ on:
       - 'tests/test_pcc_deployer_capabilities.py'
       - 'app/deployer_capabilities.py'
       - 'app/main.py'
+      - 'app/disk_topology.py'
+      - 'app/overview_widgets.py'
+      - 'tests/test_storage_multinode.py'
       - 'app/assets/controlcenter-install'
       - 'app/host_authorization.py'
       - 'app/remote.py'
@@ -63,6 +66,9 @@ on:
       - 'tests/test_pcc_deployer_capabilities.py'
       - 'app/deployer_capabilities.py'
       - 'app/main.py'
+      - 'app/disk_topology.py'
+      - 'app/overview_widgets.py'
+      - 'tests/test_storage_multinode.py'
       - 'app/assets/controlcenter-install'
       - 'app/host_authorization.py'
       - 'app/remote.py'
@@ -102,6 +108,7 @@ jobs:
         run: python -m compileall -q default_deployer app/deployer_capabilities.py tests/test_default_deployer*.py tests/test_pcc_deployer_capabilities.py
       - name: Deployer unit tests
         run: |
+          python -m unittest discover -s tests -p 'test_storage_multinode.py' -v
           python -m unittest discover -s tests -p 'test_app_lifecycle.py' -v
           PCC_SITE_CONFIG_DIR="$(mktemp -d)" python -m unittest discover -s tests -p 'test_host_policy_enforcement.py' -v
           python -m unittest discover -s tests -p 'test_managed_host_runtime_health.py' -v

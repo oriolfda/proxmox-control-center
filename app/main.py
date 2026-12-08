@@ -3471,7 +3471,7 @@ def restart_compose_app(item):
         return remote_run(
             host,
             "sudo -n /usr/local/sbin/controlcenter-install "
-            f"compose-restart {shlex.quote(item['name'])}",
+            f"compose-restart {shlex.quote(item.get('deployment_name') or item['name'])}",
             60,
         )
     return _legacy_docker_remote(

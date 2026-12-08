@@ -52,9 +52,9 @@ O instalador interactivo de Proxmox ofrece tres modalidades:
 | CT existente con Docker | Selecciona un CT local compatible en execución. PCC reutiliza Docker e Compose operativos sen cambiar paquetes nin a configuración LXC. |
 | CT existente sen Docker | Selecciona un CT compatible Debian 12/13 en execución coas funcionalidades LXC necesarias xa habilitadas. PCC prepara Docker e Compose tras aprobación explícita; non modifica a configuración LXC existente. |
 
-Como alternativa, instala desde unha copia completa do repositorio nun host Linux con Docker Engine e Compose v2 operativos mediante `./install.sh`. Consulta a [guía de instalación](docs/INSTALL.md) para especificar portos, nomes de instancia, comprobacións previas e opcións non interactivas.
+Como alternativa, instala desde unha copia completa do repositorio nun host Linux con Docker Engine e Compose v2 operativos mediante `./install.sh`. Consulta a [guía de instalación](docs/INSTALL.gl.md) para especificar portos, nomes de instancia, comprobacións previas e opcións non interactivas.
 
-O porto predeterminado da interface é 8080 se está libre; a selección automática utiliza outro porto dispoñible se é necesario. O instalador Proxmox instala en `/opt/proxmox-control-center`, fixa o commit de orixe, comproba o estado da aplicación e mostra o URL. Rexeita directorios de instalación descoñecidos e instalacións completadas; só se pode retomar un estado incompleto pertencente ao instalador. Non destrúe CT. Consulta [INSTALL.md](docs/INSTALL.md) para as instrucións de recuperación.
+O porto predeterminado da interface é 8080 se está libre; a selección automática utiliza outro porto dispoñible se é necesario. O instalador Proxmox instala en `/opt/proxmox-control-center`, fixa o commit de orixe, comproba o estado da aplicación e mostra o URL. Rexeita directorios de instalación descoñecidos e instalacións completadas; só se pode retomar un estado incompleto pertencente ao instalador. Non destrúe CT. Consulta [INSTALL.gl.md](docs/INSTALL.gl.md) para as instrucións de recuperación.
 
 ## Requisitos do sistema e da rede
 
@@ -79,7 +79,7 @@ Nunca incorpores credenciais nin datos de execución ao repositorio Git. Utiliza
 
 ## Documentación
 
-- [Instalación e recuperación](docs/INSTALL.md)
+- [Instalación e recuperación](docs/INSTALL.gl.md)
 - [Guía do produto para axentes](README_AGENTS.md)
 - [Directrices de desenvolvemento para axentes](AGENTS.md)
 

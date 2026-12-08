@@ -136,6 +136,22 @@ case "$action" in
     for name in "$@"; do case "$name" in ""|*[!a-zA-Z0-9_.-]*) exit 2 ;; esac; done
     docker inspect --format '{{json .}}' "$@"
     ;;
+  container-action)
+    test "$#" -eq 3
+    operation=${3:-}
+    case "$operation" in start|stop|restart) ;; *) echo "Invalid action" >&2; exit 2 ;; esac
+    case "$app" in [a-zA-Z0-9]*) ;; *) echo "Invalid container name" >&2; exit 2 ;; esac
+    id=$(docker container inspect --format '{{.Id}}' -- "$app")
+    case "$id" in ""|*[!0-9a-f]*) echo "Invalid container ID" >&2; exit 2 ;; esac
+    test "${#id}" -eq 64
+    actual=$(docker container inspect --format '{{.Name}}' "$id")
+    project_label=$(docker container inspect --format '{{if .Config.Labels}}{{index .Config.Labels "com.docker.compose.project"}}{{end}}' "$id")
+    if [ "$actual" != "/$app" ] || [ -n "$project_label" ]; then
+      echo "Invalid standalone application identity" >&2
+      exit 2
+    fi
+    docker "$operation" "$id"
+    ;;
   project-action)
     operation=${3:-}
     case "$operation" in start|stop) ;; *) exit 2 ;; esac

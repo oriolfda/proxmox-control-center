@@ -44,7 +44,7 @@ fi
 [[ -e /dev/kvm ]] || die "KVM unavailable."
 nested=$(cat /sys/module/kvm_intel/parameters/nested /sys/module/kvm_amd/parameters/nested 2>/dev/null || true)
 [[ $nested == Y || $nested == 1 ]] || die "Nested virtualization is not enabled. No host configuration changed."
-command -v proxmox-auto-install-assistant >/dev/null || die "Install proxmox-auto-install-assistant on the host first (not installed automatically)."
+
 command -v python3 >/dev/null || die "Python 3 required."
 avail=$(awk '/MemAvailable:/ {print $2}' /proc/meminfo)
 (( avail >= 18*1024*1024 )) || die "Need at least 18 GiB currently available to reserve 16 GiB for the lab."
@@ -60,11 +60,19 @@ source_iso=$(pvesm path "$iso")
 bridge=$(ask "LAN bridge" vmbr0)
 ip link show "$bridge" >/dev/null
 # Require explicit opt-in: shared LAN, no isolation from other LAN devices.
+if ! command -v proxmox-auto-install-assistant >/dev/null; then
+    echo "The official proxmox-auto-install-assistant package will be installed on this host after confirmation."
+fi
 echo "VM $id: PROXMOX-LAB; 4 cores, 16 GiB RAM, 100 GiB virtual disk; DHCP on $bridge."
 echo "This lab shares your LAN. Do not configure production credentials or mounts."
 read -r -s -p "New lab root password (min. 12 characters): " password </dev/tty; echo
 (( ${#password} >= 12 )) || die "Password too short."
 [[ $(ask "Create this new VM (yes/no)" no) == yes ]] || exit 0
+if ! command -v proxmox-auto-install-assistant >/dev/null; then
+    echo "Installing official Proxmox auto-install assistant (no repository changes)."
+    apt-get update
+    apt-get install -y --no-install-recommends proxmox-auto-install-assistant
+fi
 umask 077
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT

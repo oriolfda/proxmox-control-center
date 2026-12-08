@@ -196,7 +196,7 @@ asyncio.run(run())
         self.assertIn("appOperationDecision", source)
         self.assertIn("blockedAppAction", source)
         self.assertIn("authorization", source)
-        self.assertIn("Policy ${esc(lifecyclePolicy.policy)}", source)
+        self.assertIn('window.PCCI18n.t("Policy {policy} · {reason}",{policy:lifecyclePolicy.policy,reason:window.PCCI18n.t(lifecyclePolicy.reason', source)
 
 
 if __name__ == "__main__":

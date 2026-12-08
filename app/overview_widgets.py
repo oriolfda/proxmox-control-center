@@ -291,11 +291,13 @@ def disk_widget_rows(widget, storage):
     disks += [("Proxmox", d) for d in storage.get("disks", [])]
     for source, disk in disks:
         name = str(disk.get("name") or disk.get("devpath") or disk.get("model") or "?")
-        key = str(disk.get("serial") or f"{source}/{name}")
+        legacy_key = str(disk.get("serial") or f"{source}/{name}")
+        node = disk.get("node") if source == "Proxmox" else None
+        key = f"Proxmox/{node}/{disk.get('devpath') or name}" if node else legacy_key
         if key in seen:
             continue
         seen.add(key)
-        if selection and not selection.intersection({key, name, f"{source}/{name}"}):
+        if selection and not selection.intersection({key, legacy_key, name, f"{source}/{name}"}):
             continue
         if temperature:
             try:
@@ -313,12 +315,15 @@ def disk_widget_rows(widget, storage):
             value = f"{status} · {health or 'Sense dades'}" + (f" · {errors} errors" if errors else "")
         if widget.get("only_problems") and status == "OK":
             continue
-        rows.append({"id": key, "label": f"{source} · {name}", "value": value,
-                     "name": name, "source": source, "temperature": temp if temperature and status != "Desconegut" else None,
+        rows.append({"id": key, "label": f"{source} · {node} · {name}" if node else f"{source} · {name}", "value": value,
+                     "name": name, "node": node, "source": source, "temperature": temp if temperature and status != "Desconegut" else None,
                      "usage_percent": disk.get("usage_pct"), "pool": next((p.get("name") for p in storage.get("truenas_pools", []) if disk in p.get("members", [])), None),
                      "health": disk.get("health")})
+    failed_nodes = [node for node, errors in storage.get("node_errors", {}).items() if errors.get("disk_error")]
+    for node in failed_nodes:
+        rows.append({"id": f"Proxmox/{node}/error", "label": f"Proxmox · {node}", "value": "Desconegut · Font no disponible"})
     for source, field in (("Proxmox", "disk_error"), ("TrueNAS", "truenas_error")):
-        if storage.get(field):
+        if storage.get(field) and not (source == "Proxmox" and failed_nodes):
             rows.append({"id": source + "-error", "label": source, "value": "Desconegut · Font no disponible"})
     return rows or [{"id": "empty", "label": "Discos", "value": "Sense coincidències"}]
 

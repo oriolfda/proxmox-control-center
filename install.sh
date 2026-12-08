@@ -14,5 +14,14 @@ if [[ -f "$root/installer/proxmox_bootstrap.py" ]]; then
 fi
 tmp="$(mktemp -d)"
 trap 'rm -rf -- "$tmp"' EXIT
-curl -fsSL https://raw.githubusercontent.com/oriolfda/proxmox-control-center/main/installer/proxmox_bootstrap.py -o "$tmp/bootstrap.py"
+ref=main
+args=("$@")
+for ((i=0;i<${#args[@]};i++)); do
+  case "${args[i]}" in
+    --ref) ref="${args[i+1]:-}";;
+    --ref=*) ref="${args[i]#--ref=}";;
+  esac
+done
+[[ "$ref" == main || "$ref" == qa ]] || { echo "Invalid --ref" >&2; exit 1; }
+curl -fsSL "https://raw.githubusercontent.com/oriolfda/proxmox-control-center/$ref/installer/proxmox_bootstrap.py" -o "$tmp/bootstrap.py"
 python3 "$tmp/bootstrap.py" "$@"

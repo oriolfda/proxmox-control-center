@@ -44,6 +44,16 @@ WORDS.update({
 "retained": ("No CT is automatically destroyed. Inspect the selected CT before retrying.", "No es destrueix cap CT automàticament. Revisa el CT abans de repetir.", "No se destruye ningún CT automáticamente. Revisa el CT antes de repetir.", "Non se destrúe ningún CT automaticamente. Revisa o CT antes de repetir.", "Ez da CTrik automatikoki ezabatzen. Berrikusi CTa berriro saiatu aurretik."),
 "no_ip": ("No usable IPv4 found.", "No s'ha trobat una IPv4 utilitzable.", "No se ha encontrado una IPv4 utilizable.", "Non se atopou unha IPv4 utilizable.", "Ez da IPv4 erabilgarririk aurkitu."),
 })
+WORDS.update({
+"resume": ("Resume installer-owned incomplete installation", "Reprendre instal·lació incompleta pròpia de l'instal·lador", "Reanudar instalación incompleta propia del instalador", "Continuar instalación incompleta propia do instalador", "Berrekin instalatzailearen instalazio osatugabeari"),
+"foreign": ("Existing directory is not an incomplete PCC installation owned by this installer", "El directori existent no és una instal·lació incompleta pròpia de PCC", "El directorio existente no es una instalación incompleta propia de PCC", "O directorio existente non é unha instalación incompleta propia de PCC", "Direktorioa ez da PCC instalatzailearen instalazio osatugabea"),
+"root": ("Run as root on Proxmox VE", "Executa com a root a Proxmox VE", "Ejecuta como root en Proxmox VE", "Executa como root en Proxmox VE", "Exekutatu root gisa Proxmox VEn"),
+"debian": ("Docker preparation requires Debian 12 or 13", "La preparació de Docker requereix Debian 12 o 13", "La preparación de Docker requiere Debian 12 o 13", "A preparación de Docker require Debian 12 ou 13", "Docker prestatzeko Debian 12 edo 13 behar da"),
+"docker_bad": ("Existing Docker is unhealthy or incomplete; repair it first", "Docker existent incomplet o amb errors; repara'l primer", "Docker existente incompleto o con errores; repáralo primero", "Docker existente incompleto ou con erros; repárao primeiro", "Docker osatugabea edo akastuna; konpondu lehenik"),
+"features": ("Administrator must enable required nesting/keyctl features", "L'administrador ha d'activar nesting/keyctl", "El administrador debe activar nesting/keyctl", "O administrador debe activar nesting/keyctl", "Administratzaileak nesting/keyctl aktibatu behar ditu"),
+"occupied": ("CT ID already in use", "CT ID ja ocupat", "CT ID ya ocupado", "CT ID xa ocupado", "CT ID erabilita dago"),
+"complete": ("PCC already installed; use its own update mechanism", "PCC ja instal·lat; utilitza el seu mecanisme d'actualització", "PCC ya instalado; usa su mecanismo de actualización", "PCC xa instalado; usa o seu mecanismo de actualización", "PCC instalatuta dago; erabili bere eguneratze-mekanismoa"),
+})
 lang = "en"
 
 def tr(key):
@@ -121,16 +131,16 @@ def verify_debian(id):
     release = ct(id, "cat", "/etc/os-release")
     values = dict(line.split("=", 1) for line in release.splitlines() if "=" in line)
     if values.get("ID", "").strip('"') != "debian" or values.get("VERSION_ID", "").strip('"') not in ("12", "13"):
-        raise RuntimeError("Docker bootstrap requires Debian 12 or 13")
+        raise RuntimeError(tr("debian"))
     suite = values["VERSION_CODENAME"].strip('"')
     if suite not in ("bookworm", "trixie"):
-        raise RuntimeError("Unsupported Debian codename")
+        raise RuntimeError(tr("debian"))
     return suite
 
 def prepare_docker(id):
     suite = verify_debian(id)
     if not docker_absent(id):
-        raise RuntimeError("Existing or partial Docker installation; refusing replacement")
+        raise RuntimeError(tr("docker_bad"))
     ct(id, "test", "!", "-e", "/etc/apt/sources.list.d/pcc-docker.list")
     ct(id, "test", "!", "-e", "/etc/apt/keyrings/pcc-docker.asc")
     arch = ct(id, "dpkg", "--print-architecture").strip()
@@ -151,7 +161,7 @@ def prepare_docker(id):
        "docker-compose-plugin", capture=False)
     ct(id, "systemctl", "enable", "--now", "docker", capture=False)
     if not docker_ready(id):
-        raise RuntimeError("Docker health check failed")
+        raise RuntimeError(tr("docker_bad"))
 
 def wait_network(id):
     for _ in range(30):
@@ -168,13 +178,43 @@ def usable_ipv4(ip):
     except ValueError:
         return False
 
+def read_resume(id):
+    # Never adopt an arbitrary directory, even if it contains PCC source.
+    try:
+        ct(id, "test", "!", "-e", DEST)
+        ct(id, "test", "!", "-L", DEST)
+        return None
+    except subprocess.CalledProcessError:
+        pass
+    try:
+        ct(id, "test", "!", "-L", DEST)
+        ct(id, "test", "!", "-L", DEST + "/.pcc-bootstrap.json")
+        state = json.loads(ct(id, "cat", DEST + "/.pcc-bootstrap.json"))
+        if state.get("owner") != "pcc-bootstrap-v1" or not re.fullmatch(r"[a-f0-9]{40}", state.get("sha", "")):
+            raise ValueError()
+        if state.get("phase") not in ("source", "deploy", "complete"):
+            raise ValueError()
+        port = state.get("port")
+        if type(port) is not int or not 0 <= port <= 65535:
+            raise ValueError()
+    except (ValueError, TypeError, AttributeError, subprocess.CalledProcessError):
+        raise RuntimeError(tr("foreign")) from None
+    if state["phase"] == "complete":
+        raise RuntimeError(tr("complete"))
+    return state
+
+def write_state(id, state):
+    ct(id, "sh", "-c",
+       'set -e; f=$(mktemp "$1/.pcc-state.XXXXXX"); printf "%s\\n" "$2" > "$f"; mv -T "$f" "$1/.pcc-bootstrap.json"',
+       "sh", DEST, json.dumps(state))
+
 def main():
     global lang
     parser = argparse.ArgumentParser()
     parser.add_argument("--ref", choices=("main", "qa"), default="main")
     args = parser.parse_args()
     if os.geteuid() != 0 or not Path("/usr/sbin/pct").exists():
-        raise RuntimeError("Run as root on Proxmox VE")
+        raise RuntimeError(tr("root"))
     lang = input("Language [en/ca/es/gl/eu] [en]: ").strip() or "en"
     if lang not in LANGS:
         raise ValueError("Unsupported language")
@@ -187,10 +227,11 @@ def main():
     plan = []
     download = None
     prepare = False
+    resume = None
     if new:
         id = integer("id", api("/cluster/nextid"), 100, 999999999)
         if any(int(r.get("vmid") or 0) == id for r in api("/cluster/resources")):
-            raise RuntimeError("CT ID already in use")
+            raise RuntimeError(tr("occupied"))
         name = ask("name", "pcc")
         if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9-]{0,62}", name):
             raise ValueError("Invalid hostname")
@@ -228,21 +269,25 @@ def main():
         running = [r for r in containers if r.get("status") == "running"]
         labels = [f"{r['vmid']} | {r.get('name', '')}" for r in running]
         id = int(choose("select", labels).split(" | ")[0])
-        ct(id, "test", "!", "-e", DEST)
+        resume = read_resume(id)
         config = run("pct", "config", id)
         if not docker_ready(id):
             if not docker_absent(id):
-                raise RuntimeError("Existing Docker is not healthy or Compose v2 is missing; repair it first")
+                raise RuntimeError(tr("docker_bad"))
             verify_debian(id)
             features = next((line for line in config.splitlines() if line.startswith("features:")), "")
             if "nesting=1" not in features or ("unprivileged: 1" in config and "keyctl=1" not in features):
-                raise RuntimeError("Existing CT needs nesting/keyctl enabled by administrator")
+                raise RuntimeError(tr("features"))
             prepare = True
         else:
             ct(id, "python3", "--version")
         ct(id, "tar", "--version")
-    port = integer("port", 0, 0, 65535)
-    sha = resolve_commit(args.ref)
+    if resume:
+        port, sha = resume["port"], resume["sha"]
+        print(tr("resume"))
+    else:
+        port = integer("port", 0, 0, 65535)
+        sha = resolve_commit(args.ref)
     print(f"CT {id} | PCC {sha} | {DEST} | port={port or 'auto'}")
     if new:
         print(" ".join(plan))
@@ -263,21 +308,39 @@ def main():
         if prepare:
             wait_network(id)
             prepare_docker(id)
-        # Exclusive mkdir prevents overwriting any pre-existing installation.
-        ct(id, "mkdir", "-m", "700", DEST)
-        remote = f"{DEST}/source.tar.gz"
-        run("pct", "push", id, archive, remote)
-        ct(id, "tar", "-xzf", remote, "--strip-components=1", "-C", DEST)
-        ct(id, "rm", remote)
-        # Pass source SHA to the existing Compose build.
+        state = resume or {"owner": "pcc-bootstrap-v1", "sha": sha, "port": port, "phase": "source"}
+        if not resume:
+            ct(id, "mkdir", "-m", "700", DEST)
+            write_state(id, state)
+        if state["phase"] == "source":
+            # Never extract over runtime data or an existing deployment.
+            for path in (".env", "data"):
+                ct(id, "test", "!", "-e", DEST + "/" + path)
+                ct(id, "test", "!", "-L", DEST + "/" + path)
+            remote = f"{DEST}/source.tar.gz"
+            ct(id, "test", "!", "-L", remote)
+            run("pct", "push", id, archive, remote)
+            ct(id, "tar", "-xzf", remote, "--strip-components=1", "-C", DEST)
+            ct(id, "rm", remote)
+            state["phase"] = "deploy"
+            write_state(id, state)
         command = ["python3", "installer/pcc_installer.py", "--non-interactive"]
-        if port:
+        # The persisted .env is authoritative when resuming a partial deploy.
+        if port and not resume:
             command += ["--port", str(port)]
-        ct(id, "sh", "-c", 'cd "$1"; export PCC_SOURCE_COMMIT="$2"; shift 2; exec "$@"',
-           "sh", DEST, sha, *command, capture=False)
+        elif port and state["phase"] == "deploy":
+            try:
+                ct(id, "test", "-f", DEST + "/.env")
+            except subprocess.CalledProcessError:
+                command += ["--port", str(port)]
+        ct(id, "sh", "-c", 'cd "$1"; export PCC_SOURCE_COMMIT="$2"; export PCC_INSTALL_LANG="$3"; shift 3; exec "$@"',
+           "sh", DEST, sha, lang, *command, capture=False)
         env = ct(id, "cat", f"{DEST}/.env")
         actual_port = next(line.split("=", 1)[1] for line in env.splitlines() if line.startswith("PCC_PORT="))
-        ct(id, "sh", "-c", 'printf "%s\\n" "PCC_SOURCE_COMMIT=$1" >> "$2/.env"', "sh", sha, DEST)
+        if not any(line.startswith("PCC_SOURCE_COMMIT=") for line in env.splitlines()):
+            ct(id, "sh", "-c", 'printf "%s\\n" "PCC_SOURCE_COMMIT=$1" >> "$2/.env"', "sh", sha, DEST)
+        state["phase"] = "complete"
+        write_state(id, state)
         ips = [ip for ip in ct(id, "hostname", "-I").split() if usable_ipv4(ip)]
         print(tr("done") if ips else tr("no_ip"))
         for ip in ips:

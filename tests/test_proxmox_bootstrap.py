@@ -56,3 +56,25 @@ class BootstrapTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 b.prepare_docker(123)
             ct.assert_not_called()
+
+    def test_resume_rejects_foreign_marker(self):
+        import subprocess
+        failure = subprocess.CalledProcessError(1, ["test"])
+        with patch.object(b, "ct", side_effect=[failure, "", "", '{"owner":"other"}']):
+            with self.assertRaises(RuntimeError):
+                b.read_resume(123)
+
+    def test_resume_uses_pinned_source(self):
+        import subprocess
+        import json
+        state = {"owner": "pcc-bootstrap-v1", "sha": "a"*40, "port": 8080, "phase": "deploy"}
+        with patch.object(b, "ct", side_effect=[subprocess.CalledProcessError(1, ["test"]), "", "", json.dumps(state)]):
+            self.assertEqual(b.read_resume(123), state)
+
+    def test_completed_install_is_not_redeployed(self):
+        import subprocess
+        import json
+        state = {"owner": "pcc-bootstrap-v1", "sha": "a"*40, "port": 8080, "phase": "complete"}
+        with patch.object(b, "ct", side_effect=[subprocess.CalledProcessError(1, ["test"]), "", "", json.dumps(state)]):
+            with self.assertRaises(RuntimeError):
+                b.read_resume(123)

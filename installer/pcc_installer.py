@@ -16,6 +16,67 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 
+INSTALL_MESSAGES = {
+    "Aquest instal·lador només suporta Linux.": {
+        "en": "This installer only supports Linux.",
+        "es": "Este instalador solo admite Linux.",
+        "gl": "Este instalador só admite Linux.",
+        "eu": "Instalatzaileak Linux soilik onartzen du."
+    },
+    "Docker no està disponible o no és usable.": {
+        "en": "Docker is unavailable or unusable.",
+        "es": "Docker no está disponible o no funciona.",
+        "gl": "Docker non está dispoñible ou non funciona.",
+        "eu": "Docker ez dago erabilgarri."
+    },
+    "Docker Compose v2 no està disponible.": {
+        "en": "Docker Compose v2 is unavailable.",
+        "es": "Docker Compose v2 no está disponible.",
+        "gl": "Docker Compose v2 non está dispoñible.",
+        "eu": "Docker Compose v2 ez dago erabilgarri."
+    },
+    "No hi ha prou espai lliure: calen com a mínim 2 GiB.": {
+        "en": "At least 2 GiB of free space is required.",
+        "es": "Se necesitan al menos 2 GiB libres.",
+        "gl": "Precísanse polo menos 2 GiB libres.",
+        "eu": "Gutxienez 2 GiB libre behar dira."
+    },
+    "Instal·lació existent detectada; es conserven dades.": {
+        "en": "Existing installation detected; data retained.",
+        "es": "Instalación existente detectada; se conservan los datos.",
+        "gl": "Instalación existente detectada; consérvanse os datos.",
+        "eu": "Instalazioa aurkitu da; datuak gordeko dira."
+    },
+    "PCC no ha respost correctament a /api/health.": {
+        "en": "PCC did not respond successfully at /api/health.",
+        "es": "PCC no respondió correctamente en /api/health.",
+        "gl": "PCC non respondeu correctamente en /api/health.",
+        "eu": "PCCk ez du behar bezala erantzun /api/health helbidean."
+    },
+    "Proxmox Control Center està en marxa.": {
+        "en": "Proxmox Control Center is running.",
+        "es": "Proxmox Control Center está en marcha.",
+        "gl": "Proxmox Control Center está en marcha.",
+        "eu": "Proxmox Control Center martxan dago."
+    },
+    "Següent pas: obre el navegador i completa l'onboarding de Proxmox.": {
+        "en": "Next: open the browser and complete Proxmox onboarding.",
+        "es": "Siguiente: abre el navegador y completa la configuración de Proxmox.",
+        "gl": "A continuación abre o navegador e completa a configuración de Proxmox.",
+        "eu": "Ireki nabigatzailea eta osatu Proxmox konfigurazioa."
+    },
+    "No s'ha trobat cap port lliure.": {
+        "en": "No free port found.",
+        "es": "No se encontró ningún puerto libre.",
+        "gl": "Non se atopou ningún porto libre.",
+        "eu": "Ez da ataka librerik aurkitu."
+    }
+}
+
+def translate(message):
+    return INSTALL_MESSAGES.get(message, {}).get(os.environ.get("PCC_INSTALL_LANG", "ca"), message)
+
+
 DEFAULT_PORT = 8080
 DEFAULT_INSTANCE_NAME = "proxmox-control-center"
 MIN_FREE_BYTES = 2 * 1024 * 1024 * 1024
@@ -121,7 +182,7 @@ class ProductInstaller:
         warnings: list[str] = []
 
         if platform.system() != "Linux":
-            errors.append("Aquest instal·lador només suporta Linux.")
+            errors.append(translate("Aquest instal·lador només suporta Linux."))
 
         raw_arch = platform.machine().lower()
         architecture = SUPPORTED_ARCHITECTURES.get(raw_arch, "")
@@ -137,16 +198,16 @@ class ProductInstaller:
 
         docker = self.command(["docker", "info"], timeout=20)
         if docker.returncode != 0:
-            errors.append("Docker no està disponible o no és usable.")
+            errors.append(translate("Docker no està disponible o no és usable."))
 
         compose = self.command(["docker", "compose", "version"], timeout=20)
         if compose.returncode != 0:
-            errors.append("Docker Compose v2 no està disponible.")
+            errors.append(translate("Docker Compose v2 no està disponible."))
 
         free = shutil.disk_usage(self.root).free
         if free < MIN_FREE_BYTES:
             errors.append(
-                "No hi ha prou espai lliure: calen com a mínim 2 GiB."
+                translate("No hi ha prou espai lliure: calen com a mínim 2 GiB.")
             )
 
         existing = self.install_exists()
@@ -272,7 +333,7 @@ class ProductInstaller:
             if self.health_checker(url):
                 return
             self.sleep(2)
-        raise InstallerError("PCC no ha respost correctament a /api/health.")
+        raise InstallerError(translate("PCC no ha respost correctament a /api/health."))
 
     def rollback(self, existing_install: bool) -> None:
         if existing_install:
@@ -294,7 +355,7 @@ class ProductInstaller:
 
         self.output("Preflight OK")
         if report.existing_install:
-            self.output("Instal·lació existent detectada; es conserven dades.")
+            self.output(translate("Instal·lació existent detectada; es conserven dades."))
 
         try:
             self.ensure_persistent_directories()
@@ -336,7 +397,7 @@ def next_free_port(start: int, checker=port_available) -> int:
     for port in range(start, 65536):
         if checker(port):
             return port
-    raise InstallerError("No s'ha trobat cap port lliure.")
+    raise InstallerError(translate("No s'ha trobat cap port lliure."))
 
 
 def can_write_directory(path: Path) -> bool:
@@ -448,9 +509,9 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print()
-    print("Proxmox Control Center està en marxa.")
+    print(translate("Proxmox Control Center està en marxa."))
     print(f"URL: http://{display_host()}:{report.port}/")
-    print("Següent pas: obre el navegador i completa l'onboarding de Proxmox.")
+    print(translate("Següent pas: obre el navegador i completa l'onboarding de Proxmox."))
     return 0
 
 

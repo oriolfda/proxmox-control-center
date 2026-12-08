@@ -22,11 +22,23 @@ features are already compatible. Existing working Docker installations are reuse
 partial or unhealthy Docker installations are rejected, and existing LXC
 configuration is never changed.
 The installer resolves main to an immutable commit before downloading PCC.
-The target path is /opt/proxmox-control-center; an existing path is never
-overwritten. A failed provision is retained for inspection; no CT is destroyed.
+The target path is /opt/proxmox-control-center. Only an incomplete installation with
+an installer-owned state marker can be resumed, using its pinned commit and port.
+Unknown directories and completed installs are refused. No CT is destroyed.
+If Docker preparation fails before the marker exists, inspect/repair Docker first.
 Use the URL printed after the health check to complete native PCC onboarding.
-This first version supports the local node only. QA testing uses a complete
-qa checkout on the Proxmox node and `./install.sh --ref qa`.
+This version supports the local node only. QA testing needs no clone:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/oriolfda/proxmox-control-center/qa/install.sh -o /tmp/pcc-install-qa.sh && bash /tmp/pcc-install-qa.sh --ref qa
+```
+
+Choose a new disposable CT with a free ID and hostname pcc-install-test.
+Verify the printed URL, /api/health and initial onboarding. Run the same command
+again, select that CT, and verify completed installs are refused. To test resume,
+interrupt a disposable installation during the Compose build, then select that
+CT again. Verify the pinned commit, existing data and port are retained.
+Never use production or an existing service CT for interruption tests.
 
 ## Prerequisites
 

@@ -310,8 +310,7 @@ async function run(){
   c.Response=Response;
   const replies=[];
   c.fetch=()=>new Promise(resolve=>replies.push(resolve));
-  c.eval(section("const pageReadCache=new Map();","const pageEndpoints=")+"\nwindow.readCache=pageReadCache;window.readPending=pageReadPending;");
-  c.eval(section("let appsReadGeneration=0;","async function loadApps()"));
+  c.eval(section("const pageReadCache=new Map();","const pageEndpoints=")+"\n"+section("let appsReadGeneration=0;","async function loadApps()")+"\nwindow.readCache=pageReadCache;window.readPending=pageReadPending;");
   const old=c.fetchAppsData();
   c.invalidateAppsRead();
   const fresh=c.fetchAppsData();

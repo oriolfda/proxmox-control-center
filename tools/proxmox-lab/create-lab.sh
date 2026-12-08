@@ -16,9 +16,8 @@ if [[ ${1:-} == --inside ]]; then
     store=$(ask "Guest disk storage" local-lvm)
     iso_store=$(ask "ISO and template storage" local)
     bridge=$(ask "Bridge" vmbr0)
-    tn_iso=$(ask "TrueNAS ISO volume (already uploaded inside the lab)" "")
-    [[ -n $tn_iso ]] || die "Upload a TrueNAS ISO first."
-    pvesm path "$tn_iso" >/dev/null
+    tn_iso=$(ask "TrueNAS ISO volume (optional; blank skips VM creation)" "")
+    if [[ -n $tn_iso ]]; then pvesm path "$tn_iso" >/dev/null; fi
     for id in 100 110 111 112; do
         [[ ! -e /etc/pve/qemu-server/$id.conf && ! -e /etc/pve/lxc/$id.conf ]] || die "Guest ID $id already exists."
     done
@@ -28,13 +27,13 @@ if [[ ${1:-} == --inside ]]; then
     echo "Create VM 100 and CTs 110 infra, 111 apps, 112 altres in this nested host only."
     [[ $(ask "Proceed (yes/no)" no) == yes ]] || exit 0
     pveam download "$iso_store" "$template"
-    qm create 100 --name truenas --memory 8192 --cores 2 --cpu host --scsihw virtio-scsi-single --scsi0 "$store:20" --ide2 "$tn_iso,media=cdrom" --net0 "virtio,bridge=$bridge" --boot 'order=ide2;scsi0' --onboot 0
-    for spec in '110 infra 512 4' '111 apps 1024 8' '112 altres 512 4'; do
+    if [[ -n $tn_iso ]]; then qm create 100 --name truenas --memory 4096 --cores 2 --cpu host --scsihw virtio-scsi-single --scsi0 "$store:20" --ide2 "$tn_iso,media=cdrom" --net0 "virtio,bridge=$bridge" --boot 'order=ide2;scsi0' --onboot 0; fi
+    for spec in '110 infra 2048 16' '111 apps 512 4' '112 altres 512 4'; do
         read -r id name ram disk <<<"$spec"
         pct create "$id" "$iso_store:vztmpl/$template" --hostname "$name" --cores 1 --memory "$ram" --rootfs "$store:$disk" --unprivileged 1 --features nesting=1,keyctl=1 --net0 "name=eth0,bridge=$bridge,ip=dhcp" --onboot 0
-        pct start "$id"
+        if [[ $id == 110 ]]; then pct start "$id"; fi
     done
-    echo "Lab ready. TrueNAS VM 100 is stopped; start it and complete installation if needed."
+    echo "Lab ready. TrueNAS, apps and altres remain stopped to save resources. Keep TrueNAS stopped during PCC tests."
     echo "Run the PCC installer on this nested Proxmox, not the physical host."
     exit 0
 fi
@@ -47,7 +46,7 @@ nested=$(cat /sys/module/kvm_intel/parameters/nested /sys/module/kvm_amd/paramet
 
 command -v python3 >/dev/null || die "Python 3 required."
 avail=$(awk '/MemAvailable:/ {print $2}' /proc/meminfo)
-(( avail >= 18*1024*1024 )) || die "Need at least 18 GiB currently available to reserve 16 GiB for the lab."
+(( avail >= 12*1024*1024 )) || die "Need at least 12 GiB currently available to reserve 8 GiB for the lab."
 pvesm status
 id=$(ask "New VM ID" "$(pvesh get /cluster/nextid)")
 [[ $id =~ ^[0-9]+$ ]] || die "Invalid VM ID."
@@ -63,7 +62,7 @@ ip link show "$bridge" >/dev/null
 if ! command -v proxmox-auto-install-assistant >/dev/null; then
     echo "The official proxmox-auto-install-assistant package will be installed on this host after confirmation."
 fi
-echo "VM $id: PROXMOX-LAB; 4 cores, 16 GiB RAM, 100 GiB virtual disk; DHCP on $bridge."
+echo "VM $id: PROXMOX-LAB; 4 cores, 8 GiB RAM, 64 GiB virtual disk; DHCP on $bridge."
 echo "This lab shares your LAN. Do not configure production credentials or mounts."
 read -r -s -p "New lab root password (min. 12 characters): " password </dev/tty; echo
 (( ${#password} >= 12 )) || die "Password too short."
@@ -85,7 +84,7 @@ target=$(pvesm path "$target_vol")
 [[ ! -e $target ]] || die "Prepared ISO already exists."
 proxmox-auto-install-assistant prepare-iso "$source_iso" --fetch-from iso --answer-file "$tmp/answer.toml" --output "$tmp/lab.iso"
 install -m 0600 "$tmp/lab.iso" "$target"
-qm create "$id" --name PROXMOX-LAB --cpu host --cores 4 --memory 16384 --balloon 0 --scsihw virtio-scsi-single --scsi0 "$store:100" --ide2 "$target_vol,media=cdrom" --net0 "virtio,bridge=$bridge" --boot 'order=scsi0;ide2' --onboot 0
+qm create "$id" --name PROXMOX-LAB --cpu host --cores 4 --memory 8192 --balloon 0 --scsihw virtio-scsi-single --scsi0 "$store:64" --ide2 "$target_vol,media=cdrom" --net0 "virtio,bridge=$bridge" --boot 'order=scsi0;ide2' --onboot 0
 qm start "$id"
 echo "VM $id created. Open its Proxmox console to check automated installation and IP."
 echo "After boot: detach the prepared ISO (contains lab credentials) and remove only that ISO."

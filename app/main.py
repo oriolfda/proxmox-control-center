@@ -3410,7 +3410,47 @@ def find_app(ct, name):
             return item
     return None
 
+def standalone_container_action(item, action):
+    import shlex
+
+    if action not in ("start", "stop", "restart"):
+        raise RuntimeError("Invalid action")
+    components = item.get("components") or []
+    name = item.get("deployment_name")
+    if (item.get("deployment_type") != "standalone" or not name
+            or len(components) != 1 or components[0].get("name") != name):
+        raise RuntimeError("Invalid standalone application identity")
+    host = next((h for h in DOCKER_HOSTS if h["ct"] == item["ct"]), None)
+    if not host:
+        raise RuntimeError("Unknown host")
+    if host.get("managed_app_host"):
+        # The restricted managed-host wrapper must explicitly support this
+        # operation; never bypass it using unrestricted Docker commands.
+        from app.remote import run as remote_run
+        return remote_run(
+            host,
+            "sudo -n /usr/local/sbin/controlcenter-install "
+            f"container-action {shlex.quote(name)} {shlex.quote(action)}",
+            90,
+        )
+    # Resolve the exact name to an immutable container ID. Reject a container
+    # that has since become a Compose member rather than acting on stale data.
+    return _legacy_docker_remote(
+        host,
+        f"target={shlex.quote(name)}; "
+        "id=$(docker container inspect --format '{{.Id}}' -- \"$target\") && "
+        "actual=$(docker container inspect --format '{{.Name}}' \"$id\") && "
+        "project=$(docker container inspect --format "
+        "'{{if .Config.Labels}}{{index .Config.Labels \"com.docker.compose.project\"}}{{end}}' \"$id\") && "
+        '[ "$actual" = "/$target" ] && [ -z "$project" ] && '
+        f"docker {action} \"$id\"",
+        90,
+    )
+
+
 def restart_compose_app(item):
+    if item.get("deployment_type") == "standalone":
+        return standalone_container_action(item, "restart")
     compose_dir = item.get("compose_dir", "")
     ct = item["ct"]
 
@@ -5059,8 +5099,11 @@ def docker_project_action(item, action):
     if action not in ("start", "stop"):
         raise RuntimeError("Invalid action")
 
+    if item.get("deployment_type") == "standalone":
+        return standalone_container_action(item, action)
+
     ct = item["ct"]
-    project = item["name"]
+    project = item.get("deployment_name") or item["name"]
 
     host = next((h for h in DOCKER_HOSTS if h["ct"] == ct), None)
     if not host:

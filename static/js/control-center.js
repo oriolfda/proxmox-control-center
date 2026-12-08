@@ -13236,6 +13236,15 @@ async function warmPages(){
   }finally{warming=false;}
 }
 let renderedPage=null,renderSequence=0,globalRefresh=null;
+function updateGlobalConnectionStatus(){
+  const status=document.getElementById("globalStatus");
+  if(!status)return;
+  const provider=setupStatusCache?.providers?.proxmox;
+  const ready=setupStatusCache?.status==="complete" && provider?.available===true;
+  const label=setupStatusCache?.status==="recovery_required"?"Recovery":onboardingActive?"Setup pendent":ready?"Connectat":"No disponible";
+  status.textContent=window.PCCI18n.t(label);
+  status.classList.toggle("provider-ready",ready);
+}
 async function refreshGlobalState(){
   if(globalRefresh)return globalRefresh;
   globalRefresh=(async()=>{
@@ -13244,6 +13253,7 @@ async function refreshGlobalState(){
     onboardingActive=!!setupStatus.setup_required;
     document.body.classList.remove("setup-active");
     updateOnboardingNavigationLock();
+    updateGlobalConnectionStatus();
     await loadFeatureState();
     Promise.allSettled([loadAttentionAlerts(),loadSystemSetupJourney()]);
     return true;
@@ -13270,7 +13280,7 @@ async function render(){
     else if(page==="disks")await loadDisks();
     else if(page==="projects")window.renderDevProjectsPage?.();
     else if(page==="settings")await renderSettings();
-    if(sequence===renderSequence)document.getElementById("globalStatus").textContent=window.PCCI18n.t(onboardingActive?"Setup pendent":"Connectat");
+    if(sequence===renderSequence)updateGlobalConnectionStatus();
     warmPages();
   }catch(e){
     if(sequence!==renderSequence||page!==currentPage)return;

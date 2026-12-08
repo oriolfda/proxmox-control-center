@@ -1,4 +1,5 @@
 import threading
+import ipaddress
 import os
 import json
 import asyncio
@@ -629,6 +630,19 @@ def unavailable_response(feature, status, message, **extra):
     }
 
 
+def proxmox_origin_suggestion():
+    value = os.environ.get("PCC_PROXMOX_ORIGIN_URL", "")
+    if not value.startswith("https://") or not value.endswith(":8006"):
+        return ""
+    try:
+        address = ipaddress.IPv4Address(value[8:-5])
+    except ValueError:
+        return ""
+    if address.is_loopback or address.is_link_local or address.is_unspecified or address.is_multicast:
+        return ""
+    return f"https://{address}:8006"
+
+
 def setup_status_payload():
     load = site_config_store.SITE_CONFIG_LOAD_RESULT
     proxmox = proxmox_status()
@@ -681,6 +695,7 @@ def setup_status_payload():
             "status": "setup_required",
             "setup_required": True,
             "reason": reason,
+            "proxmox_url_suggestion": proxmox_origin_suggestion() if not provider_config else "",
             "site_config": site,
             "providers": {"proxmox": proxmox},
         }

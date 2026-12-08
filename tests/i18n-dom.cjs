@@ -142,6 +142,28 @@ async function run(){
     assert.equal(input.value,"fixture-not-a-real-secret");
     assert.equal(content.querySelector("h2").textContent,i.t("Connecta Proxmox"));
   }
+  // Actual active-page header implementation, including in-place locale changes.
+  w.eval(section("function featureLabel(id){","function overviewStatusLabel("));
+  w.eval(section("function updateActivePageTitle(){","function setHead("));
+  const heading=w.document.createElement("h1");
+  heading.id="title";
+  heading.dataset.i18nInitial="Overview";
+  heading.textContent="Overview";
+  w.document.body.prepend(heading);
+  const pages={overview:"Overview",containers:"Containers",apps:"Apps",network:"Xarxa",proxy:"Proxy / Dominis",disks:"Discos",backups:"Backups",projects:"Projectes",settings:"Configuració"};
+  for(const [page,key] of Object.entries(pages)){
+    w.currentPage=page;
+    w.updateActivePageTitle();
+    assert.equal(heading.dataset.i18n,key,page);
+    assert.ok(!heading.hasAttribute("data-i18n-initial"));
+    for(const locale of locales){
+      i.setLocale(locale);
+      assert.ok(Object.hasOwn(i.catalogs[locale],key),locale+" "+key);
+      assert.equal(heading.textContent,i.t(key),locale+" "+page);
+      assert.equal(w.currentPage,page);
+    }
+  }
+  heading.remove();
   // Exercise actual table and disk renderers with fixture data, rather than
   // separately reconstructing their HTML in the test.
   w.eval(section("function imageVersion(image){","function pccDisplayMessage("));

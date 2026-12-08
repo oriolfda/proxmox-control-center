@@ -290,6 +290,40 @@ async function run(){
     assert.ok(visible.includes(i.t("● POOL NO IMPORTAT")),locale+" inactive state");
     assert.equal(JSON.stringify(diskData),originalDisks);
   }
+  // Real Apps URL selection: only published TCP ports, manual override and IPv6.
+  w.eval(section("function getAppConfig(","function openApp("));
+  w.APP_CONFIG={};
+  w.currentAppsData={apps:[{ct:110,name:"demo",components:[{ports:"0.0.0.0:53->53/tcp, 0.0.0.0:8081->80/tcp, 443/tcp"}]}],hosts:{110:{ip:"192.0.2.10"}}};
+  assert.equal(w.getAppConfig(110,"demo").url,"http://192.0.2.10:8081");
+  w.currentAppsData.hosts[110].ip="2001:db8::1";
+  assert.equal(w.getAppConfig(110,"demo").url,"http://[2001:db8::1]:8081");
+  w.APP_CONFIG["110:demo"]={url:"https://manual.example"};
+  assert.equal(w.getAppConfig(110,"demo").url,"https://manual.example");
+  w.APP_CONFIG={};
+  w.currentAppsData.apps[0].components[0].ports="53->53/tcp, 80/tcp";
+  assert.equal(w.getAppConfig(110,"demo").url,undefined);
+
+  // Exercise the real cache helpers with an older response resolving last.
+  // A separate window avoids interfering with setup tests' cache fixtures.
+  const cacheDom=dom("<main></main>");
+  const c=cacheDom.window;
+  c.Response=Response;
+  const replies=[];
+  c.fetch=()=>new Promise(resolve=>replies.push(resolve));
+  c.eval(section("const pageReadCache=new Map();","const pageEndpoints=")+"\nwindow.readCache=pageReadCache;window.readPending=pageReadPending;");
+  c.eval(section("let appsReadGeneration=0;","async function loadApps()"));
+  const old=c.fetchAppsData();
+  c.invalidateAppsRead();
+  const fresh=c.fetchAppsData();
+  const response=name=>new Response(JSON.stringify({apps:[{name}]}),{status:200});
+  replies[1](response("fresh"));
+  await fresh;
+  replies[0](response("old"));
+  await old;
+  assert.equal(c.currentAppsData.apps[0].name,"fresh");
+  assert.equal((await (await c.pageRead("/api/apps")).json()).apps[0].name,"fresh");
+  assert.equal(c.readPending.size,0);
+  cacheDom.window.close();
   i.setLocale("en");
   const custom=fixture("apps.status",original["apps.status"].js,[{id:"201/demo",label:"En execució",value:"En execució"}],{id:"custom.apps",selection:["201/demo"]});
   await tick();

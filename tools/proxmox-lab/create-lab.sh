@@ -64,8 +64,21 @@ if ! command -v proxmox-auto-install-assistant >/dev/null; then
 fi
 echo "VM $id: PROXMOX-LAB; 4 cores, 8 GiB RAM, 64 GiB virtual disk; DHCP on $bridge."
 echo "This lab shares your LAN. Do not configure production credentials or mounts."
-read -r -s -p "New lab root password (min. 12 characters): " password </dev/tty; echo
-(( ${#password} >= 12 )) || die "Password too short."
+while true; do
+    read -r -s -p "New lab root password (min. 12 characters): " password </dev/tty; echo
+    if (( ${#password} < 12 )); then
+        echo "Password too short. Please try again." >&2
+        continue
+    fi
+    read -r -s -p "Confirm lab root password: " confirmation </dev/tty; echo
+    if [[ $password != "$confirmation" ]]; then
+        echo "Passwords do not match. Please try again." >&2
+        unset confirmation
+        continue
+    fi
+    unset confirmation
+    break
+done
 [[ $(ask "Create this new VM (yes/no)" no) == yes ]] || exit 0
 if ! command -v proxmox-auto-install-assistant >/dev/null; then
     echo "Installing official Proxmox auto-install assistant (no repository changes)."

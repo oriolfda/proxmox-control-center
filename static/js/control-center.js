@@ -12026,7 +12026,7 @@ async function loadDisks(){
     : null;
 
   const nvmes=[...(data.disks||[])]
-    .sort((a,b)=>String(a.devpath||"").localeCompare(
+    .sort((a,b)=>String(a.node||"").localeCompare(String(b.node||""))||String(a.devpath||"").localeCompare(
       String(b.devpath||""),undefined,{numeric:true}
     ));
 
@@ -12054,8 +12054,6 @@ async function loadDisks(){
 
   const good=v=>["PASSED","ONLINE","OK"].includes(String(v||"").toUpperCase());
 
-  const pvePoolByName=Object.fromEntries((pools||[]).map(p=>[p.name,p]));
-  const storageByName=Object.fromEntries((storages||[]).map(st=>[st.name,st]));
 
   function diskUsage(d){
     return {pct:d.usage_pct??null,used:d.usage_bytes??null,total:d.usage_total??Number(d.size||0),label:d.role||d.used||window.PCCI18n.t("Ús físic no disponible")};
@@ -12154,7 +12152,7 @@ async function loadDisks(){
           ${nvme?nvmeIcon:hddIcon}
         </div>
         <div style="min-width:0">
-          <div style="font-size:17px;font-weight:750">${storageEsc(name)}${d.poolName?" · "+storageEsc(d.poolName):""}</div>
+          <div style="font-size:17px;font-weight:750">${storageEsc(name)}${d.node?" · "+storageEsc(d.node):""}${d.poolName?" · "+storageEsc(d.poolName):""}</div>
           <div style="
             font-size:10px;opacity:.585;white-space:nowrap;
             overflow:hidden;text-overflow:ellipsis">
@@ -12475,10 +12473,10 @@ async function loadDisks(){
     poolCard(p,"TrueNAS",`${p.raid} · ${p.members.length} HDD · RAW`)
   ).join("");
 
-  const pveLogical=pools.map(p=>poolCard(p,"Proxmox","ZFS")).join("");
+  const pveLogical=pools.map(p=>poolCard(p,"Proxmox",p.node?"ZFS · "+p.node:"ZFS")).join("");
 
   const storageRows=storages
-    .sort((a,b)=>String(a.name).localeCompare(String(b.name)))
+    .sort((a,b)=>String(a.node||"").localeCompare(String(b.node||""))||String(a.name).localeCompare(String(b.name)))
     .map(st=>{
       const pct=Math.max(0,Math.min(100,Number(st.usage||0)));
       return `<div style="
@@ -12487,7 +12485,7 @@ async function loadDisks(){
         border-bottom:1px solid rgba(130,150,180,.09)">
 
         <div>
-          <strong>${storageEsc(st.name)}</strong>
+          <strong>${storageEsc(st.name)}${st.node?" · "+storageEsc(st.node):""}</strong>
           <div style="font-size:10px;opacity:.60">${storageEsc(storageTopologyText(st.type||"-"))}</div>
         </div>
 

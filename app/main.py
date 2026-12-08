@@ -1052,8 +1052,10 @@ def make_projects(host, containers):
 
         name = c.get("name", "unknown")
 
+        deployment_type = "compose" if project else "standalone"
         if not project:
             project = name
+        key = (deployment_type, project)
 
         is_oneoff = (
             str(
@@ -1077,10 +1079,11 @@ def make_projects(host, containers):
         if is_oneoff or is_deploy_only:
             continue
 
-        if project not in projects:
-            projects[project] = {
+        if key not in projects:
+            projects[key] = {
                 "id": f"ct{host['ct']}:{project}",
                 "name": project,
+                "deployment_type": deployment_type,
                 "host": host["name"],
                 "ct": host["ct"],
                 "healthy": True,
@@ -1103,18 +1106,18 @@ def make_projects(host, containers):
         )
 
         if not healthy:
-            projects[project]["healthy"] = False
+            projects[key]["healthy"] = False
 
-        projects[project]["cpu"] += c.get(
+        projects[key]["cpu"] += c.get(
             "cpu",
             0
         )
-        projects[project]["memory"] += c.get(
+        projects[key]["memory"] += c.get(
             "memory",
             0
         )
 
-        projects[project]["components"].append({
+        projects[key]["components"].append({
             "name": name,
             "service": service or name,
             "image": c.get("image", ""),
@@ -1126,7 +1129,13 @@ def make_projects(host, containers):
             "memory": c.get("memory", 0)
         })
 
-    for project in projects.values():
+    # Preserve existing Compose identities and ordinary standalone identities.
+    # A colon cannot occur in a Docker container or Compose project name.
+    for (kind, name), project in projects.items():
+        if kind == "standalone" and ("compose", name) in projects:
+            project["name"] = f"standalone:{name}"
+            project["id"] = f"ct{host['ct']}:standalone:{name}"
+        project["deployment_name"] = name
         project["cpu"] = round(
             project["cpu"],
             1

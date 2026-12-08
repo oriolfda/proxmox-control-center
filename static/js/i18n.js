@@ -3,6 +3,8 @@
 "use strict";
 const catalogs={
   "ca": {
+    "Unknown!": "Desconegut!",
+    "off": "Desactivat",
     "No s'ha pogut detectar la clau del servidor": "No s'ha pogut detectar la clau SSH del servidor. Comprova l'adreça, la connectivitat des de PCC, el servei SSH i el port 22.",
     "No s'ha pogut obtenir la host key SSH.": "No s'ha pogut obtenir la clau SSH. Comprova l'adreça, la connectivitat des de PCC, el servei SSH i el port seleccionat.",
     "SSH host key changed or not trusted": "La clau SSH del servidor ha canviat o no és de confiança. Verifica la fingerprint independentment abans de tornar a configurar l'accés.",
@@ -342,7 +344,7 @@ const catalogs={
     "Actualitza els components de gestió sense modificar Docker, les apps ni les dades.": "Actualitza els components de gestió sense modificar Docker, les apps ni les dades.",
     "Copiar ordre per a PVE": "Copiar ordre per a PVE",
     "Ja l'he executat · Verificar": "Ja l'he executat · Verificar",
-    "Resource Info": "Resource Info",
+    "Resource Info": "Informació del recurs",
     "Node": "Node",
     "Uptime": "Temps d'activitat",
     "Activity": "Activitat",
@@ -381,7 +383,7 @@ const catalogs={
     "Health": "Salut",
     "Components": "Components",
     "Healthchecks": "Healthchecks",
-    "Application Info": "Application Info",
+    "Application Info": "Informació de l’aplicació",
     "Host": "Host",
     "Gestionar hosts": "Gestionar hosts",
     "Application": "Aplicació",
@@ -1204,7 +1206,7 @@ const catalogs={
     "Canviar icona": "Canviar icona",
     "Aquesta aplicació no té una interfície web configurada": "Aquesta aplicació no té una interfície web configurada",
     "Obrir informació de l'actualització": "Obrir informació de l'actualització",
-    "Cerca a Installed i Discover...": "Cerca a Installed i Discover...",
+    "Cerca a Installed i Discover...": "Cerca a Instal·lades i Descobreix...",
     "Tancar detall": "Tancar detall",
     "Un valor per línia": "Un valor per línia",
     "Clica per ampliar": "Clica per ampliar",
@@ -1432,6 +1434,8 @@ const catalogs={
     "Update assessment unavailable": "Anàlisi d’actualització no disponible"
   },
   "en": {
+    "Unknown!": "Unknown!",
+    "off": "Off",
     "No s'ha pogut detectar la clau del servidor": "Could not detect the server SSH key. Check the address, connectivity from PCC, the SSH service and port 22.",
     "No s'ha pogut obtenir la host key SSH.": "Could not obtain the SSH host key. Check the address, connectivity from PCC, the SSH service and selected port.",
     "SSH host key changed or not trusted": "The SSH host key has changed or is not trusted. Verify the fingerprint independently before configuring access again.",
@@ -2861,6 +2865,8 @@ const catalogs={
     "Update assessment unavailable": "Update assessment unavailable"
   },
   "es": {
+    "Unknown!": "¡Desconocido!",
+    "off": "Desactivado",
     "No s'ha pogut detectar la clau del servidor": "No se pudo detectar la clave SSH del servidor. Comprueba la dirección, la conectividad desde PCC, el servicio SSH y el puerto 22.",
     "No s'ha pogut obtenir la host key SSH.": "No se pudo obtener la clave SSH del servidor. Comprueba la dirección, la conectividad desde PCC, el servicio SSH y el puerto seleccionado.",
     "SSH host key changed or not trusted": "La clave SSH del servidor ha cambiado o no es de confianza. Verifica la huella de forma independiente antes de configurar de nuevo el acceso.",
@@ -4290,6 +4296,8 @@ const catalogs={
     "Update assessment unavailable": "Análisis de actualización no disponible"
   },
   "gl": {
+    "Unknown!": "Descoñecido!",
+    "off": "Desactivado",
     "No s'ha pogut detectar la clau del servidor": "Non se puido detectar a chave SSH do servidor. Comproba o enderezo, a conectividade desde PCC, o servizo SSH e o porto 22.",
     "No s'ha pogut obtenir la host key SSH.": "Non se puido obter a chave SSH do servidor. Comproba o enderezo, a conectividade desde PCC, o servizo SSH e o porto seleccionado.",
     "SSH host key changed or not trusted": "A chave SSH do servidor cambiou ou non é de confianza. Verifica a pegada de forma independente antes de configurar de novo o acceso.",
@@ -5719,6 +5727,8 @@ const catalogs={
     "Update assessment unavailable": "Análise de actualización non dispoñible"
   },
   "eu": {
+    "Unknown!": "Ezezaguna!",
+    "off": "Desaktibatuta",
     "No s'ha pogut detectar la clau del servidor": "Ezin izan da zerbitzariaren SSH gakoa detektatu. Egiaztatu helbidea, PCCtik konexioa, SSH zerbitzua eta 22 ataka.",
     "No s'ha pogut obtenir la host key SSH.": "Ezin izan da SSH ostalariaren gakoa eskuratu. Egiaztatu helbidea, PCCtik konexioa, SSH zerbitzua eta hautatutako ataka.",
     "SSH host key changed or not trusted": "SSH ostalariaren gakoa aldatu da edo ez da fidagarria. Egiaztatu hatz-marka modu independentean sarbidea berriro konfiguratu aurretik.",
@@ -7179,6 +7189,7 @@ function applyInitial(){
  document.querySelectorAll("[data-i18n-initial]").forEach(el=>{const key=el.dataset.i18nInitial;if(el.textContent===key)el.textContent=t(key);});
 }
 function applyMarkedText(){
+ document.querySelectorAll('[data-i18n-placeholder]').forEach(el=>{const value=t(el.dataset.i18nPlaceholder);if(el.placeholder!==value)el.placeholder=value;});
  document.querySelectorAll('[data-i18n-title]').forEach(el=>{const value=t(el.dataset.i18nTitle);if(el.title!==value)el.title=value;});
  document.querySelectorAll('[data-i18n]').forEach(el=>{const value=t(el.dataset.i18n);if(el.textContent!==value)el.textContent=value;});
  // Dynamic presentation messages keep the original key and parameters so an

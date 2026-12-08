@@ -235,7 +235,10 @@ h1{font-size:25px;margin:0 0 4px;letter-spacing:-.4px}
   font-size:12px;
   font-weight:650;
 }
-.setup-form input{
+.setup-form input,
+.setup-form select,
+.setup-actions #sshLabel,
+select[data-pcc-locale]{
   height:38px;
   border:1px solid var(--line2);
   border-radius:6px;
@@ -246,7 +249,10 @@ h1{font-size:25px;margin:0 0 4px;letter-spacing:-.4px}
   font-size:13px;
   outline:none;
 }
-.setup-form input:focus{
+.setup-form input:focus,
+.setup-form select:focus,
+.setup-actions #sshLabel:focus,
+select[data-pcc-locale]:focus{
   border-color:#5276a4;
 }
 .setup-check{

@@ -227,6 +227,17 @@ def _policy_class(host, policy):
     return "candidate"
 
 
+def managed_host_ip(host):
+    """Return only the configured management IP, never connection metadata."""
+    address = getattr(host, "primary_address", None)
+    if not isinstance(address, str):
+        return None
+    try:
+        return str(ipaddress.ip_address(address.strip()))
+    except ValueError:
+        return None
+
+
 def build_candidates(resources, site_config):
     candidates = []
     for resource in resources or []:
@@ -273,6 +284,7 @@ def build_candidates(resources, site_config):
             "name": resource.get("name") or f"{resource.get('type')} {resource.get('vmid')}",
             "status": resource.get("status"),
             "classification": classification,
+            **({"management_ip": managed_host_ip(host)} if host else {}),
             "selectable": selectable,
             "recommended_score": score,
             "reasons": reasons,

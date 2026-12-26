@@ -62,6 +62,7 @@ from app.host_authorization import (
     host_authorization_summary,
 )
 from app.managed_app_hosts import (
+    managed_host_ip,
     HostPolicyDeniedError,
     assert_preparation_authorized,
     build_candidates as build_managed_host_candidates,
@@ -2127,6 +2128,7 @@ async def containers():
         if host:
             item["app_management"] = {
                 "managed_host": True,
+                "management_ip": managed_host_ip(host),
                 "host_id": host.id,
                 "policy": host.policy.mode,
                 "authorization": host_authorization_summary(host),

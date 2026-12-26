@@ -430,6 +430,10 @@ function appPolicyDescription(mode){
   return "";
 }
 
+function managementIpSuffix(ip){
+  return ip ? ` · <bdi style="overflow-wrap:anywhere">${esc(ip)}</bdi>` : "";
+}
+
 function closeContainerAppPolicyDialog(){
   document.getElementById("containerAppPolicyDialog")?.remove();
 }
@@ -608,7 +612,7 @@ function renderResourceDetail(x){
           <div>
             <h2>${esc(x.name||x.id)}</h2>
             <div class="meta">
-              ${isVM?"VM":"CT"}${x.vmid} · ${esc(x.node||"")}
+              ${isVM?"VM":"CT"}${x.vmid} · ${esc(x.node||"")}${managementIpSuffix(x.app_management?.management_ip)}
             </div>
           </div>
         </div>
@@ -944,7 +948,7 @@ async function loadContainers(){
 
                   <td>
                     <div class="resource-name">${esc(x.name||x.id)}</div>
-                    <div class="resource-node">${esc(x.node||"")}</div>
+                    <div class="resource-node">${esc(x.node||"")}${managementIpSuffix(x.app_management?.management_ip)}</div>
                   </td>
 
                   <td class="resource-id">${x.vmid}</td>
@@ -10748,7 +10752,7 @@ function managedAppHostSetupHtml(){
           const relink=item.classification==="relink";
           return `<button class="managed-host-candidate ${checked?"selected":""} ${item.selectable?"":"blocked"} ${managed?"managed":""}"
                   data-managed-host-toggle="${esc(item.id)}" ${item.selectable?"":"disabled"} aria-pressed="${checked?"true":"false"}">
-            <span><strong>${checked?"☑ ":managed?"✓ ":"☐ "}${esc(item.name)}</strong><small>${esc(item.resource.node)} · ${esc(item.resource.type.toUpperCase())} ${item.resource.vmid}</small></span>
+            <span><strong>${checked?"☑ ":managed?"✓ ":"☐ "}${esc(item.name)}</strong><small>${esc(item.resource.node)} · ${esc(item.resource.type.toUpperCase())} ${item.resource.vmid}${managementIpSuffix(item.management_ip)}</small></span>
             <em>${managed?"Ja Managed":relink?"Torna a vincular":esc(managedHostClassLabel(item.classification))}</em>
             ${item.reasons?.length?`<small>${esc(item.reasons.join(" "))}</small>`:""}
           </button>`;
@@ -10837,7 +10841,7 @@ function managedHostSelectedSummaryHtml(setup,selected){
   const resource=selected.resource||{};
   const resourceLabel=resource.type==="lxc"?`CT${Number(resource.vmid)||""}`:`VM${Number(resource.vmid)||""}`;
   return `<div class="managed-host-selected-summary">
-    <div><span class="setup-kicker" data-i18n="Host seleccionat">Host seleccionat</span><strong>${esc(selected.name)}</strong><small>${esc(resourceLabel)} · ${esc(resource.type?.toUpperCase()||"")}${system?` · ${esc(system)}`:""}</small></div>
+    <div><span class="setup-kicker" data-i18n="Host seleccionat">Host seleccionat</span><strong>${esc(selected.name)}</strong><small>${esc(resourceLabel)}${managementIpSuffix(selected.management_ip)} · ${esc(resource.type?.toUpperCase()||"")}${system?` · ${esc(system)}`:""}</small></div>
     ${managedHostCanChangeSelection(setup)?`<button class="mini-btn" data-managed-host-change data-i18n="Canviar host">Canviar host</button>`:""}
   </div>`;
 }

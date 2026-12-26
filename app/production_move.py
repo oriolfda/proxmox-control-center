@@ -13,7 +13,7 @@ from app.adopted_deploy import launch_remote_transaction, reconcile_adopted_oper
 from app.credential_store import _atomic_json
 from app.deployer_environments import host_for
 from app.deployer_git_services import services, origin
-from app.first_production import INSTALL, environment_keys, port_available, public_environment
+from app.first_production import installation_script, environment_keys, port_available, public_environment
 from app.remote import run
 from default_deployer.core import identifier, parse_config, SHA
 from default_deployer.git_credentials import git_session
@@ -109,7 +109,7 @@ def stage(payload, secure, project, host, source, keys, commit, record_file, bun
         ports = re.findall(r"(?m)^PCC_PORT=([0-9]{1,5})$",env)
         check(len(ports)==1 and len(re.findall(r"(?m)^[ \t]*(?:export[ \t]+)?PCC_PORT[ \t]*=",env))==1 and port_available(host,int(ports[0])), "port")
     lock = "/run/lock/pcc-deploy-"+name+".lock"
-    script = "IFS= read -r PCC_ENV_B64; export PCC_ENV_B64; "+INSTALL
+    script = installation_script(project.id)
     data = base64.b64encode(env.encode()).decode()+"\n"+bundle
     args = [name,compose,"main",commit,project.repository,*folders]
     preflight = r"""set -eu

@@ -48,9 +48,34 @@ test -z "$(git status --porcelain)"
 export PCC_SOURCE_COMMIT="$commit"
 docker compose -p "$name" -f "$compose" config --quiet
 if test "${PCC_PREFLIGHT:-0}" = 1; then exit 0; fi
-docker compose -p "$name" -f "$compose" up -d --build --wait --wait-timeout 90
+if test "${PCC_PREPARE_RENDERER:-0}" = 1; then
+    # The host deployer is unprivileged. Use the existing PCC image to set
+    # ownership inside the Docker namespace before either service starts.
+    test ! -L data && test ! -L data/renderer-run || exit 1
+    mkdir -p data/renderer-run
+    docker compose -p "$name" -f "$compose" build
+    docker compose -p "$name" -f "$compose" run --rm --no-deps -T --entrypoint python control-center -c '
+import os
+fd = os.open("/run/renderer", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+try:
+    if os.listdir(fd):
+        raise SystemExit("Expected an empty renderer directory")
+    os.fchown(fd, 65534, 65534)
+    os.fchmod(fd, 0o700)
+finally:
+    os.close(fd)
+' </dev/null
+    docker compose -p "$name" -f "$compose" up -d --no-build --wait --wait-timeout 90
+else
+    docker compose -p "$name" -f "$compose" up -d --build --wait --wait-timeout 90
+fi
 printf '\nPCC_INSTALLED=%s\nPCC_DEPLOYED=%s\n' "$commit" "$commit"
 '''
+
+def installation_script(pid):
+    prepare = "1" if pid == "proxmox-control-center" else "0"
+    return "IFS= read -r PCC_ENV_B64; export PCC_ENV_B64; PCC_PREPARE_RENDERER=" + prepare + "; " + INSTALL
+
 
 def environment_keys(text):
     return sorted(set(re.findall(r"(?m)^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=",text)))
@@ -188,7 +213,7 @@ def install(payload, secure_transport):
                 bundle=base64.b64encode((Path(tmp)/"source.bundle").read_bytes()).decode()
                 encoded=base64.b64encode(env_text.encode()).decode()
                 data=encoded+"\n"+bundle
-                script="IFS= read -r PCC_ENV_B64; export PCC_ENV_B64; "+INSTALL
+                script=installation_script(pid)
                 preflight="""set -eu; tmp=$(mktemp -d); trap 'rm -rf -- "$tmp"' EXIT; export PCC_PREFLIGHT=1; bash -c "$1" pcc-preflight "$tmp/source" "${@:2}" """
                 run(host,shlex.join(["bash","-c",preflight,"pcc-check",script,name,compose,branch,commit,qa.repository,*persistence]),input_text=data,timeout=120)
                 git("push",qa.repository,commit+":refs/heads/"+branch)

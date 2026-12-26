@@ -24,6 +24,11 @@ def coordinate(config, payload):
         allowed = target is not None and target.target_id.startswith("test-") and target.branch == "qa"
     elif action == "promote":
         allowed = target is not None and tid.startswith("prod-") and target.branch == "main" and len([p for p in qa if p.repository == target.repository]) == 1
+    elif action == "move":
+        live = [p for p in projects.values() if p.id == pid and p.target_id.startswith("prod-")]
+        allowed = (len(qa) == len(live) == 1 and tid.startswith("prod-") and target is None
+                   and live[0].branch == "main" and live[0].repository == qa[0].repository
+                   and tid[5:] != qa[0].target_id[5:])
     elif action == "install":
         plan = json.loads((Path(config).parent / "production-plans.json").read_text())[pid]
         allowed = len(qa) == 1 and not any(p.id == pid and p.target_id.startswith("prod-") for p in projects.values()) and tid == "prod-" + plan["host"] and plan["branch"] == "main"

@@ -639,3 +639,16 @@ def first_production_requirements(pid:str):
         return production_requirements(pid)
     except (ValueError,KeyError,TypeError,OSError,RuntimeError,subprocess.SubprocessError):
         return JSONResponse(status_code=409,content={"status":"Cannot inspect QA environment variable names"})
+
+
+@router.post("/production-move")
+def production_move(payload: dict, request: Request):
+    if request.headers.get("origin") != str(request.base_url).rstrip("/"):
+        return JSONResponse(status_code=403, content={"status":"Forbidden"})
+    from app.production_move import move, Blocked
+    try:
+        return move(payload, request.url.scheme == "https")
+    except Blocked as exc:
+        return JSONResponse(status_code=409, content={"status":str(exc)})
+    except (ValueError, KeyError, TypeError, OSError, RuntimeError, subprocess.SubprocessError):
+        return JSONResponse(status_code=409, content={"status":"check"})

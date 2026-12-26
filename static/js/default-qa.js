@@ -101,6 +101,65 @@ async function pollOperations(){
  scheduleOperationRefresh();
 }
 async function operationState(id){return get("/api/projects/operations/"+encodeURIComponent(id));}
+async function moveProduction(id, source, qa, mount){
+ const t=window.PCCI18n.t;
+ const title=t("Canviar entorn de producció");
+ const candidates=(await get("/api/deployer/hosts")).hosts.filter(x=>
+   "prod-"+x.id!==source.target_id && "test-"+x.id!==qa.target_id);
+ if(!candidates.length) return notice(mount,t("Cap entorn alternatiu disponible"),true);
+ const commit=source.adoption.commit;
+ const selection=await dialog(title,id+" · main · "+commit.slice(0,12),{
+   fields:[{name:"host",label:"Entorn",options:candidates}],confirmLabel:"Comprovar"});
+ if(!selection)return;
+ const host=selection.host;
+ const route=source.target_id.slice(5)+" → "+host+" · "+commit.slice(0,12);
+ const call=(action,extra={})=>get("/api/deployer/production-move",{
+   method:"POST",headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({id,host,current:source.target_id,commit,action,...extra})});
+ try{
+   notice(mount,route+" · "+t("Comprovant la destinació"));
+   let info=await call("inspect");
+   if(info.state==="new"){
+     const fields=[{name:"path",label:"Directori PROD",value:info.path,required:true}];
+     for(const key of info.keys){
+       const port=key==="PCC_PORT"&&id==="proxmox-control-center";
+       if(!port&&location.protocol!=="https:")throw Error("https");
+       fields.push({name:"env_"+key,label:key,secret:!port,value:port?"8081":"",required:true});
+     }
+     const v=await dialog(title,route+" · "+info.ip+"\n"+t("Instal·lació nova sense dades ni secrets. La producció actual continuarà activa."),
+       {fields,confirmLabel:"Instal·lar còpia"});
+     if(!v)return;
+     const env=info.keys.map(k=>k+"="+v["env_"+k]).join("\n");
+     notice(mount,route+" · "+t("Preparant la instal·lació"));
+     info=await call("stage",{confirmed:true,path:v.path,env});
+   }
+   if(info.state==="running"){
+     await dialog(title,route+"\n"+t("Instal·lació en curs. Torna a obrir aquesta opció per verificar-la."),{confirmLabel:"Tancar"});
+     return;
+   }
+   if(info.state!=="ready")throw Error("check");
+   const confirmed=await dialog(title,route+"\n"+info.ip+" · "+info.path+"\n"+
+     t("Comprova l’accés, les dades i la configuració. Només canviarà el destí dels desplegaments. L’altre servidor continuarà actiu."),
+     {confirmLabel:"He validat la instal·lació. Canviar destí"});
+   if(!confirmed)return;
+   const result=await call("switch",{confirmed:true,path:info.path});
+   if(result.state!=="active")throw Error("check");
+   await render();
+   notice(mount,route+" · "+t("Destí de producció actualitzat"));
+ }catch(e){
+   const code=e.message.split(" ").pop();
+   const reason={
+     tools:"SSH · Git · Docker · Compose · flock",
+     drift:"El commit de producció ha canviat",busy:"Hi ha una operació pendent o fallida",
+     git:"Comprova la identitat Git de l’entorn",health:"Revisa els serveis de destinació",
+     target:"Revisa els entorns QA i PROD",port:"Port de producció no disponible",
+     path:"Directori de producció no vàlid",env:"Revisa les variables de producció",https:"Cal HTTPS per enviar secrets"
+   }[code]||"Comprova SSH, Git, Docker, el directori i el commit de producció";
+   notice(mount,route+" · "+t(reason),true);
+   await dialog(title,route+"\n"+t(reason),{confirmLabel:"Tancar"});
+ }
+}
+
 function dialog(title,message,{confirmLabel="Continuar",fields=[]}={}){
  return new Promise(resolve=>{
   const d=document.createElement("dialog");d.className="pj-dialog";d.style.cssText="background:#101827;color:#e5e7eb;border:1px solid #475569;border-radius:14px;padding:24px;max-width:520px;width:min(90vw,520px)";
@@ -390,6 +449,20 @@ async function render(snapshotOnly=false){
    const label=document.createElement("label");label.textContent=window.PCCI18n.t("Orquestrador per defecte");const select=document.createElement("select");for(const name of engines){const o=document.createElement("option");o.value=name;o.textContent=name;select.appendChild(o);}select.value=engine;select.className="pj-engine-select";select.style.cssText="display:block;width:100%;margin-top:6px";label.appendChild(select);detail.appendChild(label);
    select.onchange=async()=>{try{await saveProjectView({action:"select",id,engine:select.value});render();}catch(e){notice(mount,e.message,true);}};
    const actual=routes.filter(x=>x.engine==="Default");
+   const activeProd=actual.find(x=>x.b?.target_id.startsWith("prod-"))?.b;
+   const activeQA=actual.find(x=>x.b?.target_id.startsWith("test-"))?.b;
+   if(engine==="Default"&&activeQA&&activeProd?.adoption?.commit&&activeQA.project_id===activeProd.project_id&&activeProd.adoption.branch==="main"){
+    const move=styledButton(document.createElement("button"));
+    move.type="button";
+    move.textContent=window.PCCI18n.t("Canviar entorn de producció");
+    move.onclick=async()=>{
+     move.disabled=true;
+     try{await moveProduction(activeProd.project_id,activeProd,activeQA,mount);}
+     catch(e){notice(mount,e.message,true);}
+     finally{move.disabled=false;}
+    };
+    menu.appendChild(move);
+   }
    const git=document.createElement("div");git.textContent=window.PCCI18n.t("⑂ Repositori Git · {repo}",{repo:actual.map(x=>x.row.cells[2].textContent).join(" / ")||routes[0].row.cells[2].textContent});git.style.cssText="padding:12px;border:1px solid var(--border,#334155);border-radius:8px";detail.appendChild(git);
    for(const prod of [false,true]){
     const arrow=document.createElement("div");arrow.textContent=window.PCCI18n.t(prod?"↓ Promoció":"↓ Desplegament");arrow.style.textAlign="center";detail.appendChild(arrow);

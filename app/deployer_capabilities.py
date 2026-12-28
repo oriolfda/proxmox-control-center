@@ -358,7 +358,7 @@ def save_adoption(payload: dict):
         path, compose, name, lock = (payload[k] for k in ("path", "compose", "name", "lock"))
         if not re.fullmatch(r"/[a-zA-Z0-9_./-]+", path) or ".." in Path(path).parts:
             raise ValueError("Invalid path")
-        if not re.fullmatch(r"[a-zA-Z0-9_-]+\.ya?ml", compose) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", name):
+        if not re.fullmatch(r"[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\.ya?ml", compose) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", name):
             raise ValueError("Invalid Compose configuration")
         if not re.fullmatch(r"/run/lock/[a-zA-Z0-9_.-]+", lock):
             raise ValueError("Invalid lock path")
@@ -442,7 +442,7 @@ def attach_existing(payload: dict):
                 raise ValueError("Shared lock coordination must be confirmed before registration")
             target=a["target_id"]
             path,compose,name,lock=(a[k] for k in ("path","compose","name","lock"))
-            if not re.fullmatch(r"/[a-zA-Z0-9_./-]+",path) or ".." in Path(path).parts or not re.fullmatch(r"[a-zA-Z0-9_-]+\.ya?ml",compose) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]*",name) or not re.fullmatch(r"/run/lock/[a-zA-Z0-9_.-]+",lock):
+            if not re.fullmatch(r"/[a-zA-Z0-9_./-]+",path) or ".." in Path(path).parts or not re.fullmatch(r"[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\.ya?ml",compose) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]*",name) or not re.fullmatch(r"/run/lock/[a-zA-Z0-9_.-]+",lock):
                 raise ValueError("Invalid installation configuration")
             persistence=[x.strip() for x in a["persistence"].split(",") if x.strip()]
             if any(not re.fullmatch(r"[a-zA-Z0-9_-]+",x) for x in persistence):

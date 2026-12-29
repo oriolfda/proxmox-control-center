@@ -46,6 +46,13 @@ prepare_runtime() {
     test -n "$runtime" || return 0
     test "$runtime" = "$PWD/data/renderer-run" || return 1
     test ! -L data && test ! -L "$runtime" || return 1
+    # Existing private mounts belong to the renderer, not the SSH deployer.
+    # Both deployment and rollback can reuse them without privileged writes.
+    if test -d "$runtime"; then
+        case "$(stat -c '%u:%g:%a' -- "$runtime")" in
+            65534:65534:700|65534:65534:750) return 0 ;;
+        esac
+    fi
     mkdir -p "$runtime" && chown 65534:65534 "$runtime" && chmod 750 "$runtime"
 }
 verify_runtime() {

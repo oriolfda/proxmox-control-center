@@ -10,6 +10,52 @@ from app.first_production import installation_script
 
 
 class RendererInstall(unittest.TestCase):
+    def test_adopted_renderer_reuses_private_mount_on_deploy_and_rollback(self):
+        from app.adopted_deploy import SCRIPT
+        functions = SCRIPT[SCRIPT.index("prepare_runtime()"):SCRIPT.index("if dc config --quiet")]
+        stub = r"""
+set -eu
+dc() {
+    case "$*" in
+        "config --format json") printf '%s' "$CONFIG" ;;
+        "config --services") printf 'renderer\ncontrol-center\n' ;;
+        *) echo "$*" >> calls ;;
+    esac
+}
+git() { echo "$*" >> calls; }
+stat() { echo "$META"; }
+chown() { echo chown >> calls; return 1; }
+chmod() { echo chmod >> calls; return 1; }
+branch=main
+old=abc
+"""
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            runtime = root / "data/renderer-run"
+            runtime.mkdir(parents=True)
+            mount = {"source": str(runtime), "target": "/run/renderer", "type": "bind"}
+            config = json.dumps({"services": {"control-center": {}, "renderer": {"volumes": [mount]}}})
+
+            def run(meta):
+                return subprocess.run(["bash", "-c", stub + functions + "\nprepare_runtime && rollback"],
+                                      cwd=root, env={**os.environ, "META": meta, "CONFIG": config},
+                                      capture_output=True, text=True)
+
+            for mode in ("700", "750"):
+                result = run("65534:65534:" + mode)
+                self.assertEqual(result.returncode, 0, result.stderr)
+            calls = (root / "calls").read_text()
+            self.assertEqual(calls.count("up -d"), 2)
+            self.assertEqual(calls.count("exec -T renderer"), 2)
+            self.assertNotIn("chown", calls)
+            self.assertNotIn("chmod", calls)
+            for meta in ("1000:1000:700", "65534:65534:777"):
+                self.assertNotEqual(run(meta).returncode, 0)
+            runtime.rmdir()
+            runtime.symlink_to(root)
+            self.assertNotEqual(run("65534:65534:700").returncode, 0)
+
     def exercise(self, root, project, preflight=False):
         script = installation_script(project)
         # Start immediately after the source checkout and environment setup.

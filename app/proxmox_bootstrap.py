@@ -5,6 +5,8 @@ from urllib.parse import quote
 
 import httpx
 
+from app.proxmox_tls import proxmox_verify
+
 
 PCC_USER = "controlcenter@pve"
 PCC_TOKEN_ID = "pcc-token"
@@ -106,7 +108,7 @@ async def bootstrap_proxmox_identity(
     client_factory = client_factory or httpx.AsyncClient
     stage = "connect"
     try:
-        async with client_factory(verify=bool(verify_tls), timeout=15) as client:
+        async with client_factory(verify=proxmox_verify(bool(verify_tls)), timeout=15) as client:
             stage = "authenticate"
             login = await client.post(
                 f"{url}/api2/json/access/ticket",

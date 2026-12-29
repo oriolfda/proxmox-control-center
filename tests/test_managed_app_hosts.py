@@ -602,6 +602,23 @@ if __name__ == "__main__":
     unittest.main()
 
 class ManagedAppHostAdoptionTests(unittest.TestCase):
+    def test_prepared_host_low_space_preserves_mode_and_requires_runtime(self):
+        for overrides, expected in [
+            ({}, "warning"), ({"docker": False}, "blocker"),
+            ({"compose_v2": False}, "blocker"), ({"storage_ready": False}, "blocker"),
+            ({"host_mode": ""}, "blocker"), ({"free_bytes": 10 * 1024 ** 3}, "ok"),
+        ]:
+            with self.subTest(overrides=overrides):
+                guest = ready_guest(host_mode="prepare_host", free_bytes=9 * 1024 ** 3)
+                guest.update(overrides)
+                result = build_preflight(resource(213), site(), guest=guest,
+                                         pve_config={"features": "nesting=1"})
+                self.assertEqual(result["mode"], "prepare_host")
+                check = next(c for c in result["checks"] if c["id"] == "free_space")
+                self.assertEqual(check["status"], expected)
+                if expected == "warning":
+                    self.assertEqual(result["summary"]["blocker"], 0)
+
     def test_existing_docker_host_with_low_space_is_adoptable_without_storage_changes(self):
         item = resource(213)
         preflight = build_preflight(

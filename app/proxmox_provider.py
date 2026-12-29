@@ -4,6 +4,8 @@ from dataclasses import dataclass
 
 import httpx
 
+from app.proxmox_tls import proxmox_verify
+
 from app.credential_store import (
     CredentialStoreError,
     MissingCredentialError,
@@ -213,7 +215,7 @@ async def validate_proxmox_credentials(
 
     try:
         async with client_factory(
-            verify=credentials.verify_tls,
+            verify=proxmox_verify(credentials.verify_tls),
             timeout=10,
         ) as client:
             response = await client.get(

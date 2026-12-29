@@ -6,6 +6,8 @@ import asyncio
 import subprocess
 import time
 import httpx
+
+from app.proxmox_tls import proxmox_verify
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from app.orchestrator_inventory import read_settings_inventory
@@ -869,7 +871,7 @@ async def pve_get(path, params=None):
     )
 
     async with httpx.AsyncClient(
-        verify=credentials.verify_tls,
+        verify=proxmox_verify(credentials.verify_tls),
         timeout=10,
     ) as client:
         r = await client.get(
@@ -893,7 +895,7 @@ async def pve_post(path, data=None):
     )
 
     async with httpx.AsyncClient(
-        verify=credentials.verify_tls,
+        verify=proxmox_verify(credentials.verify_tls),
         timeout=timeout
     ) as client:
         r = await client.post(
@@ -910,7 +912,7 @@ async def pve_put(path, data=None):
         site_config_store.SITE_CONFIG
     )
     async with httpx.AsyncClient(
-        verify=credentials.verify_tls,
+        verify=proxmox_verify(credentials.verify_tls),
         timeout=30,
     ) as client:
         response = await client.put(

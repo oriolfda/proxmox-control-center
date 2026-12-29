@@ -625,7 +625,13 @@ def build_preflight(
 
     free_bytes = guest.get("free_bytes")
     storage_ok = isinstance(free_bytes, int) and free_bytes >= MIN_FREE_BYTES
-    low_space_adoption = adoption_mode and isinstance(free_bytes, int) and not storage_ok
+    # Re-enrolling a prepared host must retain its managed storage configuration.
+    prepared_runtime = (
+        host_mode == "prepare_host" and existing_runtime and bool(guest.get("storage_ready"))
+    )
+    low_space_adoption = (
+        (adoption_mode or prepared_runtime) and isinstance(free_bytes, int) and not storage_ok
+    )
     checks.append(_check(
         "free_space", "Espai disponible",
         "warning" if low_space_adoption else "ok" if storage_ok else "blocker" if isinstance(free_bytes, int) else "deferred",

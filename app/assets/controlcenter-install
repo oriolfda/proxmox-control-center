@@ -102,7 +102,21 @@ case "$action" in
   mkdir-storage)
     relative=${3:-}
     case "$relative" in ""|/*|*..*) echo "Invalid storage path" >&2; exit 2 ;; esac
-    install -d -o controlcenter -g controlcenter -m 0750 "$storage/$relative"
+    # Gramps Web and Celery share these private bind mounts as UID 0
+    # with ALL capabilities dropped. Only create fresh leaves, never
+    # recursively change ownership or follow an existing data symlink.
+    case "$app:$relative" in
+      gramps-web:data/users|gramps-web:data/index|gramps-web:data/thumbnail_cache|gramps-web:data/cache|gramps-web:data/media|gramps-web:data/grampsdb)
+        test -f "$marker"
+        test ! -L "$storage"
+        cd -P "$storage"
+        if [ ! -d data ]; then mkdir -m 0750 data; fi
+        test ! -L data
+        cd -P data
+        mkdir -m 0700 "${relative#data/}"
+        ;;
+      *) install -d -o controlcenter -g controlcenter -m 0750 "$storage/$relative" ;;
+    esac
     ;;
   install-compose)
     test -f "$marker"

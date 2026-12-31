@@ -284,3 +284,17 @@ Do not rely on conversational memory for permanent project decisions.
 
 When implementation changes an architectural assumption, update the relevant
 documentation or ADR in the same development phase.
+
+## Portable application installation
+
+Derive installation behavior from declared service and mount contracts and
+locally available runtime metadata. Do not branch on application names, image
+brands, site paths, external lookups or a specific catalog provider. Test
+policies with synthetic workloads and preserve existing host restrictions.
+
+For fresh managed bind mounts, a private UID 0 directory is appropriate when
+all consumers drop ALL capabilities without adding any back, at least one
+writes, and every user resolves to numeric root or the empty Docker image
+default. Check missing user declarations against the locally pulled image.
+Keep legacy handling for mixed or unsupported contracts. Never repair existing
+data recursively or grant extra capabilities to make an installation pass.

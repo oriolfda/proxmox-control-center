@@ -703,6 +703,20 @@ async def run_install(session,context,on_change):
         )
         await changed(session,on_change)
 
+        rendered=await render_function(
+            bundle,
+            render_values,
+        )
+
+        compose=rendered.get("compose")
+
+        if not isinstance(compose,dict):
+            raise RuntimeError(
+                "Renderer did not return a Compose object."
+            )
+
+        from app.install_storage_policy import private_mount_images
+        deferred_mounts = {}
         storage_items=manifest.get("storage") or []
 
         for index,item in enumerate(storage_items,1):
@@ -723,6 +737,11 @@ async def run_install(session,context,on_change):
                 )
 
             relative=host_path[len(expected_prefix):]
+            if not transaction["storage_preexisting"]:
+                images = private_mount_images(compose, host_path)
+                if images is not None:
+                    deferred_mounts[relative] = images
+                    continue
 
             await stream_operation(
                 session,
@@ -743,7 +762,7 @@ async def run_install(session,context,on_change):
             session,
             "storage",
             "completed",
-            f"{len(storage_items)} volums preparats",
+            f"{len(storage_items) - len(deferred_mounts)} volums preparats",
         )
         await changed(session,on_change)
 
@@ -754,18 +773,6 @@ async def run_install(session,context,on_change):
             "Generant Docker Compose",
         )
         await changed(session,on_change)
-
-        rendered=await render_function(
-            bundle,
-            render_values,
-        )
-
-        compose=rendered.get("compose")
-
-        if not isinstance(compose,dict):
-            raise RuntimeError(
-                "Renderer did not return a Compose object."
-            )
 
         compose_text=yaml.safe_dump(
             compose,
@@ -828,6 +835,16 @@ async def run_install(session,context,on_change):
             f"pull {shlex.quote(compose_file)} {service_args}",
             900,
         )
+
+        # Image defaults are knowable locally only after the pull.
+        for relative, images in deferred_mounts.items():
+            args = shlex.join([app, relative, "private-if-root", *images])
+            await stream_operation(
+                session, on_change, "deploy",
+                f"Creant volum {relative}", host,
+                "sudo -n /usr/local/sbin/controlcenter-install "
+                f"mkdir-storage {args}", 30,
+            )
 
         await stream_operation(
             session,

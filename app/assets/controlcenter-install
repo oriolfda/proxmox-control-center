@@ -102,21 +102,44 @@ case "$action" in
   mkdir-storage)
     relative=${3:-}
     case "$relative" in ""|/*|*..*) echo "Invalid storage path" >&2; exit 2 ;; esac
-    # Gramps Web and Celery share these private bind mounts as UID 0
-    # with ALL capabilities dropped. Only create fresh leaves, never
-    # recursively change ownership or follow an existing data symlink.
-    case "$app:$relative" in
-      gramps-web:data/users|gramps-web:data/index|gramps-web:data/thumbnail_cache|gramps-web:data/cache|gramps-web:data/media|gramps-web:data/grampsdb)
-        test -f "$marker"
-        test ! -L "$storage"
-        cd -P "$storage"
-        if [ ! -d data ]; then mkdir -m 0750 data; fi
-        test ! -L data
-        cd -P data
-        mkdir -m 0700 "${relative#data/}"
-        ;;
-      *) install -d -o controlcenter -g controlcenter -m 0750 "$storage/$relative" ;;
-    esac
+    if [ "${4:-}" = private-if-root ]; then
+      test -f "$marker"
+      shift 4
+      private=yes
+      for image do
+        user=$(docker image inspect --format '{{.Config.User}}' -- "$image") || exit 1
+        case "$user" in ""|0|0:0) ;; *) private=no ;; esac
+      done
+      # Never accept an arbitrary UID, follow symlinks or change an existing leaf.
+      python3 -I - "$storage" "$relative" "$private" <<'PY'
+import os
+import pwd
+import sys
+
+storage, relative, private = sys.argv[1:]
+parts = relative.split("/")
+if any(p in ("", ".", "..") for p in parts):
+    raise SystemExit("Invalid storage path")
+flags = os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY
+parent = os.open(storage, flags)
+for component in parts[:-1]:
+    try:
+        os.mkdir(component, 0o755, dir_fd=parent)
+    except FileExistsError:
+        pass
+    child = os.open(component, flags, dir_fd=parent)
+    os.close(parent)
+    parent = child
+os.mkdir(parts[-1], 0o700, dir_fd=parent)
+if private != "yes":
+    account = pwd.getpwnam("controlcenter")
+    leaf = os.open(parts[-1], flags, dir_fd=parent)
+    os.fchown(leaf, account.pw_uid, account.pw_gid)
+    os.fchmod(leaf, 0o750)
+PY
+    else
+      install -d -o controlcenter -g controlcenter -m 0750 "$storage/$relative"
+    fi
     ;;
   install-compose)
     test -f "$marker"
